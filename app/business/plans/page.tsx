@@ -178,11 +178,21 @@ function PlansInner() {
       quote.direction === "UPGRADE" &&
       quote.endsTrialEarly === false &&
       String(entitlements?.status ?? "").toUpperCase() === "TRIALING";
+    const isSwitch = quote.changeType === "SWITCH";
+    const appliesNow = quote.direction === "UPGRADE";
+    // Same cycle keeps the renewal date (only the difference is charged); a new
+    // billing interval starts a new period today.
+    const sameCycle = !entitlements?.billingCycle || quote.billingCycle === entitlements.billingCycle;
+    const dueToday = formatPlanPrice(quote.amountDueToday, quote.currency);
     const message = keepsTrial
       ? `Nothing is charged today. Your free trial continues on ${quote.planDisplayName}${nextBilling ? ` until ${nextBilling}` : ""}, then it renews at ${recurring}.`
-      : quote.direction === "UPGRADE"
-        ? `You'll be charged ${formatPlanPrice(quote.amountDueToday, quote.currency)} today — the cost of ${quote.planDisplayName} less credit for the unused part of your current plan.\n\n${quote.planDisplayName} then renews at ${recurring}${nextBilling ? ` from ${nextBilling}` : ""}.`
-        : `Nothing is charged today. You keep your current plan until ${effective ?? "the end of this billing period"}, then ${quote.changeType === "SWITCH" ? "switch" : "move"} to ${quote.planDisplayName} at ${recurring}.`;
+      : appliesNow && isSwitch
+        ? `Nothing is charged today. You'll move to ${quote.planDisplayName} now${nextBilling ? `, and your plan renews on ${nextBilling} at ${recurring}` : ""}.`
+        : appliesNow && sameCycle
+          ? `You'll be charged ${dueToday} today for the rest of this billing period.\n\nThen ${quote.planDisplayName} renews at ${recurring}${nextBilling ? ` on ${nextBilling}, your usual date` : ""}.`
+          : appliesNow
+            ? `You'll be charged ${dueToday} today — the cost of ${quote.planDisplayName} less credit for the unused part of your current plan. A new billing period starts today.\n\n${quote.planDisplayName} then renews at ${recurring}${nextBilling ? ` from ${nextBilling}` : ""}.`
+            : `Nothing is charged today. You keep your current plan until ${effective ?? "the end of this billing period"}, then ${isSwitch ? "switch" : "move"} to ${quote.planDisplayName} at ${recurring}.`;
     if (!window.confirm(message)) return;
     const result = await changeBusinessPlan(plan.id, billingCycle);
     await refresh();
@@ -246,9 +256,14 @@ function PlansInner() {
       hint:
         relation === "UPGRADE"
           ? "Applies today"
-          : relation === "DOWNGRADE" || relation === "SWITCH"
-            ? "Applies at your next renewal"
-            : null,
+          : relation === "SWITCH"
+            ? // A legacy plan's price is unknown here; the confirm dialog shows the charge.
+              currentPlan?.priceMonthly != null
+              ? "Applies today · no charge"
+              : null
+            : relation === "DOWNGRADE"
+              ? "Applies at your next renewal"
+              : null,
     };
   };
   const isCurrent = (plan: AvailablePlan) => currentPlan?.id === plan.id;

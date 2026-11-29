@@ -240,7 +240,7 @@ export function resolveCurrentPlanRef(plans: AvailablePlan[], entitlements: Enti
   };
 }
 
-/** SWITCH: Make Food Count ↔ Saveful Connect, or another plan at the same price — at the period end. */
+/** SWITCH: Make Food Count ↔ Saveful Connect, or another plan at the same price — applies today, nothing charged. */
 export type PlanRelation = "CURRENT" | "UPGRADE" | "DOWNGRADE" | "SWITCH" | "NEW";
 
 const MODULE_RANK: Record<PlanModule, number> = { MFC: 1, CONNECT: 1, COMPLETE: 2 };
@@ -266,7 +266,14 @@ export function getPlanRelation(params: {
     const delta = MODULE_RANK[plan.module] - MODULE_RANK[currentPlan.module];
     if (delta > 0) return "UPGRADE";
     if (delta < 0) return "DOWNGRADE";
-    return "SWITCH";
+    // MFC ↔ Connect: pricier is an upgrade, cheaper waits for renewal, same price
+    // switches today. A legacy plan's price is unknown: the preview decides.
+    if (currentPlan.priceMonthly == null) return "SWITCH";
+    const priceDelta = (plan.priceMonthly ?? 0) - currentPlan.priceMonthly;
+    if (priceDelta > 0) return "UPGRADE";
+    if (priceDelta < 0) return "DOWNGRADE";
+    if (targetCycle === currentCycle) return "SWITCH";
+    return targetCycle === "ANNUAL" ? "UPGRADE" : "DOWNGRADE";
   }
   if (currentPlan.priceMonthly == null) return "SWITCH";
   const next = plan.priceMonthly ?? 0;
