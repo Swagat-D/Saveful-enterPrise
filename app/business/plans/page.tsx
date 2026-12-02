@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CreditCard, MapPin, Sparkles, User } from "lucide-react";
+import { Check, CreditCard, MapPin, Sparkles, TrendingUp, User } from "lucide-react";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { EnterpriseConsultModal } from "@/components/business/EnterpriseConsultForm";
 import { PortalPageShell } from "@/components/ui/Portal";
@@ -33,6 +33,7 @@ import {
   MULTI_SITE_SUCCESS_BANNER,
   SINGLE_SITE_SCREEN_TITLE,
   TRUST_POINTS,
+  UPGRADE_COPY,
   billingCycleLabel,
   billingUserMessage,
   formatBillingDate,
@@ -49,8 +50,10 @@ import {
   planCardCopy,
   planCtaLabel,
   planPriceForCycle,
+  planUpgradeOffer,
   resolveCurrentPlanRef,
   type PlanRelation,
+  type UpgradeOffer,
 } from "@/lib/businessPlanCopy";
 import {
   PRODUCT_MODULES,
@@ -140,6 +143,29 @@ function PlansInner() {
   const currentCycle = entitlements?.billingCycle ?? "MONTHLY";
   // Stripe bills per real site, at least one.
   const siteCount = Math.max(1, locationCount ?? 0, entitlements?.quantity ?? 0);
+
+  // On one module: pitch Complete Solution as the upgrade (the plans upgrade design).
+  const upgradeOffer = useMemo(
+    () => planUpgradeOffer({ plans, currentPlan, cycle, siteCount: isMulti ? siteCount : 1 }),
+    [plans, currentPlan, cycle, isMulti, siteCount],
+  );
+  // What the org pays now: its plan on the cycle it is billed on, times its billed sites.
+  const currentCharge = (() => {
+    if (!upgradeOffer) return null;
+    const unit = currentCycle === "ANNUAL" ? upgradeOffer.current.priceAnnual : upgradeOffer.current.priceMonthly;
+    if (unit == null) return null;
+    const sites = upgradeOffer.current.isPerSite ? siteCount : 1;
+    return {
+      amount: formatPlanPrice(Number(unit) * sites, upgradeOffer.current.currency),
+      period: currentCycle === "ANNUAL" ? "year" : "month",
+      summary: [
+        upgradeOffer.current.isPerSite ? `${sites} ${sites === 1 ? "site" : "sites"}` : null,
+        `${currentCycle === "ANNUAL" ? "Annual" : "Monthly"} billing`,
+      ]
+        .filter(Boolean)
+        .join(" - "),
+    };
+  })();
 
   /** Per plan: Make Food Count is never trialled, and each org gets one trial. */
   const trialFor = (plan: AvailablePlan) =>
@@ -408,33 +434,46 @@ function PlansInner() {
             </p>
           ) : null}
 
-          {!loading && moduleCards.length ? (
-            <div className={`grid items-stretch gap-4 ${moduleCards.length > 1 ? "md:grid-cols-2" : ""}`}>
-              {moduleCards.map((plan) => (
-                <ModulePlanCard
-                  key={plan.id}
-                  plan={plan}
-                  cycle={cycle}
-                  action={actionFor(plan)}
-                  current={isCurrent(plan)}
-                  estimate={estimateFor(plan)}
-                />
-              ))}
-            </div>
-          ) : null}
+          {!loading && upgradeOffer ? (
+            <UpgradeLayout
+              offer={upgradeOffer}
+              charge={currentCharge}
+              plans={plans}
+              cycle={cycle}
+              actionFor={actionFor}
+              isCurrent={isCurrent}
+            />
+          ) : (
+            <>
+            {!loading && moduleCards.length ? (
+              <div className={`grid items-stretch gap-4 ${moduleCards.length > 1 ? "md:grid-cols-2" : ""}`}>
+                {moduleCards.map((plan) => (
+                  <ModulePlanCard
+                    key={plan.id}
+                    plan={plan}
+                    cycle={cycle}
+                    action={actionFor(plan)}
+                    current={isCurrent(plan)}
+                    estimate={estimateFor(plan)}
+                  />
+                ))}
+              </div>
+            ) : null}
 
-          {!loading
-            ? completeCards.map((plan) => (
-                <CompletePlanCard
-                  key={plan.id}
-                  plan={plan}
-                  cycle={cycle}
-                  action={actionFor(plan)}
-                  current={isCurrent(plan)}
-                  estimate={estimateFor(plan)}
-                />
-              ))
-            : null}
+            {!loading
+              ? completeCards.map((plan) => (
+                  <CompletePlanCard
+                    key={plan.id}
+                    plan={plan}
+                    cycle={cycle}
+                    action={actionFor(plan)}
+                    current={isCurrent(plan)}
+                    estimate={estimateFor(plan)}
+                  />
+                ))
+              : null}
+            </>
+          )}
 
           {!loading
             ? enterpriseCards.map((plan) => (
@@ -545,12 +584,15 @@ function ModulePlanCard({
   action,
   current,
   estimate,
+  upgradeLayout = false,
 }: {
   plan: AvailablePlan;
   cycle: BillingCycle;
   action: CardAction;
   current: boolean;
   estimate: string | null;
+  /** The upgrade design: "Your current plan" / "Standalone Module" above a left title, one CTA. */
+  upgradeLayout?: boolean;
 }) {
   const theme = MODULE_THEME[plan.module];
   const copy = planCardCopy(plan);
@@ -559,14 +601,27 @@ function ModulePlanCard({
       className={`flex flex-col gap-4 rounded-2xl border p-5 ${theme.tint} ${current ? "border-2" : theme.border}`}
       style={current ? { borderColor: theme.color } : undefined}
     >
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <h2 className={`text-center font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
-        {current ? <YourPlanPill color={theme.color} /> : null}
-      </div>
+      {upgradeLayout ? (
+        <div className="space-y-1.5">
+          {current ? (
+            <span className="inline-block rounded-md px-2 py-0.5 font-saveful-bold text-[11px] text-white" style={{ backgroundColor: theme.color }}>
+              {UPGRADE_COPY.currentPill}
+            </span>
+          ) : (
+            <p className="font-saveful-semibold text-xs text-gray-700">{UPGRADE_COPY.standaloneLabel}</p>
+          )}
+          <h2 className={`font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <h2 className={`text-center font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
+          {current ? <YourPlanPill color={theme.color} /> : null}
+        </div>
+      )}
       <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.tagline}</p>
-      <Price plan={plan} cycle={cycle} color={theme.color} estimate={estimate} />
+      <Price plan={plan} cycle={cycle} color={theme.color} estimate={upgradeLayout ? null : estimate} />
       <p className="font-saveful text-sm leading-relaxed text-gray-500">{copy.description}</p>
-      <Cta action={action} buttonClass={theme.button} />
+      {upgradeLayout ? null : <Cta action={action} buttonClass={theme.button} />}
       <Allowances rows={copy.allowances} color={theme.color} />
       <ul className="space-y-2.5">
         {copy.ticks.map((tick) => (
@@ -632,6 +687,139 @@ function CompletePlanCard({
           <Cta action={action} buttonClass={theme.button} />
         </div>
       </div>
+    </article>
+  );
+}
+
+/**
+ * The upgrade design for an org on one module: current plan in brief and the
+ * pitch for the missing module, then the current module, the other module and
+ * Complete Solution as the recommended upgrade, side by side on wide screens.
+ */
+function UpgradeLayout({
+  offer,
+  charge,
+  plans,
+  cycle,
+  actionFor,
+  isCurrent,
+}: {
+  offer: UpgradeOffer;
+  charge: { amount: string; period: string; summary: string } | null;
+  plans: AvailablePlan[];
+  cycle: BillingCycle;
+  actionFor: (plan: AvailablePlan) => CardAction;
+  isCurrent: (plan: AvailablePlan) => boolean;
+}) {
+  const heldTheme = MODULE_THEME[offer.current.module];
+  const gainTheme = MODULE_THEME[offer.missing];
+  const modules = plans.filter(
+    (plan) => !plan.contactSalesOnly && plan.module !== "COMPLETE" && plan.scope === offer.current.scope,
+  );
+  const ordered = [
+    ...modules.filter((plan) => plan.id === offer.current.id),
+    ...modules.filter((plan) => plan.id !== offer.current.id),
+  ];
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className={`flex items-center gap-4 rounded-2xl border px-4 py-3 ${heldTheme.tint} ${heldTheme.border}`}>
+          <div className="min-w-0 flex-1">
+            <p className="font-saveful text-xs text-gray-500">Your current plan</p>
+            <p className={`font-saveful-bold text-base ${heldTheme.text}`}>{offer.current.displayName}</p>
+            {charge?.summary ? <p className="font-saveful text-xs text-gray-500">{charge.summary}</p> : null}
+          </div>
+          {charge ? (
+            <div className="border-l pl-4" style={{ borderColor: heldTheme.color }}>
+              <p className={`font-saveful-bold text-2xl leading-none ${heldTheme.text}`}>{charge.amount}</p>
+              <p className="mt-1 font-saveful text-xs text-gray-500">per {charge.period}</p>
+            </div>
+          ) : null}
+        </div>
+        <div className={`flex items-center gap-4 rounded-2xl border px-4 py-3 ${gainTheme.tint} ${gainTheme.border}`}>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">
+            <TrendingUp className="h-6 w-6" style={{ color: gainTheme.color }} />
+          </span>
+          <div className="min-w-0">
+            <p className={`font-saveful-bold text-base ${gainTheme.text}`}>
+              {UPGRADE_COPY.bannerTitle(MODULE_LABEL[offer.missing], offer.extra, offer.unit)}
+            </p>
+            <p className="mt-0.5 font-saveful text-sm text-gray-500">{UPGRADE_COPY.bannerBody[offer.missing]}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid items-stretch gap-4 lg:grid-cols-3">
+        {ordered.map((plan) => (
+          <ModulePlanCard
+            key={plan.id}
+            plan={plan}
+            cycle={cycle}
+            action={actionFor(plan)}
+            current={isCurrent(plan)}
+            estimate={null}
+            upgradeLayout
+          />
+        ))}
+        <UpgradeCompleteCard offer={offer} cycle={cycle} action={actionFor(offer.complete)} />
+      </div>
+    </div>
+  );
+}
+
+/** Complete Solution as the upgrade: "Only A$30 more per site/month", the saving, and the new total. */
+function UpgradeCompleteCard({ offer, cycle, action }: { offer: UpgradeOffer; cycle: BillingCycle; action: CardAction }) {
+  const theme = MODULE_THEME.COMPLETE;
+  const plan = offer.complete;
+  const copy = planCardCopy(plan);
+  const price = planPriceForCycle(plan, cycle);
+  const ticks = offer.saving ? [...copy.ticks, UPGRADE_COPY.saving(offer.saving, offer.unit)] : copy.ticks;
+  return (
+    <article className={`flex flex-col gap-4 rounded-2xl border p-5 ${theme.tint} ${theme.border}`}>
+      <div className="space-y-1.5">
+        <span className="inline-block rounded-md px-2 py-0.5 font-saveful-bold text-[11px] text-white" style={{ backgroundColor: theme.color }}>
+          {UPGRADE_COPY.completeBadge}
+        </span>
+        <h2 className={`font-saveful-bold text-lg leading-tight ${theme.text}`}>
+          {plan.displayName}
+          <span className="block">
+            {UPGRADE_COPY.completeSubtitle(MODULE_LABEL[offer.current.module], MODULE_LABEL[offer.missing])}
+          </span>
+        </h2>
+        <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.tagline}</p>
+      </div>
+      <div className="flex items-stretch gap-4">
+        <div>
+          <p className="font-saveful-bold text-3xl leading-none" style={{ color: theme.color }}>{price.amount}</p>
+          <p className="mt-1 font-saveful text-sm text-gray-500">{offer.unit}</p>
+        </div>
+        <div className="w-px bg-[#FF623A]/40" />
+        <div className="flex flex-col justify-end">
+          <p className="font-saveful-bold text-xl leading-none" style={{ color: theme.color }}>{UPGRADE_COPY.onlyMore(offer.extra)}</p>
+          <p className="mt-1 font-saveful text-sm text-gray-500">{offer.unit}</p>
+        </div>
+      </div>
+      <p className="font-saveful text-sm leading-relaxed text-gray-500">{copy.description}</p>
+      <p className={`font-saveful-bold text-sm ${theme.text}`}>{COMPLETE_LIST_HEADING}</p>
+      <ul className="space-y-2.5">
+        {ticks.map((tick) => (
+          <Tick key={tick} label={tick} color={theme.color} />
+        ))}
+      </ul>
+      <div className="flex-1" />
+      <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.closingLine}</p>
+      {offer.perSite ? (
+        <div>
+          <p className="font-saveful-semibold text-sm text-gray-500">
+            {UPGRADE_COPY.newTotal(offer.period, offer.sites, offer.perSite)}
+          </p>
+          <p className="font-saveful-bold text-2xl" style={{ color: theme.color }}>
+            {offer.newTotal}
+            <span className="ml-1.5 font-saveful text-sm font-normal text-gray-500">per {offer.period}</span>
+          </p>
+        </div>
+      ) : null}
+      <Cta action={action} buttonClass={theme.button} />
     </article>
   );
 }

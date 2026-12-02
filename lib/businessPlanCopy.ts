@@ -14,6 +14,29 @@ export const MULTI_SITE_SCREEN_TITLE = "Your Plan - Multi Site";
 export const ANNUAL_PILL = "2 months free";
 export const COMPLETE_LIST_HEADING = "Everything in both modules, plus:";
 
+/**
+ * Copy for an org already on one module, from the plans upgrade design. Prices
+ * come from the catalogue (see planUpgradeOffer). Kept in step with the app.
+ */
+export const UPGRADE_COPY = {
+  currentPill: "Your current plan",
+  currentButton: "Current plan",
+  standaloneLabel: "Standalone Module",
+  completeBadge: "Recommended upgrade",
+  completeSubtitle: (held: string, missing: string) => `${held} + ${missing}`,
+  bannerTitle: (missing: string, extra: string, unit: string) =>
+    `Add ${missing} for just ${extra} more ${unit.replace("/", " / ")}.`,
+  bannerBody: {
+    MFC: "Understand your food loss, identify opportunities to reduce costs and bring food loss tracking and surplus food redistribution together.",
+    CONNECT:
+      "Redirect your surplus food to local charities and see the difference it makes, with food tracking and redistribution in one system.",
+  },
+  onlyMore: (extra: string) => `Only ${extra} more`,
+  saving: (saving: string, unit: string) => `Save ${saving} ${unit.replace("/", " / ")} compared to separate modules`,
+  newTotal: (period: "month" | "year", sites: number, perSite: boolean) =>
+    `Your new ${period === "year" ? "annual" : "monthly"} plan${perSite ? ` - ${sites} ${sites === 1 ? "site" : "sites"}` : ""}`,
+} as const;
+
 export const MODULE_LABEL: Record<PlanModule, string> = {
   MFC: "Make Food Count",
   CONNECT: "Saveful Connect",
@@ -303,7 +326,7 @@ export function planCtaLabel(
       ? `Start your free ${plan.trialDays} day trial for ${plan.displayName}`
       : `Start subscription for ${plan.displayName}`;
   }
-  if (relation === "CURRENT") return "Your current plan";
+  if (relation === "CURRENT") return UPGRADE_COPY.currentButton;
   if (currentPlan && plan.id === currentPlan.id) {
     return cycle === "ANNUAL" ? "Switch to yearly billing" : "Switch to monthly billing";
   }
@@ -316,7 +339,8 @@ export function planPriceForCycle(plan: AvailablePlan, cycle: BillingCycle) {
   const annual = cycle === "ANNUAL";
   return {
     amount: formatPlanPrice(annual ? plan.priceAnnual : plan.priceMonthly, plan.currency),
-    suffix: `${annual ? "/year" : "/month"}${plan.isPerSite ? " per site" : ""}`,
+    // "per site/month" as in the plans design; flat plans keep "/month".
+    suffix: plan.isPerSite ? `per site/${annual ? "year" : "month"}` : annual ? "/year" : "/month",
   };
 }
 
@@ -413,4 +437,74 @@ export function billingUserMessage(err: unknown, fallback = "We could not comple
 export function hasLiveSubscription(entitlements: { entitled?: boolean; status?: string | null } | null) {
   const status = String(entitlements?.status ?? "").toUpperCase();
   return Boolean(entitlements?.entitled && (status === "TRIALING" || status === "ACTIVE" || status === "PAST_DUE"));
+}
+
+// ─── Upgrade offer: one module → Complete Solution ───────────────────────────
+
+/** What moving from one module to Complete Solution costs and saves. Same as the app. */
+export type UpgradeOffer = {
+  complete: AvailablePlan;
+  current: AvailablePlan;
+  other: AvailablePlan | null;
+  missing: "MFC" | "CONNECT";
+  /** "A$30" — Complete minus the current plan, per site (or per org) per cycle. */
+  extra: string;
+  /** "A$39" — both modules separately minus Complete; null when there is no saving. */
+  saving: string | null;
+  /** "per site/month", "per month", "per site/year", "per year". */
+  unit: string;
+  period: "month" | "year";
+  perSite: boolean;
+  sites: number;
+  /** "A$396" — what Complete comes to for the org each cycle. */
+  newTotal: string;
+};
+
+/**
+ * The upgrade pitched to an org on one module. null when there is nothing to
+ * pitch: no plan, already on Complete, Enterprise, a legacy plan with an unknown
+ * price, or no Complete plan at the same scope.
+ */
+export function planUpgradeOffer(params: {
+  plans: AvailablePlan[];
+  currentPlan: PlanRef | null;
+  cycle: BillingCycle;
+  siteCount: number;
+}): UpgradeOffer | null {
+  const { plans, currentPlan, cycle, siteCount } = params;
+  if (!currentPlan || currentPlan.module === "COMPLETE") return null;
+  const purchasable = plans.filter((plan) => !plan.contactSalesOnly);
+  const current = purchasable.find((plan) => plan.id === currentPlan.id);
+  if (!current) return null;
+  const complete = purchasable.find((plan) => plan.module === "COMPLETE" && plan.scope === current.scope);
+  if (!complete) return null;
+  const missing = current.module === "MFC" ? "CONNECT" : "MFC";
+  const other = purchasable.find((plan) => plan.module === missing && plan.scope === current.scope) ?? null;
+
+  const priceOf = (plan: AvailablePlan) => {
+    const value = cycle === "ANNUAL" ? plan.priceAnnual : plan.priceMonthly;
+    return value == null ? null : Number(value);
+  };
+  const completePrice = priceOf(complete);
+  const currentPrice = priceOf(current);
+  if (completePrice == null || currentPrice == null || completePrice <= currentPrice) return null;
+  const otherPrice = other ? priceOf(other) : null;
+  const savingValue = otherPrice == null ? null : currentPrice + otherPrice - completePrice;
+
+  const period = cycle === "ANNUAL" ? "year" : "month";
+  const perSite = complete.isPerSite;
+  const sites = perSite ? Math.max(1, Math.floor(siteCount) || 0) : 1;
+  return {
+    complete,
+    current,
+    other,
+    missing,
+    extra: formatPlanPrice(completePrice - currentPrice, complete.currency),
+    saving: savingValue != null && savingValue > 0 ? formatPlanPrice(savingValue, complete.currency) : null,
+    unit: perSite ? `per site/${period}` : `per ${period}`,
+    period,
+    perSite,
+    sites,
+    newTotal: formatPlanPrice(completePrice * sites, complete.currency),
+  };
 }
