@@ -1,12 +1,7 @@
 "use client";
 
-import { BusinessGate } from "@/components/business/BusinessGate";
-import { ListingCreateWizard } from "@/components/business/ListingCreateWizard";
+import { ListingWizardRoute } from "@/components/business/ListingWizardRoute";
 
 export default function PeopleListingPage() {
-  return (
-    <BusinessGate>
-      <ListingCreateWizard audience="people" />
-    </BusinessGate>
-  );
+  return <ListingWizardRoute audience="people" />;
 }

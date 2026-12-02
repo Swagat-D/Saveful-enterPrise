@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Building2, ChevronDown, MapPin, Trash2, Users } from "lucide-react";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
+import { ConsolidatedPermissionSection } from "@/components/consolidated/PermissionSection";
 import { ApiError } from "@/lib/api";
 import {
   addBusinessStaff,
@@ -533,6 +534,7 @@ function AccessInner() {
             </section>
           </>
         ) : null}
+        <ConsolidatedPermissionSection />
       </div>
     </PortalPageShell>
   );

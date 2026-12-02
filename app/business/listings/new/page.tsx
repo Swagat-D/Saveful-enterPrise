@@ -10,6 +10,8 @@ import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import { isModuleLocked } from "@/lib/businessPlanCopy";
 import { ModuleUpsellNotice } from "@/components/business/ModuleUpsellNotice";
+import { useState } from "react";
+import { CollectionMethodChooser, SharedCollectionCard, useOpenCollections } from "@/components/consolidated/SharedCollections";
 
 export default function SurplusTypePage() {
   return (
@@ -38,6 +40,21 @@ function SurplusInner() {
     router.push(href);
   };
 
+  // Shared (consolidated) collections this person's sites are part of.
+  const { rows: openCollections, markNothing } = useOpenCollections();
+  const [chooseOpen, setChooseOpen] = useState(false);
+  const listForPeople = () => {
+    if (needsPlan || connectLocked) {
+      router.push("/business/plans");
+      return;
+    }
+    if (openCollections.length) {
+      setChooseOpen(true);
+      return;
+    }
+    router.push("/business/listings/new/people");
+  };
+
   return (
     <PortalPageShell className="!space-y-4">
       <div className="mx-auto w-full max-w-4xl">
@@ -60,10 +77,12 @@ function SurplusInner() {
           </p>
         ) : null}
 
+        {connectLocked || needsPlan ? null : <SharedCollectionCard rows={openCollections} onNothing={markNothing} />}
+
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <button
             type="button"
-            onClick={() => go("/business/listings/new/people")}
+            onClick={listForPeople}
             className="rounded-2xl border border-saveful-green bg-[#EEF0E6] p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
           >
             <ListingIcon src={LISTING_ICONS.surplusPeople} alt="" className="mb-3 h-16 w-16" />
@@ -104,6 +123,12 @@ function SurplusInner() {
           </button>
         </div>
       </div>
+      <CollectionMethodChooser
+        visible={chooseOpen}
+        rows={openCollections}
+        onClose={() => setChooseOpen(false)}
+        onDirect={() => router.push("/business/listings/new/people")}
+      />
     </PortalPageShell>
   );
 }

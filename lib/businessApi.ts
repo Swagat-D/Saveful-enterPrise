@@ -92,6 +92,11 @@ export function onBusinessUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;
 }
 
+/** For other clients of the same API (lib/s4bClient): a 401 signs the person out the same way. */
+export function notifyBusinessUnauthorized() {
+  unauthorizedHandler?.();
+}
+
 export async function businessFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { auth = false, optional = false, headers, ...rest } = options;
   const nextHeaders = new Headers(headers);
@@ -417,6 +422,11 @@ export type CreateBusinessListingInput = {
   isSafeForDonation?: boolean;
   allergens?: string[];
   photos?: File[];
+  collectionNotes?: string;
+  /** Make Food Count: the record lines this listing carries forward. */
+  foodRecord?: { recordId: number; kind: "EDIBLE" | "NON_EDIBLE"; items: { lineId: number; itemIndex: number }[] };
+  /** Sent as the Idempotency-Key header: a replayed key returns the first listing instead of a second. */
+  idempotencyKey?: string;
 };
 
 function listingFoodItems(input: CreateBusinessListingInput) {
@@ -430,6 +440,7 @@ function listingFoodItems(input: CreateBusinessListingInput) {
 
 export function createBusinessListing(input: CreateBusinessListingInput) {
   const foodItems = listingFoodItems(input);
+  const headers: Record<string, string> | undefined = input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : undefined;
   const photos = input.photos?.slice(0, 5) ?? [];
   if (photos.length) {
     const form = new FormData();
@@ -451,15 +462,18 @@ export function createBusinessListing(input: CreateBusinessListingInput) {
     form.append("allergens", JSON.stringify(input.allergens ?? []));
     form.append("photoUrls", JSON.stringify([]));
     form.append("foodItems", JSON.stringify(foodItems));
+    if (input.collectionNotes) form.append("collectionNotes", input.collectionNotes);
+    if (input.foodRecord) form.append("foodRecord", JSON.stringify(input.foodRecord));
     photos.forEach((file, index) => {
       form.append("photos", file, file.name || `listing-photo-${index + 1}.jpg`);
     });
-    return businessFetch<{ id: number }>("/food-listings", { method: "POST", auth: true, body: form });
+    return businessFetch<{ id: number }>("/food-listings", { method: "POST", auth: true, body: form, headers });
   }
 
   return businessFetch<{ id: number }>("/food-listings", {
     method: "POST",
     auth: true,
+    headers,
     body: JSON.stringify({
       siteId: Number(input.siteId),
       listingType: input.listingType,
@@ -478,6 +492,8 @@ export function createBusinessListing(input: CreateBusinessListingInput) {
       isSafeForDonation: input.isSafeForDonation ?? true,
       allergens: input.allergens ?? [],
       foodItems,
+      ...(input.collectionNotes ? { collectionNotes: input.collectionNotes } : {}),
+      ...(input.foodRecord ? { foodRecord: input.foodRecord } : {}),
     }),
   });
 }

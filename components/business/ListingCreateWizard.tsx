@@ -53,12 +53,60 @@ import {
 } from "@/lib/businessListings";
 import { formatDate, formatDateShort, formatQty, formatTime } from "@/lib/listingForm";
 import { cn } from "@/lib/utils";
+import { ConsolidatedLogisticsCard, DeclarationCheckbox, type LogisticsView } from "@/components/consolidated/parts";
+import { MfcArt, type MfcArtKey } from "@/components/mfc/MfcArt";
+import { MfcListingBanner } from "@/components/mfc/parts";
+import { consolidatedService } from "@/lib/consolidated/service";
+import { useConsolidatedStore } from "@/lib/consolidated/store";
+import { DECLARATION_FALLBACK, handoverInstruction } from "@/lib/consolidated/utils";
+import { clearMfcListingHandoff, readMfcListingHandoff } from "@/lib/mfc/handoff";
+import { mfcSiteLocation } from "@/lib/mfc/hooks";
+import {
+  buildMfcFoodRecord,
+  buildMfcIdempotencyKey,
+  clampMfcQty,
+  formatMfcKg,
+  mfcItemsFromRoute,
+  mfcListedNotice,
+  nextMfcAttempt,
+  roundKg,
+  type MfcAttemptState,
+} from "@/lib/mfc/listing";
+import { placeMfcLines } from "@/lib/mfc/listingFoodCatalogue";
+import { completeRecordAfterListing, useMakeFoodCountStore } from "@/lib/mfc/store";
+import type { MfcListingRouteParams } from "@/lib/mfc/types";
+import { showAppAlert, showErrorAlert } from "@/lib/ui/alerts";
 
 const TERMS_URL = "https://www.saveful.com/saveful-for-business-terms-conditions";
 
 type Audience = "people" | "farm";
 type Step = 1 | 2 | 3;
-type FoodRow = { name: string; qty: number };
+type FoodRow = {
+  name: string;
+  qty: number;
+  /** Listing category; a Make Food Count line keeps its group (e.g. "Meat & Poultry"). */
+  category?: string;
+  /** Shown instead of the name when set (e.g. "Mixed / other meat"). */
+  label?: string;
+  art?: MfcArtKey;
+  /** Make Food Count: the record line this row carries forward. */
+  lineId?: number;
+  countedKg?: number;
+  availableKg?: number;
+  /** Consolidated collections: "2 trays", "about 20 portions". */
+  quantityDescription?: string;
+};
+
+export type ConsolidatedListingParams = { collectionId: number; siteId: number | null };
+
+function buildMfcRows(mfc: MfcListingRouteParams, audience: Audience): FoodRow[] {
+  const placed = placeMfcLines(audience, mfc.items);
+  let i = 0;
+  return mfcItemsFromRoute<FoodRow>(mfc, (_item, base) => {
+    const place = placed[i++];
+    return { ...base, name: place.name, label: place.label, art: place.art, category: place.group ?? place.name };
+  });
+}
 
 const STEP_META = [
   { id: 1 as Step, title: "Food details" },
@@ -66,7 +114,17 @@ const STEP_META = [
   { id: 3 as Step, title: "Confirm listing" },
 ];
 
-export function ListingCreateWizard({ audience }: { audience: Audience }) {
+export function ListingCreateWizard({
+  audience,
+  mfcRecordId = null,
+  consolidated = null,
+}: {
+  audience: Audience;
+  /** Set when the Make Food Count summary opened this form (`?mfc=<recordId>`). */
+  mfcRecordId?: number | null;
+  /** Set when a shared (consolidated) collection opened this form. People listings only. */
+  consolidated?: ConsolidatedListingParams | null;
+}) {
   const user = useBusinessSession();
   const router = useRouter();
   const { entitlements } = useEntitlements();
@@ -92,17 +150,97 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [formError, setFormError] = useState("");
+  const [collectionNotes, setCollectionNotes] = useState("");
+
+  // Make Food Count prefill: carried forward from the Food summary in sessionStorage.
+  const [mfc, setMfc] = useState<MfcListingRouteParams | null>(null);
+  const [mfcMissing, setMfcMissing] = useState(false);
+  const mfcAttempt = useRef<MfcAttemptState>({ fingerprint: null, attempt: 0 });
+  useEffect(() => {
+    if (mfcRecordId == null) return;
+    const handoff = readMfcListingHandoff(mfcRecordId);
+    if (!handoff) {
+      setMfcMissing(true);
+      return;
+    }
+    setMfc(handoff);
+    mfcAttempt.current = { fingerprint: null, attempt: 0 };
+    setItems(buildMfcRows(handoff, audience));
+    // A listing made from a record starts on the record's site address.
+    const draft = useMakeFoodCountStore.getState();
+    if (draft.recordId === handoff.recordId) {
+      void mfcSiteLocation(user, draft.siteId).then((site) => {
+        if (site?.address) setLocation(site.address);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mfcRecordId, audience]);
+
+  // Consolidated collection: its logistics card and the site declaration.
+  const isConsolidated = !farm && consolidated != null && consolidated.collectionId > 0;
+  const [logistics, setLogistics] = useState<LogisticsView | null>(null);
+  const [logisticsError, setLogisticsError] = useState(false);
+  const [declared, setDeclared] = useState(false);
+  const declarations = useConsolidatedStore((state) => state.declarations);
+  useEffect(() => {
+    if (!isConsolidated || !consolidated) return;
+    void useConsolidatedStore.getState().fetchDeclarations().catch(() => undefined);
+    const cached = Object.values(useConsolidatedStore.getState().openBySite)
+      .flat()
+      .find((row) => row.id === consolidated.collectionId);
+    if (cached) {
+      setLogistics({
+        method: cached.method,
+        pointName: cached.point.name,
+        address: cached.point.address,
+        directions: cached.point.directions,
+        submissionsCloseAt: cached.submissionsCloseAt,
+        handoverStartAt: cached.handoverStartAt,
+        handoverEndAt: cached.handoverEndAt,
+        pickupStartAt: cached.pickupStartAt,
+        pickupEndAt: cached.pickupEndAt,
+        suitabilityNotes: cached.suitabilityNotes,
+        instructions: cached.instructions,
+        timezone: cached.timezone,
+      });
+      return;
+    }
+    consolidatedService
+      .getCollection(consolidated.collectionId)
+      .then((dashboard) =>
+        setLogistics({
+          method: dashboard.method,
+          pointName: dashboard.point.name,
+          address: dashboard.point.address,
+          directions: dashboard.point.directions,
+          submissionsCloseAt: dashboard.times.submissionsCloseAt,
+          handoverStartAt: dashboard.times.handoverStartAt,
+          handoverEndAt: dashboard.times.handoverEndAt,
+          pickupStartAt: dashboard.times.pickupStartAt,
+          pickupEndAt: dashboard.times.pickupEndAt,
+          suitabilityNotes: dashboard.suitabilityNotes,
+          instructions: dashboard.instructions,
+          timezone: dashboard.timezone,
+        }),
+      )
+      .catch(() => setLogisticsError(true));
+  }, [isConsolidated, consolidated]);
+  const declaration = declarations?.SITE || DECLARATION_FALLBACK.SITE;
 
   const needsPlan = Boolean(entitlements?.billingRequired && !entitlements.entitled);
   // On a plan without Saveful Connect (Make Food Count only): listing is locked.
   const [connectRefused, setConnectRefused] = useState(false);
   const connectLocked = isModuleLocked(entitlements, "CONNECT") || connectRefused;
   const activeItems = items.filter((item) => item.qty > 0);
-  const totalQty = useMemo(() => items.reduce((sum, item) => sum + item.qty, 0), [items]);
+  const totalQty = useMemo(() => {
+    const sum = items.reduce((total, item) => total + item.qty, 0);
+    return mfc ? roundKg(sum) : Math.round(sum * 100) / 100;
+  }, [items, mfc]);
   const bestBeforeDate = fromDateInput(bestBefore);
   const pickupFromDate = fromDateTimeLocal(pickupFrom);
   const pickupToDate = fromDateTimeLocal(pickupTo);
   const accent = farm ? "text-orange-700" : "text-saveful-green";
+  const backHref = mfcRecordId != null ? "/business/food-count/summary" : "/business/listings/new";
   const accentFill = farm ? "bg-orange-600 hover:bg-orange-700" : "bg-saveful-green hover:bg-green-700";
 
   useEffect(() => {
@@ -123,12 +261,33 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
 
   const updateQty = (index: number, delta: number) => {
     setItems((current) =>
+      current.map((row, rowIndex) => {
+        if (rowIndex !== index) return row;
+        const next = Math.max(0, Math.round((row.qty + delta) * 100) / 100);
+        // A row carried forward from Make Food Count can't list more than is available.
+        return { ...row, qty: typeof row.availableKg === "number" ? clampMfcQty(next, row.availableKg) : next };
+      }),
+    );
+    if (errors.foodItems) setErrors((current) => ({ ...current, foodItems: "" }));
+  };
+
+  const setQty = (index: number, raw: string) => {
+    const parsed = Number(raw.replace(",", "."));
+    if (!Number.isFinite(parsed)) return;
+    setItems((current) =>
       current.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, qty: Math.max(0, Math.round((row.qty + delta) * 10) / 10) } : row,
+        rowIndex === index
+          ? { ...row, qty: typeof row.availableKg === "number" ? clampMfcQty(parsed, row.availableKg) : Math.max(0, roundKg(parsed)) }
+          : row,
       ),
     );
     if (errors.foodItems) setErrors((current) => ({ ...current, foodItems: "" }));
   };
+
+  const removeItem = (index: number) => setItems((current) => current.filter((_, rowIndex) => rowIndex !== index));
+
+  const setDescription = (index: number, value: string) =>
+    setItems((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, quantityDescription: value.slice(0, 60) } : row)));
 
   const toggleChip = (list: string[], value: string, setter: (next: string[]) => void) => {
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
@@ -145,20 +304,108 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
       setStep(2);
       return;
     }
-    const dateErrors = getListingDateErrors(
-      fromDateInput(bestBefore),
-      fromDateTimeLocal(pickupFrom),
-      fromDateTimeLocal(pickupTo),
+    const dateErrors: Record<string, string | undefined> = isConsolidated
+      ? bestBefore
+        ? {}
+        : { bestBefore: "Please select a best before date." }
+      : getListingDateErrors(fromDateInput(bestBefore), fromDateTimeLocal(pickupFrom), fromDateTimeLocal(pickupTo));
+    const next: Record<string, string> = Object.fromEntries(
+      Object.entries(dateErrors).filter((entry): entry is [string, string] => Boolean(entry[1])),
     );
-    const next: Record<string, string> = { ...dateErrors };
     if (!farm && !storage) next.storage = "Please select a storage requirement.";
     if (!farm && !reheating) next.reheating = "Please select whether reheating is required.";
-    if (hasListingDateErrors(dateErrors) || next.storage || next.reheating) {
+    if (Object.keys(next).length > 0) {
       setErrors(next);
       return;
     }
     setErrors({});
     setStep(3);
+  };
+
+  const submitContribution = async () => {
+    if (!consolidated) return;
+    if (!declared) {
+      setErrors({ confirmedSafe: "Please accept the food safety declaration." });
+      return;
+    }
+    const best = fromDateInput(bestBefore);
+    if (!best) {
+      setErrors({ bestBefore: "Please select a best before date." });
+      setStep(2);
+      return;
+    }
+    if (!storage || !reheating) {
+      setErrors({
+        ...(storage ? {} : { storage: "Please select a storage requirement." }),
+        ...(reheating ? {} : { reheating: "Please select whether reheating is required." }),
+      });
+      setStep(2);
+      return;
+    }
+    if (!logistics) {
+      showErrorAlert("This collection is no longer open.", "Collection unavailable");
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setFormError("");
+    try {
+      const authUser = await listingAuthUser(user);
+      const siteId = consolidated.siteId && consolidated.siteId > 0 ? consolidated.siteId : await resolveListingSiteId(authUser);
+      if (!siteId) {
+        setFormError("Please set up your business site first.");
+        return;
+      }
+      const result = await consolidatedService.createContribution(consolidated.collectionId, {
+        siteId,
+        foodItems: activeItems.map((item) => ({
+          name: item.name,
+          category: item.category ?? item.name,
+          totalQtyKg: item.qty,
+          unit: "kg",
+          quantityDescription: item.quantityDescription?.trim() || undefined,
+        })),
+        bestBefore: best.toISOString(),
+        needsRefrigeration: storage === "Fridge",
+        needsFreezer: storage === "Freezer",
+        needsAmbient: storage === "Ambient",
+        needsHot: storage === "Hot",
+        needsReheating: reheating === "Yes",
+        allergens,
+        collectionNotes: collectionNotes.trim() || undefined,
+        photos,
+        declaration: { version: declaration.version, accepted: true },
+      });
+      void useConsolidatedStore.getState().fetchOpenForSite(siteId, true).catch(() => undefined);
+      showAppAlert({
+        variant: "success",
+        title: result.status === "LATE_PENDING_APPROVAL" ? "Sent for approval" : "Food added",
+        message: [
+          result.status === "LATE_PENDING_APPROVAL"
+            ? "Sent for approval — the listing deadline had passed, so your manager will confirm."
+            : `Added to the ${logistics.pointName || "shared"} consolidated collection.`,
+          handoverInstruction({
+            method: logistics.method,
+            point: { name: logistics.pointName },
+            handoverStartAt: logistics.handoverStartAt,
+            handoverEndAt: logistics.handoverEndAt,
+            timezone: logistics.timezone,
+          }),
+          "When it's done, confirm the handover from Your Listings.",
+        ].join("\n\n"),
+        confirmLabel: "Ok",
+      });
+      router.replace(result.id ? `/business/collections/contributions/${result.id}` : "/business/listings");
+    } catch (err) {
+      if (isModuleRequiredError(err)) {
+        setConnectRefused(true);
+        return;
+      }
+      showErrorAlert(err, "Could not add food", "Please try again.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const onSubmit = async () => {
@@ -168,6 +415,10 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
       return;
     }
     if (connectLocked) return;
+    if (isConsolidated) {
+      await submitContribution();
+      return;
+    }
     if (!confirmedSafe) {
       setErrors({
         confirmedSafe: farm
@@ -182,7 +433,10 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
     setFormError("");
     try {
       const authUser = await listingAuthUser(user);
-      const resolvedSiteId = await resolveListingSiteId(authUser);
+      // A listing from a Make Food Count record must share the record's site, or the server refuses it.
+      const draft = useMakeFoodCountStore.getState();
+      const recordSiteId = mfc && draft.recordId === mfc.recordId ? draft.siteId : null;
+      const resolvedSiteId = recordSiteId ?? (await resolveListingSiteId(authUser));
       if (!resolvedSiteId) {
         setFormError(
           isBusinessMultiHeadOffice(authUser) || authUser?.role === "restaurant_multi"
@@ -191,7 +445,9 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
         );
         return;
       }
-      const coords = getSitePickupCoords(authUser);
+      // From a Make Food Count record: pick up at the record's site, not the person's own.
+      const recordSite = mfc ? await mfcSiteLocation(authUser, resolvedSiteId) : null;
+      const coords = recordSite?.coords ?? getSitePickupCoords(authUser);
       if (!coords) {
         setErrors({
           location: farm
@@ -211,17 +467,17 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
         return;
       }
       const selectedFarm = farmStorage;
-      await createBusinessListing({
+      const payload: Parameters<typeof createBusinessListing>[0] = {
         siteId: resolvedSiteId,
         listingType: farm ? "ANIMAL" : "HUMAN",
         foodItems: activeItems.map((item) => ({
           name: item.name,
-          category: item.name,
+          category: item.category ?? item.name,
           totalQtyKg: item.qty,
           unit: "kg",
         })),
         pickupAddress: location.trim() || authUser?.address || "Address not provided",
-        pickupPostcode: getSitePostcode(authUser),
+        pickupPostcode: recordSite?.postcode ?? getSitePostcode(authUser),
         pickupLat: coords.lat,
         pickupLng: coords.lng,
         bestBefore: best.toISOString(),
@@ -236,8 +492,23 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
         needsReheating: farm ? false : reheating === "Yes",
         isSafeForDonation: !farm,
         allergens,
-        photos,
-      });
+        collectionNotes: collectionNotes.trim() || undefined,
+      };
+      if (mfc) {
+        const kind = farm ? "NON_EDIBLE" : "EDIBLE";
+        // Linked rows only; itemIndex is the position in the foodItems array sent above.
+        payload.foodRecord = buildMfcFoodRecord(mfc, activeItems);
+        const attempt = nextMfcAttempt(mfcAttempt.current, JSON.stringify(payload));
+        payload.idempotencyKey = buildMfcIdempotencyKey(useMakeFoodCountStore.getState().clientRequestId, mfc.recordId, kind, attempt);
+        await createBusinessListing({ ...payload, photos });
+        // Listing published: the record is done, so it no longer shows as a draft.
+        await completeRecordAfterListing(mfc.recordId);
+        clearMfcListingHandoff();
+        const notice = mfcListedNotice(totalQty, farm ? "not fit for human consumption" : "people");
+        router.replace(`/business/food-count/summary?notice=${encodeURIComponent(notice)}`);
+        return;
+      }
+      await createBusinessListing({ ...payload, photos });
       router.replace("/business/listings");
     } catch (err) {
       // The server refused because the plan lacks Saveful Connect: show the upsell.
@@ -255,9 +526,9 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
   return (
     <PortalPageShell className="!space-y-4">
       <div className="mx-auto w-full max-w-3xl">
-        <Link href="/business/listings/new" className={cn("mb-4 inline-flex items-center gap-1.5 font-saveful-semibold text-xs", accent)}>
+        <Link href={backHref} className={cn("mb-4 inline-flex items-center gap-1.5 font-saveful-semibold text-xs", accent)}>
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to surplus type
+          {mfc ? "Back to food summary" : isConsolidated ? "Back to Today's Surplus" : "Back to surplus type"}
         </Link>
 
         <section className={cn("overflow-hidden rounded-2xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]", farm ? "border-orange-200" : "border-[#C8E0D2]")}>
@@ -269,7 +540,11 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                   {farm ? "Surplus for livestock" : "Surplus for people"}
                 </h1>
                 <p className="mt-0.5 font-saveful text-sm text-gray-500">
-                  {farm ? "Helping surplus find a useful next life" : "Helping good food go further"}
+                  {isConsolidated
+                    ? `Shared collection${logistics?.pointName ? ` · ${logistics.pointName}` : ""}`
+                    : farm
+                      ? "Helping surplus find a useful next life"
+                      : "Helping good food go further"}
                 </p>
               </div>
             </div>
@@ -322,30 +597,104 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
               <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 font-saveful text-sm text-red-700">{formError}</p>
             ) : null}
 
+            {mfcMissing ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 font-saveful text-sm text-amber-900">
+                The food from Make Food Count could not be carried forward in this tab.{" "}
+                <Link href="/business/food-count/summary" className="font-saveful-semibold underline">
+                  Open it again from the Food summary
+                </Link>{" "}
+                to list it, or list other food below.
+              </p>
+            ) : null}
+            {isConsolidated && logisticsError && !logistics ? (
+              <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 font-saveful text-sm text-red-700">
+                This collection is no longer open, or we couldn&apos;t load it.{" "}
+                <Link href="/business/listings/new" className="font-saveful-semibold underline">
+                  Back to Today&apos;s Surplus
+                </Link>
+              </p>
+            ) : null}
+
             {step === 1 ? (
               <>
+                {mfc ? <MfcListingBanner /> : null}
                 <Section title="What food do you have?">
                   <div className="mb-2 flex items-center justify-end pr-1">
                     <span className="font-saveful-semibold text-[11px] uppercase tracking-wide text-gray-400">KG</span>
                   </div>
                   <div className="divide-y divide-gray-100">
-                    {items.map((item, index) => (
-                      <div key={`${item.name}-${index}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                        <ListingIcon src={foodItemIcon(item.name, farm)} className="h-9 w-9 shrink-0" />
-                        <p className="min-w-0 flex-1 font-saveful text-sm text-gray-700">{item.name}</p>
-                        <div className="flex items-center gap-2">
-                          <QtyButton onClick={() => updateQty(index, -0.5)}>
-                            <Minus className="h-3.5 w-3.5" />
-                          </QtyButton>
-                          <span className="w-10 text-center font-saveful-bold text-sm text-gray-900">
-                            {item.qty % 1 === 0 ? item.qty.toFixed(0) : item.qty.toFixed(1)}
-                          </span>
-                          <QtyButton onClick={() => updateQty(index, 0.5)}>
-                            <Plus className="h-3.5 w-3.5" />
-                          </QtyButton>
+                    {items.map((item, index) => {
+                      const linked = typeof item.lineId === "number";
+                      const max = linked && typeof item.availableKg === "number" ? item.availableKg : undefined;
+                      return (
+                        <div key={`${item.name}-${index}`} className="py-2.5 first:pt-0 last:pb-0">
+                          <div className="flex items-center gap-3">
+                            {item.art ? (
+                              <MfcArt art={item.art} size={36} tile={false} />
+                            ) : (
+                              <ListingIcon src={foodItemIcon(item.category ?? item.name, farm)} className="h-9 w-9 shrink-0" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="font-saveful text-sm text-gray-700">{item.label ?? item.name}</p>
+                              {linked ? (
+                                <p className="font-saveful text-[11px] text-gray-400">
+                                  Counted {formatMfcKg(item.countedKg ?? 0)} kg
+                                  {max != null ? ` · up to ${formatMfcKg(max)} kg` : ""}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <QtyButton onClick={() => updateQty(index, -0.5)} label={`Less ${item.name}`}>
+                                <Minus className="h-3.5 w-3.5" />
+                              </QtyButton>
+                              {linked ? (
+                                <input
+                                  key={`${item.lineId}-${item.qty}`}
+                                  defaultValue={formatMfcKg(item.qty)}
+                                  onBlur={(event) => setQty(index, event.target.value)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                                  }}
+                                  inputMode="decimal"
+                                  aria-label={`${item.name}, kilograms`}
+                                  className="h-8 w-14 rounded-lg border border-[#D6D6D0] bg-white text-center font-saveful-bold text-sm text-gray-900 outline-none focus:border-saveful-green"
+                                />
+                              ) : (
+                                <span className="w-10 text-center font-saveful-bold text-sm text-gray-900">
+                                  {item.qty % 1 === 0 ? item.qty.toFixed(0) : formatQty(item.qty)}
+                                </span>
+                              )}
+                              <QtyButton
+                                onClick={() => updateQty(index, 0.5)}
+                                label={`More ${item.name}`}
+                                disabled={max != null && item.qty >= max}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </QtyButton>
+                              {linked ? (
+                                <button
+                                  type="button"
+                                  onClick={() => removeItem(index)}
+                                  aria-label={`Remove ${item.name}`}
+                                  className="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                          {isConsolidated && item.qty > 0 ? (
+                            <input
+                              value={item.quantityDescription ?? ""}
+                              onChange={(event) => setDescription(index, event.target.value)}
+                              placeholder="Describe the quantity, e.g. 2 trays (optional)"
+                              aria-label={`${item.name}: quantity description`}
+                              className="mt-2 h-9 w-full rounded-lg border border-[#E4E0D6] bg-[#F7F6F2] px-3 font-saveful text-xs outline-none focus:bg-white"
+                            />
+                          ) : null}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   <div className="mt-3 flex gap-2">
                     <input
@@ -472,15 +821,23 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
 
             {step === 2 ? (
               <>
-                <Section title="Pickup location">
-                  <input
-                    value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Enter pickup address"
-                    className="h-11 w-full rounded-xl border border-[#E4E0D6] bg-[#F7F6F2] px-3.5 font-saveful text-sm outline-none focus:bg-white"
-                  />
-                  {errors.location ? <p className="mt-2 font-saveful text-xs text-red-600">{errors.location}</p> : null}
-                </Section>
+                {isConsolidated ? (
+                  logistics ? (
+                    <ConsolidatedLogisticsCard collection={logistics} />
+                  ) : !logisticsError ? (
+                    <div className="h-32 animate-pulse rounded-2xl bg-[#F0F8F3]" aria-label="Loading collection details" />
+                  ) : null
+                ) : (
+                  <Section title="Pickup location">
+                    <input
+                      value={location}
+                      onChange={(event) => setLocation(event.target.value)}
+                      placeholder="Enter pickup address"
+                      className="h-11 w-full rounded-xl border border-[#E4E0D6] bg-[#F7F6F2] px-3.5 font-saveful text-sm outline-none focus:bg-white"
+                    />
+                    {errors.location ? <p className="mt-2 font-saveful text-xs text-red-600">{errors.location}</p> : null}
+                  </Section>
+                )}
 
                 <Section title="Food best before">
                   <label className="block">
@@ -488,8 +845,14 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                     <input type="date" value={bestBefore} onChange={(event) => setBestBefore(event.target.value)} className="h-11 w-full rounded-xl border border-[#E4E0D6] bg-[#F7F6F2] px-3 font-saveful text-sm outline-none" />
                   </label>
                   {errors.bestBefore ? <p className="mt-2 font-saveful text-xs text-red-600">{errors.bestBefore}</p> : null}
+                  {isConsolidated && logistics?.pickupEndAt && bestBeforeDate && bestBeforeDate.getTime() < new Date(logistics.pickupEndAt).getTime() ? (
+                    <p className="mt-2 font-saveful text-xs text-amber-700">
+                      This food may not be accepted — its best-before is before the pickup ends.
+                    </p>
+                  ) : null}
                 </Section>
 
+                {isConsolidated ? null : (
                 <Section title="Pickup window">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block">
@@ -503,6 +866,20 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                       {errors.pickupTo ? <p className="mt-1 font-saveful text-xs text-red-600">{errors.pickupTo}</p> : null}
                     </label>
                   </div>
+                </Section>
+                )}
+
+                <Section title="Collection notes (optional)">
+                  <p className="mb-2 font-saveful text-xs text-gray-500">Add anything the collector should know about this pickup.</p>
+                  <textarea
+                    value={collectionNotes}
+                    onChange={(event) => setCollectionNotes(event.target.value.slice(0, 300))}
+                    placeholder="e.g. Enter via the loading dock, ask for the kitchen manager or bring crates."
+                    rows={3}
+                    maxLength={300}
+                    className="w-full resize-none rounded-xl border border-[#E4E0D6] bg-[#F7F6F2] px-3.5 py-2.5 font-saveful text-sm outline-none focus:bg-white"
+                  />
+                  <p className="mt-1 text-right font-saveful text-[11px] text-gray-400">{collectionNotes.length}/300</p>
                 </Section>
 
                 {farm ? (
@@ -604,11 +981,20 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                     <span>Item name</span>
                     <span>Available</span>
                   </div>
-                  {activeItems.map((item) => (
-                    <div key={item.name} className="flex items-center justify-between gap-3 py-2">
+                  {activeItems.map((item, index) => (
+                    <div key={`${item.name}-${index}`} className="flex items-center justify-between gap-3 py-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <ListingIcon src={foodItemIcon(item.name, farm)} className="h-7 w-7" />
-                        <span className="font-saveful text-sm text-gray-700">{item.name}</span>
+                        {item.art ? (
+                          <MfcArt art={item.art} size={28} tile={false} />
+                        ) : (
+                          <ListingIcon src={foodItemIcon(item.category ?? item.name, farm)} className="h-7 w-7" />
+                        )}
+                        <span className="font-saveful text-sm text-gray-700">
+                          {item.label ?? item.name}
+                          {item.quantityDescription?.trim() ? (
+                            <span className="text-gray-400"> · {item.quantityDescription.trim()}</span>
+                          ) : null}
+                        </span>
                       </div>
                       <span className="font-saveful-semibold text-sm tabular-nums text-gray-800">
                         {formatQty(item.qty)} kg
@@ -635,17 +1021,37 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                 ) : null}
 
                 <Section title="Collection summary">
-                  <SummaryRow icon={MapPin} farm={farm} text={location || "Address not provided"} />
+                  <SummaryRow
+                    icon={MapPin}
+                    farm={farm}
+                    text={isConsolidated ? `${logistics?.pointName ?? "Shared collection"}${logistics?.address ? ` · ${logistics.address}` : ""}` : location || "Address not provided"}
+                  />
                   <SummaryRow
                     icon={Calendar}
                     farm={farm}
                     text={`Best Before - ${formatDate(bestBeforeDate)}`}
                   />
-                  <SummaryRow
-                    icon={Clock}
-                    farm={farm}
-                    text={`Pick up - ${formatDateShort(pickupFromDate)} ${formatTime(pickupFromDate)} to ${formatDateShort(pickupToDate)} ${formatTime(pickupToDate)}`}
-                  />
+                  {isConsolidated ? (
+                    logistics ? (
+                      <SummaryRow
+                        icon={Clock}
+                        farm={farm}
+                        text={handoverInstruction({
+                          method: logistics.method,
+                          point: { name: logistics.pointName },
+                          handoverStartAt: logistics.handoverStartAt,
+                          handoverEndAt: logistics.handoverEndAt,
+                          timezone: logistics.timezone,
+                        })}
+                      />
+                    ) : null
+                  ) : (
+                    <SummaryRow
+                      icon={Clock}
+                      farm={farm}
+                      text={`Pick up - ${formatDateShort(pickupFromDate)} ${formatTime(pickupFromDate)} to ${formatDateShort(pickupToDate)} ${formatTime(pickupToDate)}`}
+                    />
+                  )}
                   {farm ? (
                     farmStorage.map((item) => (
                       <SummaryRow key={item} icon={Snowflake} farm text={item} />
@@ -664,8 +1070,25 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                   {farm && allergens.length ? (
                     <SummaryRow icon={TriangleAlert} farm text={allergens.join(", ")} />
                   ) : null}
+                  {collectionNotes.trim() ? <SummaryRow icon={MapPin} farm={farm} text={`Notes - ${collectionNotes.trim()}`} /> : null}
+                  {isConsolidated && logistics?.suitabilityNotes ? (
+                    <p className="mt-2 rounded-lg bg-[#F7F6F2] px-3 py-2 font-saveful text-xs text-gray-600">
+                      Accepted food: {logistics.suitabilityNotes}
+                    </p>
+                  ) : null}
                 </Section>
 
+                {isConsolidated ? (
+                  <DeclarationCheckbox
+                    declaration={declaration}
+                    checked={declared}
+                    onChange={(next) => {
+                      setDeclared(next);
+                      setErrors((prev) => ({ ...prev, confirmedSafe: "" }));
+                    }}
+                    error={errors.confirmedSafe || null}
+                  />
+                ) : (
                 <button
                   type="button"
                   onClick={() => {
@@ -701,7 +1124,8 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                     </a>
                   </p>
                 </button>
-                {errors.confirmedSafe ? <p className="font-saveful text-sm text-red-600">{errors.confirmedSafe}</p> : null}
+                )}
+                {!isConsolidated && errors.confirmedSafe ? <p className="font-saveful text-sm text-red-600">{errors.confirmedSafe}</p> : null}
 
                 <div className="rounded-2xl border border-saveful-green/20 bg-[#EEF4EE] p-4">
                   <p className="font-saveful-bold text-sm text-saveful-green">Your Impact</p>
@@ -739,7 +1163,7 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
             <button
               type="button"
               onClick={() => {
-                if (step === 1) router.push("/business/listings/new");
+                if (step === 1) router.push(backHref);
                 else setStep((current) => (current === 3 ? 2 : 1));
               }}
               className="inline-flex h-11 items-center justify-center rounded-xl border border-[#C9C9C9] bg-white px-5 font-saveful-semibold text-sm text-gray-700"
@@ -748,7 +1172,7 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
             </button>
             <button
               type="button"
-              disabled={saving || (step === 3 && (needsPlan || connectLocked))}
+              disabled={saving || (step === 3 && (needsPlan || connectLocked || (isConsolidated && !logistics)))}
               aria-busy={saving}
               onClick={() => (step < 3 ? continueFrom(step) : void onSubmit())}
               className={cn("inline-flex h-11 items-center justify-center rounded-xl px-6 font-saveful-bold text-sm text-white disabled:opacity-50", accentFill)}
@@ -757,7 +1181,9 @@ export function ListingCreateWizard({ audience }: { audience: Audience }) {
                 ? "Continue"
                 : saving
                   ? "Creating..."
-                  : farm
+                  : isConsolidated
+                    ? "Add to collection"
+                    : farm
                     ? "Create listing"
                     : "Create charity listing"}
             </button>
@@ -777,12 +1203,24 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function QtyButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function QtyButton({
+  children,
+  onClick,
+  label,
+  disabled,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  label?: string;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D6D6D0] bg-white text-gray-600 hover:bg-[#F7F6F2]"
+      aria-label={label}
+      disabled={disabled}
+      className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D6D6D0] bg-white text-gray-600 hover:bg-[#F7F6F2] disabled:opacity-40"
     >
       {children}
     </button>

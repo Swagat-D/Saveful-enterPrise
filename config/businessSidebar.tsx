@@ -3,6 +3,8 @@
 import {
   BarChart3,
   Bell,
+  ClipboardList,
+  GitMerge,
   CreditCard,
   Home,
   Store,
@@ -21,8 +23,17 @@ export function getBusinessSidebarLinks(user: BusinessUser | null): SidebarLink[
     { label: "Listings", href: "/business/listings", icon: <Store className={iconClass} /> },
     { label: insightsLabel, href: "/business/insights", icon: <BarChart3 className={iconClass} /> },
     { label: "Updates", href: "/business/updates", icon: <Bell className={iconClass} /> },
-    { label: "Account", href: "/business/account", icon: <UserRound className={iconClass} /> },
   ];
+  // Make Food Count and Consolidated Collections are for restaurants and hospitality, not farms.
+  if (user && user.role !== "farm_business") {
+    links.push(
+      { label: "Food Count", href: "/business/food-count", icon: <ClipboardList className={iconClass} /> },
+      { label: "Collections", href: "/business/collections", icon: <GitMerge className={iconClass} /> },
+    );
+  }
+  links.push(
+    { label: "Account", href: "/business/account", icon: <UserRound className={iconClass} /> },
+  );
   if (!isBusinessLocationUser(user)) {
     links.push({ label: "Plans", href: "/business/plans", icon: <CreditCard className={iconClass} /> });
   }

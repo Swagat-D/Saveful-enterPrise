@@ -18,6 +18,7 @@ import {
 import { LISTING_ICONS, ListingIcon, foodItemIcon } from "@/components/business/ListingIcon";
 import { PostPickupSurveyModal } from "@/components/business/PostPickupSurveyModal";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
+import { ConsolidatedUpdatesSection } from "@/components/consolidated/HomeCards";
 import { listBusinessListings } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { estimateMealsSaved, listingsFromPayload } from "@/lib/businessListings";
@@ -525,6 +526,8 @@ export function BusinessUpdatesView() {
         title="Your updates"
         description="Track claims, pickups, and collections in one place."
       />
+
+      <ConsolidatedUpdatesSection />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="font-saveful text-sm text-gray-600">

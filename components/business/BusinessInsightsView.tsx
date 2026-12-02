@@ -14,6 +14,7 @@ import {
 import { ArrowRight, Calendar, ChevronDown, ChevronUp, Download, Heart, Infinity as InfinityIcon, PawPrint } from "lucide-react";
 import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
 import { PortalPageShell } from "@/components/ui/Portal";
+import { InsightsModuleLinks } from "@/components/consolidated/InsightsLinks";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import { getBusinessOrganisation } from "@/lib/businessApi";
@@ -389,6 +390,8 @@ export function BusinessInsightsView() {
           Specific food savings, recipients and report downloads are on Plus, Multi-site and Enterprise plans.
         </p>
       )}
+
+      <InsightsModuleLinks />
 
       <p className="font-saveful text-[11px] text-gray-400">
         About our calculations · 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg · CO₂ avoided = {IMPACT.CO2_PER_KG} kg per kg

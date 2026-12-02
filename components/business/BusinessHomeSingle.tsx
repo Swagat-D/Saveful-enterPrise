@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { ArrowRight, BarChart3 } from "lucide-react";
 import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
 import { PortalPageShell } from "@/components/ui/Portal";
+import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
+import { MakeFoodCountCard } from "@/components/mfc/parts";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import {
@@ -180,6 +182,11 @@ export function BusinessHomeSingle() {
           </p>
         </div>
       </section>
+      <ConsolidatedInvitationsCard />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <MakeFoodCountCard />
+        <ConsolidatedHomeCard />
+      </div>
     </PortalPageShell>
   );
 }

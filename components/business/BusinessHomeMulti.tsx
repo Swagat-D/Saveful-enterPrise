@@ -15,6 +15,8 @@ import {
 import { cn } from "@/lib/utils";
 import { AddressPicker, type PickedLocation } from "@/components/sites/AddressPicker";
 import { PortalPageShell, StatusBadge } from "@/components/ui/Portal";
+import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
+import { MakeFoodCountCard } from "@/components/mfc/parts";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import {
@@ -514,6 +516,11 @@ export function BusinessHomeMulti() {
           </section>
         </div>
       </section>
+      <ConsolidatedInvitationsCard />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <MakeFoodCountCard />
+        <ConsolidatedHomeCard />
+      </div>
     </PortalPageShell>
   );
 }

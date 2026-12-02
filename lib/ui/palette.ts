@@ -1,0 +1,21 @@
+/** The Saveful for Business app palette (theme/colors.ts in the mobile app). */
+export const palette = {
+  black: "#1A1A1B",
+  creme: "#FEFFED",
+  creme2: "#E8DAC8",
+  creme3: "#F2E3CF",
+  kale: "#3A7E52",
+  blueberry: "#007EFF",
+  middlegreen: "#40925B",
+  eggplant: "#4B2176",
+  orange: "#F99C46",
+  midgray: "#575757",
+  stone: "#6D6D72",
+  white: "#FFFCF9",
+  strokecream: "#EEE4D7",
+  validation: "#DB2C00",
+  primary: "#4B2176",
+  success: "#40925B",
+  warning: "#F99C46",
+  danger: "#DB2C00",
+} as const;
