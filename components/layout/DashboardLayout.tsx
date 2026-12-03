@@ -86,6 +86,7 @@ export function DashboardLayout({ config, children }: DashboardLayoutProps) {
               }
               onLogout={config.onLogout}
               showAppDownload={showAppDownload}
+              context={config.headerContext}
             />
           </div>
           <div className="relative z-0 min-h-0 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-saveful-purple/30 scrollbar-track-transparent hover:scrollbar-thumb-saveful-purple/50">

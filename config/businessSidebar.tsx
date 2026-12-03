@@ -28,8 +28,8 @@ export function getBusinessSidebarLinks(user: BusinessUser | null): SidebarLink[
   // Make Food Count and Consolidated Collections are for restaurants and hospitality, not farms.
   if (user && user.role !== "farm_business") {
     links.push(
-      { label: "Food Count", href: "/business/food-count", icon: <ClipboardList className={iconClass} /> },
-      { label: "Collections", href: "/business/collections", icon: <GitMerge className={iconClass} /> },
+      { label: "Make Food Count", href: "/business/food-count", icon: <ClipboardList className={iconClass} /> },
+      { label: "Consolidated Collections", href: "/business/collections", icon: <GitMerge className={iconClass} /> },
     );
   }
   links.push(

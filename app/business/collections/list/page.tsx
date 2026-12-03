@@ -24,6 +24,7 @@ import {
   T,
   cc,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 type Tab = "upcoming" | "active" | "past";
 
@@ -81,7 +82,7 @@ function CollectionsInner() {
   }, [load]);
 
   const schedule = () =>
-    router.push(`/business/collections/schedule?mode=create${groupId ? `&groupId=${groupId}` : ""}`);
+    router.push(bizPath(`/business/collections/schedule?mode=create${groupId ? `&groupId=${groupId}` : ""}`));
   const groupChips = useMemo(() => groups.map((group) => ({ id: group.id, name: group.name })), [groups]);
 
   return (
@@ -89,7 +90,7 @@ function CollectionsInner() {
       <HeroHeader
         title="Consolidated Collections"
         subtitle="Several sites · one collection point · one charity pickup"
-        backHref="/business/collections"
+        backHref={bizPath("/business/collections")}
         right={canManage ? <HeaderAction icon="add" label="Schedule" onPress={schedule} /> : null}
       />
       <Segmented<Tab>
@@ -140,7 +141,7 @@ function CollectionCard({ row }: { row: CollectionListItem }) {
   const participating = row.counts?.participating ?? 0;
   const submitted = row.counts?.submitted ?? 0;
   return (
-    <Surface href={`/business/collections/${row.id}`} className="flex items-stretch gap-3.5">
+    <Surface href={bizPath(`/business/collections/${row.id}`)} className="flex items-stretch gap-3.5">
       <div className="flex w-12 shrink-0 flex-col items-center justify-center">
         <T variant="caption" color={isToday ? palette.kale : palette.stone}>
           {isToday ? "Today" : date ? date.toLocaleDateString("en-AU", { weekday: "short", timeZone: "UTC" }) : ""}

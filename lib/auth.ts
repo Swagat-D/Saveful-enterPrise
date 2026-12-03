@@ -338,7 +338,9 @@ async function resolveEnterpriseScope(
 export function homePath(user: SessionUser | null) {
   if (!user) return "/login";
   if (user.portal === "admin") return "/admin/dashboard";
-  if (user.enterpriseRole === "site_admin" || user.enterpriseRole === "site_user") return "/sites";
+  // Site admins work in the site workspace, the web twin of the Saveful app.
+  if (user.enterpriseRole === "site_admin") return "/site/home";
+  if (user.enterpriseRole === "site_user") return "/sites";
   return "/dashboard";
 }
 

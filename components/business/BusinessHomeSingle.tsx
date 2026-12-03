@@ -10,6 +10,7 @@ import { MakeFoodCountCard } from "@/components/mfc/parts";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import { statusLabel } from "@/lib/businessTypes";
+import { bizPath } from "@/lib/businessPaths";
 
 function greetingForNow() {
   const hour = new Date().getHours();
@@ -34,7 +35,7 @@ export function BusinessHomeSingle() {
     overview.listings.length === 0 &&
     overview.impact.redistributedKg === 0 &&
     overview.impact.collectionsCompleted === 0;
-  const surplusHref = needsPlan ? "/business/plans" : "/business/listings/new";
+  const surplusHref = needsPlan ? bizPath("/business/plans") : bizPath("/business/listings/new");
   const steps = [
     { title: "List what you have", body: "Add the items, quantities and a pickup window — it takes a minute." },
     {
@@ -58,7 +59,7 @@ export function BusinessHomeSingle() {
       />
 
       {entitlements && needsPlan ? (
-        <Notice tone="warning" action={<Button size="sm" href="/business/plans">Choose a plan</Button>}>
+        <Notice tone="warning" action={<Button size="sm" href={bizPath("/business/plans")}>Choose a plan</Button>}>
           <span className="font-saveful-semibold">{statusLabel(entitlements.status)}</span>
           {" — listings stay locked until you start a trial or choose a plan."}
         </Notice>

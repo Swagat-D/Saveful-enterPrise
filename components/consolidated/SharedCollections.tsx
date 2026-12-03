@@ -10,11 +10,12 @@ import type { OpenCollection } from "@/lib/consolidated/types";
 import { formatDateInZone, formatTimeInZone, handoverInstruction, isBusinessRole } from "@/lib/consolidated/utils";
 import { useMfcSites } from "@/lib/mfc/hooks";
 import { showConfirmAlert, showErrorAlert } from "@/lib/ui/alerts";
+import { bizPath } from "@/lib/businessPaths";
 
 export type SiteOpenCollection = OpenCollection & { siteId: number; siteName: string | null };
 
 export function consolidatedListingHref(row: { id: number; siteId: number }) {
-  return `/business/listings/new/people?consolidatedCollectionId=${row.id}&consolidatedSiteId=${row.siteId}`;
+  return bizPath(`/business/listings/new/people?consolidatedCollectionId=${row.id}&consolidatedSiteId=${row.siteId}`);
 }
 
 /** Shared (consolidated) collections each of this person's sites has been invited to, still taking food. */

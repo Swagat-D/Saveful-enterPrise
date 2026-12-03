@@ -12,6 +12,7 @@ import { Icon } from "@/components/consolidated/Icon";
 import { ImpactDateFilter, type ImpactFilter } from "@/components/consolidated/ImpactDateFilter";
 import { CollectionStatusBadge } from "@/components/consolidated/parts";
 import { Chip, Divider, EmptyState, HeroHeader, Page, Pill, SectionTitle, Stat, StatGrid, Surface, T, cc } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 function rangeFor(filter: ImpactFilter): { from: string; to: string } {
   const to = filter.endDate || new Date().toISOString().slice(0, 10);
@@ -246,7 +247,7 @@ function ReportInner() {
           <SectionTitle title="Collections" />
           {rows.length === 0 ? <EmptyState icon="bar-chart-outline" title="No collections in this period" body="Completed collections appear here with their totals." /> : null}
           {rows.map((row) => (
-            <Surface key={row.id} href={`/business/collections/${row.id}`} className="flex items-center gap-3">
+            <Surface key={row.id} href={bizPath(`/business/collections/${row.id}`)} className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <T variant="bodyBold">{formatDateInZone(row.scheduledDate.slice(0, 10))}</T>
                 <T variant="meta" color={palette.stone} clamp={1}>

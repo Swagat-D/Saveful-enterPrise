@@ -14,6 +14,7 @@ import type { FoodRecord } from "@/lib/mfc/types";
 import { MFC } from "@/lib/mfc/constants";
 import { showConfirmAlert } from "@/lib/ui/alerts";
 import { palette } from "@/lib/ui/palette";
+import { bizPath } from "@/lib/businessPaths";
 
 const PAGE_SIZE = 20;
 
@@ -106,8 +107,8 @@ export default function MfcRecentRecordsPage() {
         setError(useMakeFoodCountStore.getState().lastError ?? "We couldn't open that record. Please try again.");
         return;
       }
-      if (detail.record.status === "DRAFT") router.push(`${MFC_BASE}/record`);
-      else router.push(`${MFC_BASE}/summary?mode=view`);
+      if (detail.record.status === "DRAFT") router.push(`${bizPath(MFC_BASE)}/record`);
+      else router.push(`${bizPath(MFC_BASE)}/summary?mode=view`);
     } finally {
       lock.current = false;
       setOpeningId(null);
@@ -169,7 +170,7 @@ export default function MfcRecentRecordsPage() {
           icon="document-text-outline"
           title="No records yet"
           body="Records you save or start will show up here."
-          action={<MfcCta label="Record Food Waste" arrow href={MFC_BASE} />}
+          action={<MfcCta label="Record Food Waste" arrow href={bizPath(MFC_BASE)} />}
         />
       ) : (
         <div className="flex flex-col gap-2.5">

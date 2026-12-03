@@ -12,6 +12,7 @@ import { isModuleLocked } from "@/lib/businessPlanCopy";
 import { ModuleUpsellNotice } from "@/components/business/ModuleUpsellNotice";
 import { useState } from "react";
 import { CollectionMethodChooser, SharedCollectionCard, useOpenCollections } from "@/components/consolidated/SharedCollections";
+import { bizPath } from "@/lib/businessPaths";
 
 export default function SurplusTypePage() {
   return (
@@ -34,7 +35,7 @@ function SurplusInner() {
 
   const go = (href: string) => {
     if (needsPlan || connectLocked) {
-      router.push("/business/plans");
+      router.push(bizPath("/business/plans"));
       return;
     }
     router.push(href);
@@ -45,14 +46,14 @@ function SurplusInner() {
   const [chooseOpen, setChooseOpen] = useState(false);
   const listForPeople = () => {
     if (needsPlan || connectLocked) {
-      router.push("/business/plans");
+      router.push(bizPath("/business/plans"));
       return;
     }
     if (openCollections.length) {
       setChooseOpen(true);
       return;
     }
-    router.push("/business/listings/new/people");
+    router.push(bizPath("/business/listings/new/people"));
   };
 
   return (
@@ -71,7 +72,7 @@ function SurplusInner() {
         {needsPlan ? (
           <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 font-saveful text-sm text-amber-900">
             Extra listings stay locked until this organisation is on a trial or plan.{" "}
-            <Link href="/business/plans" className="font-saveful-semibold underline">
+            <Link href={bizPath("/business/plans")} className="font-saveful-semibold underline">
               View plans
             </Link>
           </p>
@@ -103,7 +104,7 @@ function SurplusInner() {
 
           <button
             type="button"
-            onClick={() => go("/business/listings/new/farm")}
+            onClick={() => go(bizPath("/business/listings/new/farm"))}
             className="rounded-2xl border border-orange-400 bg-[#F6EFE5] p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
           >
             <ListingIcon src={LISTING_ICONS.surplusFarm} alt="" className="mb-3 h-16 w-16" />
@@ -127,7 +128,7 @@ function SurplusInner() {
         visible={chooseOpen}
         rows={openCollections}
         onClose={() => setChooseOpen(false)}
-        onDirect={() => router.push("/business/listings/new/people")}
+        onDirect={() => router.push(bizPath("/business/listings/new/people"))}
       />
     </PortalPageShell>
   );

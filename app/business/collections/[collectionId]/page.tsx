@@ -42,6 +42,7 @@ import {
   cc,
   inputClass,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 const POLL_STATUSES = ["OPEN", "SUBMISSIONS_CLOSED", "PUBLISHED", "CLAIMED"];
 
@@ -98,7 +99,7 @@ export default function CollectionDashboardPage() {
   if (loading || !data) {
     return (
       <Page>
-        <HeroHeader title="Collection" backHref="/business/collections/list" />
+        <HeroHeader title="Collection" backHref={bizPath("/business/collections/list")} />
         {loading ? <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} /> : null}
       </Page>
     );
@@ -149,14 +150,14 @@ export default function CollectionDashboardPage() {
     {
       icon: "create-outline",
       label: "Edit this collection",
-      onPress: () => router.push(`/business/collections/schedule?mode=editOccurrence&collectionId=${data.id}&groupId=${data.group.id}`),
+      onPress: () => router.push(bizPath(`/business/collections/schedule?mode=editOccurrence&collectionId=${data.id}&groupId=${data.group.id}`)),
     },
     ...(data.scheduleId
       ? [
           {
             icon: "repeat-outline",
             label: "Edit the whole series",
-            onPress: () => router.push(`/business/collections/schedule?mode=editSeries&scheduleId=${data.scheduleId}&groupId=${data.group.id}`),
+            onPress: () => router.push(bizPath(`/business/collections/schedule?mode=editSeries&scheduleId=${data.scheduleId}&groupId=${data.group.id}`)),
           },
         ]
       : []),
@@ -193,7 +194,7 @@ export default function CollectionDashboardPage() {
       <HeroHeader
         title={formatDateInZone(data.scheduledDate || data.times.pickupStartAt, data.timezone)}
         subtitle={`${data.group.name} · ${data.point.name}`}
-        backHref="/business/collections/list"
+        backHref={bizPath("/business/collections/list")}
         right={
           canManage ? (
             <button
@@ -296,8 +297,8 @@ export default function CollectionDashboardPage() {
             canManage={canManage}
             blockers={blockers}
             onClose={closeSubmissions}
-            reviewHref={`/business/collections/${data.id}/publish`}
-            reportHref={`/business/collections/report?groupId=${data.group.id}`}
+            reviewHref={bizPath(`/business/collections/${data.id}/publish`)}
+            reportHref={bizPath(`/business/collections/report?groupId=${data.group.id}`)}
           />
 
           {(late.length || openChanges.length) && canManage ? (

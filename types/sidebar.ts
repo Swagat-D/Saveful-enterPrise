@@ -20,6 +20,8 @@ export interface SidebarConfig {
   links: SidebarLink[];
   onLogout?: () => void;
   showAppDownload?: boolean;
+  /** Replaces the portal caption under the organisation name (the site workspace's site switcher). */
+  headerContext?: React.ReactNode;
 }
 
 export interface DashboardLayoutProps {

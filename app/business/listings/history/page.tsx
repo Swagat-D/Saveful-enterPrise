@@ -7,7 +7,7 @@ import { BusinessGate } from "@/components/business/BusinessGate";
 import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
 import { PortalPageShell } from "@/components/ui/Portal";
 import type { ApiFoodListing } from "@/lib/api";
-import { listBusinessListings } from "@/lib/businessApi";
+import { listBusinessListings, listWorkspaceSiteListings } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import {
   estimateMealsSaved,
@@ -24,6 +24,7 @@ import {
   resolveListingStatus,
 } from "@/lib/businessListings";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 /** Saveful for Business kale — lighter than the website forest green. */
 const APP_GREEN = {
@@ -158,7 +159,10 @@ function HistoryInner() {
 
   useEffect(() => {
     if (!user) return;
-    void listBusinessListings(user.organisationId)
+    void (user.workspace === "site"
+      ? listWorkspaceSiteListings(user.organisationId, user.siteId)
+      : listBusinessListings(user.organisationId)
+    )
       .then((payload) => setRows(listingsFromPayload(payload)))
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
@@ -212,7 +216,7 @@ function HistoryInner() {
   return (
     <PortalPageShell className="!space-y-3 sm:!space-y-3">
       <div>
-        <Link href="/business/listings" className={cn("font-saveful-semibold text-xs", APP_GREEN.text)}>
+        <Link href={bizPath("/business/listings")} className={cn("font-saveful-semibold text-xs", APP_GREEN.text)}>
           ← Listings
         </Link>
         <h1 className="mt-1 font-saveful-bold text-2xl text-gray-900">Collection History</h1>

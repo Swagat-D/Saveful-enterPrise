@@ -7,6 +7,7 @@ import { MfcHeader } from "@/components/mfc/parts";
 import { MfcEmpty, MfcPage } from "@/components/mfc/ui";
 import { MFC } from "@/lib/mfc/constants";
 import { useMfcBindings, useMfcGate, useMounted } from "@/lib/mfc/hooks";
+import { asBusinessPath, bizPath } from "@/lib/businessPaths";
 
 const TITLES: { prefix: string; title: string }[] = [
   { prefix: "/business/food-count/impact", title: "Food Tracking" },
@@ -18,7 +19,8 @@ const TITLES: { prefix: string; title: string }[] = [
  * and the page waits for the first client render (the draft lives in localStorage).
  */
 export function MfcGate({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname() ?? "";
+  // Paths are compared in their Business form, so /site/food-count reads the same.
+  const pathname = asBusinessPath(usePathname() ?? "");
   const mounted = useMounted();
   const { locked, hidden, loading, canManage, user } = useMfcGate();
   useMfcBindings();
@@ -42,7 +44,7 @@ export function MfcGate({ children }: { children: React.ReactNode }) {
         title="Make Food Count isn't available"
         body="Make Food Count is for restaurant and hospitality businesses."
         action={
-          <Link href="/business/home" className="font-saveful-semibold text-sm underline" style={{ color: MFC.purple }}>
+          <Link href={bizPath("/business/home")} className="font-saveful-semibold text-sm underline" style={{ color: MFC.purple }}>
             Back to Home
           </Link>
         }

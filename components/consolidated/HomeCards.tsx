@@ -11,6 +11,7 @@ import { palette } from "@/lib/ui/palette";
 import { Icon } from "@/components/consolidated/Icon";
 import { CollectionStatusBadge } from "@/components/consolidated/parts";
 import { IconBubble, ProgressBar, T, cc } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 const cardClass =
   "flex w-full min-w-0 flex-col gap-3 rounded-2xl border p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-[#D6D2C8] sm:p-5";
@@ -44,7 +45,7 @@ export function ConsolidatedHomeCard({ className }: { className?: string }) {
   const submitted = next?.counts?.submitted ?? 0;
 
   return (
-    <Link href="/business/collections" className={`${cardClass} ${className ?? ""}`} style={{ backgroundColor: palette.white, borderColor: cc.hairline }}>
+    <Link href={bizPath("/business/collections")} className={`${cardClass} ${className ?? ""}`} style={{ backgroundColor: palette.white, borderColor: cc.hairline }}>
       <div className="flex items-center gap-3">
         <IconBubble name="git-merge-outline" />
         <div className="min-w-0 flex-1">
@@ -89,7 +90,7 @@ export function ConsolidatedInvitationsCard({ className }: { className?: string 
   if (!count) return null;
   return (
     <Link
-      href="/business/collections/invitations"
+      href={bizPath("/business/collections/invitations")}
       className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:brightness-[0.985] sm:px-5 ${className ?? ""}`}
       style={{ backgroundColor: cc.tint, borderColor: cc.tintBorder }}
       aria-label="Collection group invitations"
@@ -170,7 +171,7 @@ export function ConsolidatedUpdatesSection({ className, onCount }: { className?:
         return (
           <Link
             key={row.id}
-            href={`/business/collections/${row.id}`}
+            href={bizPath(`/business/collections/${row.id}`)}
             className="flex items-center gap-3 rounded-2xl border bg-white p-3.5 transition hover:brightness-[0.985]"
             style={{ borderColor: cc.hairline }}
             aria-label={`${title}. ${row.group.name}. Opens the collection`}

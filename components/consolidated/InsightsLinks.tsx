@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, GitMerge } from "lucide-react";
 import { useConsolidatedAccess } from "@/lib/consolidated/hooks";
+import { bizPath } from "@/lib/businessPaths";
 
 /** The Consolidated Collections report, for sites in a collection group (Make Food Count has its own Insights tab). */
 export function InsightsModuleLinks() {
@@ -12,7 +13,7 @@ export function InsightsModuleLinks() {
     <div>
       {inGroup ? (
         <Link
-          href="/business/collections/report"
+          href={bizPath("/business/collections/report")}
           className="flex items-center gap-3 rounded-2xl border border-[#E7E4DC] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-[#B9C9C2] sm:px-5"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-saveful-green/10">

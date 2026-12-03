@@ -20,6 +20,7 @@ export function AppHeader({
   onLogout,
   compact = false,
   showAppDownload = false,
+  context,
 }: {
   userName: string;
   userEmail: string;
@@ -31,6 +32,7 @@ export function AppHeader({
   onLogout?: () => void;
   compact?: boolean;
   showAppDownload?: boolean;
+  context?: React.ReactNode;
 }) {
   const initials = userName
     .split(" ")
@@ -59,12 +61,14 @@ export function AppHeader({
             <Building2 className="h-4 w-4" />
           </span>
         )}
-        <div className="min-w-0">
-          <p className="truncate font-saveful-semibold text-sm text-gray-900">{organization}</p>
-          <p className="hidden truncate font-saveful text-[11px] text-gray-500 sm:block">
-            {portalCaption}
-          </p>
-        </div>
+        {context ?? (
+          <div className="min-w-0">
+            <p className="truncate font-saveful-semibold text-sm text-gray-900">{organization}</p>
+            <p className="hidden truncate font-saveful text-[11px] text-gray-500 sm:block">
+              {portalCaption}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">

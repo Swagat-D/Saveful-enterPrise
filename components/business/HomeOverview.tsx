@@ -8,7 +8,7 @@ import { ListingStatusBadge } from "@/components/business/ListingCard";
 import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
 import { Button } from "@/components/ui/button";
 import type { ApiFoodListing } from "@/lib/api";
-import { listBusinessListings, listBusinessSiteListings } from "@/lib/businessApi";
+import { listBusinessListings, listBusinessSiteListings, listWorkspaceSiteListings } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { isBusinessMultiHeadOffice } from "@/lib/businessHqSite";
 import { EMPTY_IMPACT_STATS, fetchBusinessLifetimeImpact, type ImpactDisplayStats } from "@/lib/businessImpact";
@@ -25,6 +25,7 @@ import {
   listingTitle,
   listingsFromPayload,
 } from "@/lib/businessListings";
+import { bizPath } from "@/lib/businessPaths";
 
 function formatNumber(value: number, digits = 0) {
   return value.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -43,7 +44,11 @@ export function useHomeOverview() {
     if (!user) return;
     let cancelled = false;
     const multi = isBusinessMultiHeadOffice(user) || user.role === "restaurant_multi";
-    void (multi ? listBusinessListings(user.organisationId) : listBusinessSiteListings())
+    void (user.workspace === "site"
+      ? listWorkspaceSiteListings(user.organisationId, user.siteId)
+      : multi
+        ? listBusinessListings(user.organisationId)
+        : listBusinessSiteListings())
       .then((payload) => {
         if (!cancelled) setListings(listingsFromPayload(payload));
       })
@@ -79,7 +84,7 @@ export function HomeKpis({ overview, isFarm }: { overview: ReturnType<typeof use
         value={formatNumber(live.length)}
         note={live.length ? `${formatKg(liveKg)} kg available` : "Nothing listed right now"}
         loading={listings == null}
-        href="/business/listings"
+        href={bizPath("/business/listings")}
       />
       <Kpi
         icon={<Clock className="h-4 w-4" />}
@@ -87,7 +92,7 @@ export function HomeKpis({ overview, isFarm }: { overview: ReturnType<typeof use
         value={formatNumber(claimed.length)}
         note={claimed.length ? `${formatKg(claimedKg)} kg claimed` : "No claims waiting"}
         loading={listings == null}
-        href="/business/updates"
+        href={bizPath("/business/updates")}
       />
       <Kpi
         icon={LISTING_ICONS.items}
@@ -96,7 +101,7 @@ export function HomeKpis({ overview, isFarm }: { overview: ReturnType<typeof use
         unit="kg"
         note={impact ? `${formatNumber(impact.collectionsCompleted)} collections, all time` : undefined}
         loading={impact == null}
-        href="/business/insights"
+        href={bizPath("/business/insights")}
       />
       <Kpi
         icon={LISTING_ICONS.impact}
@@ -105,7 +110,7 @@ export function HomeKpis({ overview, isFarm }: { overview: ReturnType<typeof use
         unit="kg"
         note={impact ? `≈ ${formatNumber(impact.mealsCreated)} meals created` : undefined}
         loading={impact == null}
-        href="/business/insights"
+        href={bizPath("/business/insights")}
       />
     </KpiPanel>
   );
@@ -132,7 +137,7 @@ export function HomeListings({
     <Card
       title="Happening now"
       caption={listings == null ? "Loading…" : rows.length ? "Claimed and live listings" : "Your live and claimed listings appear here"}
-      action={rows.length ? <CardLink href="/business/listings">All listings</CardLink> : null}
+      action={rows.length ? <CardLink href={bizPath("/business/listings")}>All listings</CardLink> : null}
       flush
     >
       {listings == null ? (
@@ -160,7 +165,7 @@ export function HomeListings({
             const animal = getListingAudience(listing) === "animal";
             return (
               <li key={listing.id} className="border-b border-[#ECE9E1] last:border-b-0">
-                <Link href="/business/listings" className="flex items-center gap-3 px-4 py-3 transition hover:bg-[#FBFAF7] sm:px-5">
+                <Link href={bizPath("/business/listings")} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[#FBFAF7] sm:px-5">
                   <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${animal ? "bg-[#FDF1E4]" : "bg-[#EEF5F1]"}`}>
                     <ListingIcon src={animal ? LISTING_ICONS.animals : LISTING_ICONS.people} className="h-4 w-4" />
                   </span>
@@ -180,7 +185,7 @@ export function HomeListings({
           {rows.length > visible.length ? (
             <li className="px-4 py-3 font-saveful text-[13px] text-[#6B6A65] sm:px-5">
               and {rows.length - visible.length} more in{" "}
-              <Link href="/business/listings" className="font-saveful-semibold text-saveful-green hover:underline">
+              <Link href={bizPath("/business/listings")} className="font-saveful-semibold text-saveful-green hover:underline">
                 Listings
               </Link>
             </li>

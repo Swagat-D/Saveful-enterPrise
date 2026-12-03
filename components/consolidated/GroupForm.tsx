@@ -29,6 +29,7 @@ import {
   cc,
   inputClass,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 type Baseline = { sites: number[]; managers: number[]; receivers: number[]; name: string; description: string; host: number | null };
 
@@ -264,7 +265,7 @@ export function GroupForm({ groupId: rawGroupId }: { groupId?: number }) {
           showSuccessAlert(invited ? `Group updated. ${invited} new site${invited === 1 ? " was" : "s were"} invited.` : "Group updated.", "Saved");
         }
         // Back to the group's details after editing, the list after creating.
-        router.push(editing ? `/business/collections/groups/${groupId}` : "/business/collections");
+        router.push(editing ? bizPath(`/business/collections/groups/${groupId}`) : bizPath("/business/collections"));
       } catch (error) {
         showErrorAlert(error, "Could not save group");
       }
@@ -331,7 +332,7 @@ export function GroupForm({ groupId: rawGroupId }: { groupId?: number }) {
         try {
           await consolidatedService.archiveGroup(groupId);
           showSuccessAlert("Group archived.", "Saved");
-          router.push("/business/collections");
+          router.push(bizPath("/business/collections"));
         } catch (error) {
           showErrorAlert(error, "Could not archive group");
         }
@@ -357,7 +358,7 @@ export function GroupForm({ groupId: rawGroupId }: { groupId?: number }) {
               ? baseline?.name || name || "Collection group"
               : "Sites that share one collection point and one charity pickup"
         }
-        backHref={editing ? `/business/collections/groups/${groupId}` : "/business/collections"}
+        backHref={editing ? bizPath(`/business/collections/groups/${groupId}`) : bizPath("/business/collections")}
       />
       {loading ? (
         <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} />

@@ -12,6 +12,7 @@ import { computeGroupKg, computeTotals, formatKgDisplay, isQtyParseError, mfcLin
 import { FOOD_SOURCES, type FoodSource, type MfcDraftLine, type MfcLineIdentity, type TaxonomyEntry, type TaxonomySubtype } from "@/lib/mfc/types";
 import { palette } from "@/lib/ui/palette";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 function lineIdentity(entry: TaxonomyEntry, subtype?: TaxonomySubtype): MfcLineIdentity {
   return {
@@ -156,7 +157,7 @@ function RecordInner() {
     void flushNow();
     selectSource(next);
     setActive(next);
-    router.replace(`${MFC_BASE}/record?source=${next}`, { scroll: false });
+    router.replace(`${bizPath(MFC_BASE)}/record?source=${next}`, { scroll: false });
   };
 
   const toggleGroup = (key: string) => {
@@ -189,7 +190,7 @@ function RecordInner() {
       return;
     }
     void flushNow();
-    router.push(MFC_BASE);
+    router.push(bizPath(MFC_BASE));
   };
 
   const goNext = async () => {
@@ -208,7 +209,7 @@ function RecordInner() {
     } finally {
       setBusy(false);
     }
-    router.push(`${MFC_BASE}/summary`);
+    router.push(`${bizPath(MFC_BASE)}/summary`);
   };
 
   if (sources.length === 0 || !current || !meta) {
@@ -217,7 +218,7 @@ function RecordInner() {
         icon="leaf-outline"
         title="No food sources chosen yet"
         body="Choose where your food waste came from, then record the quantities."
-        action={<MfcCta label="Choose sources" arrow href={MFC_BASE} />}
+        action={<MfcCta label="Choose sources" arrow href={bizPath(MFC_BASE)} />}
       />
     );
   }
@@ -319,7 +320,7 @@ function RecordInner() {
         </MfcNotice>
       ) : null}
       {syncStatus === "offline" ? <MfcNotice tone="muted" icon="cloud-offline-outline" title={MFC_OFFLINE_NOTICE.replace("this phone", "this browser")} /> : null}
-      <BlockedDraftNotice onClosed={() => router.push(`${MFC_BASE}/records`)} />
+      <BlockedDraftNotice onClosed={() => router.push(`${bizPath(MFC_BASE)}/records`)} />
       {lastError && syncStatus !== "offline" && !writeBlocked ? <MfcNotice tone="danger" title={lastError} /> : null}
       {lockedLine && lockedLine.lineId == null ? <MfcNotice tone="danger" title={lockedLine.message} /> : null}
 

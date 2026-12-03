@@ -38,6 +38,11 @@ export type BusinessUser = {
   createdAt?: string | null;
   siteId?: number | null;
   profile?: BusinessProfile;
+  /**
+   * Set only on the in-memory user the Enterprise site workspace (/site) builds
+   * from an Enterprise session. Never stored, never set by Business sign-in.
+   */
+  workspace?: "site";
 };
 
 export type BusinessSite = {

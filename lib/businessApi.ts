@@ -391,6 +391,29 @@ export function listBusinessListings(orgId: number) {
   return businessFetch<unknown>(`/food-listings/org/${orgId}?page=1&limit=200&fresh=1`, { auth: true });
 }
 
+/**
+ * Enterprise site workspace: the organisation listings the server already limits
+ * to this person's sites, narrowed to the site chosen in the workspace.
+ */
+export async function listWorkspaceSiteListings(orgId: number, siteId: number | null | undefined) {
+  const payload = await listBusinessListings(orgId);
+  const rows = listingRows(payload);
+  return siteId == null ? rows : rows.filter((row) => Number(row.siteId ?? row.site?.id) === siteId);
+}
+
+function listingRows(payload: unknown): Array<{ siteId?: unknown; site?: { id?: unknown } | null }> {
+  if (Array.isArray(payload)) return payload;
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    for (const key of ["listings", "response", "data"]) {
+      const value = record[key];
+      if (Array.isArray(value)) return value;
+      if (key === "data" && value && typeof value === "object") return listingRows(value);
+    }
+  }
+  return [];
+}
+
 export function listBusinessSiteListings() {
   return businessFetch<unknown>("/food-listings/site", { auth: true });
 }

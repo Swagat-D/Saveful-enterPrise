@@ -7,6 +7,9 @@ import {
   Calculator,
   ChartColumn,
   CircleAlert,
+  ClipboardList,
+  GitMerge,
+  UserRound,
   FilePlus,
   FileSearch,
   Handshake,
@@ -34,7 +37,25 @@ import { SidebarLink } from "@/types/sidebar";
 const iconClass = "h-5 w-5 shrink-0 text-saveful-green";
 const childIconClass = "h-4 w-4 shrink-0 text-saveful-green";
 
+/**
+ * An Enterprise site admin's navigation: the same sections as the Saveful app,
+ * in the /site workspace. Other Enterprise roles keep the portal navigation.
+ */
+export const getSiteWorkspaceLinks = (): SidebarLink[] => {
+  const cls = "h-[18px] w-[18px] shrink-0";
+  return [
+    { label: "Home", href: "/site/home", icon: <Home className={cls} /> },
+    { label: "Listings", href: "/site/listings", icon: <Store className={cls} /> },
+    { label: "Insights", href: "/site/insights", icon: <ChartColumn className={cls} /> },
+    { label: "Updates", href: "/site/updates", icon: <Bell className={cls} /> },
+    { label: "Make Food Count", href: "/site/food-count", icon: <ClipboardList className={cls} /> },
+    { label: "Consolidated Collections", href: "/site/collections", icon: <GitMerge className={cls} /> },
+    { label: "Account", href: "/account", icon: <UserRound className={cls} /> },
+  ];
+};
+
 export const getEnterpriseSidebarLinks = (user: SessionUser | null = null): SidebarLink[] => {
+  if (user?.portal === "enterprise" && user.enterpriseRole === "site_admin") return getSiteWorkspaceLinks();
   const links: SidebarLink[] = [];
   if (roleHas(user, "viewDashboard")) {
     links.push({

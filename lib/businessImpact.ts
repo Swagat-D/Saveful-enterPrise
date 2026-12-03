@@ -559,6 +559,9 @@ export function siteIdsFromOrganisation(
   sites: Array<{ id?: number | null }> | null | undefined,
   user?: BusinessUser | null,
 ) {
+  // The Enterprise site workspace works one site at a time.
+  const workspaceSite = user?.workspace === "site" ? parseSiteId(user.siteId) : null;
+  if (workspaceSite) return [workspaceSite];
   const ids = new Set<number>();
   for (const site of sites ?? []) {
     const id = parseSiteId(site?.id);

@@ -38,6 +38,7 @@ import {
   type BusinessSiteRow,
 } from "@/lib/businessHqSite";
 import { statusLabel } from "@/lib/businessTypes";
+import { bizPath } from "@/lib/businessPaths";
 
 const fieldClass =
   "h-9 w-full rounded-lg border border-black/[0.06] bg-[#F7F6F2] px-3 font-saveful text-sm outline-none focus:border-saveful-green/40";
@@ -199,7 +200,7 @@ export function BusinessHomeMulti() {
     }
   };
 
-  const addLocationHref = billedLocked ? "/business/plans" : "/business/locations/new";
+  const addLocationHref = billedLocked ? bizPath("/business/plans") : bizPath("/business/locations/new");
 
   const saveLocation = (site: HomeSite) =>
     run(async () => {
@@ -241,11 +242,11 @@ export function BusinessHomeMulti() {
         }
         actions={
           <>
-            <Button variant="secondary" href="/business/insights">
+            <Button variant="secondary" href={bizPath("/business/insights")}>
               <BarChart3 className="h-4 w-4" />
               Insights
             </Button>
-            <Button href={billedLocked ? "/business/plans" : "/business/listings/new"}>
+            <Button href={billedLocked ? bizPath("/business/plans") : bizPath("/business/listings/new")}>
               <Plus className="h-4 w-4" />
               Create listing
             </Button>
@@ -254,7 +255,7 @@ export function BusinessHomeMulti() {
       />
 
       {entitlements && billedLocked ? (
-        <Notice tone="warning" action={<Button size="sm" href="/business/plans">Choose a plan</Button>}>
+        <Notice tone="warning" action={<Button size="sm" href={bizPath("/business/plans")}>Choose a plan</Button>}>
           <span className="font-saveful-semibold">{statusLabel(entitlements.status)}
           {entitlements.planDisplayName ? ` · ${entitlements.planDisplayName}` : ""}</span>
           {" — listings and extra sites stay locked until you start a trial or choose a plan."}
@@ -269,7 +270,7 @@ export function BusinessHomeMulti() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <HomeListings overview={overview} createHref={billedLocked ? "/business/plans" : "/business/listings/new"} locked={billedLocked} />
+          <HomeListings overview={overview} createHref={billedLocked ? bizPath("/business/plans") : bizPath("/business/listings/new")} locked={billedLocked} />
           <section className="min-w-0 overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE9E1] px-4 py-3.5 sm:px-5">
               <div className="min-w-0">
@@ -493,8 +494,8 @@ export function BusinessHomeMulti() {
                                       size="sm"
                                       href={
                                         billedLocked
-                                          ? "/business/plans"
-                                          : `/business/locations/new?mode=manager&siteId=${site.id}`
+                                          ? bizPath("/business/plans")
+                                          : bizPath(`/business/locations/new?mode=manager&siteId=${site.id}`)
                                       }
                                     >
                                       <Users className="h-3.5 w-3.5" />

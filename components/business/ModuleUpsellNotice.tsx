@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Lock } from "lucide-react";
 import { MODULE_FALLBACK_COPY, MODULE_LABEL, MODULE_THEME } from "@/lib/businessPlanCopy";
 import type { ProductModule } from "@/lib/businessTypes";
+import { bizPath } from "@/lib/businessPaths";
 
 /**
  * Shown where an organisation's plan lacks a module (on the website: Saveful
@@ -42,7 +43,7 @@ export function ModuleUpsellNotice({
           </p>
           {canManage ? (
             <Link
-              href="/business/plans"
+              href={bizPath("/business/plans")}
               className={`mt-1 inline-flex h-9 items-center rounded-lg px-4 font-saveful-semibold text-sm text-white ${theme.button}`}
             >
               Add {label}

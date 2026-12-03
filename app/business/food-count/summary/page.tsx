@@ -18,6 +18,7 @@ import { buildSummaryTable, formatKg, kindAvailableKg, type SummaryRow } from "@
 import type { FoodListingKind, FoodSource, KindOutcome } from "@/lib/mfc/types";
 import { showAppAlert } from "@/lib/ui/alerts";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 const SAVED_OFFLINE = "Your latest changes are saved in this browser and will sync. Try again once you're back online.";
 
@@ -50,7 +51,7 @@ function SummaryInner() {
   useEffect(() => {
     if (!routeNotice) return;
     setNotice(routeNotice);
-    router.replace(`${MFC_BASE}/summary${viewOnly ? "?mode=view" : ""}`, { scroll: false });
+    router.replace(`${bizPath(MFC_BASE)}/summary${viewOnly ? "?mode=view" : ""}`, { scroll: false });
   }, [routeNotice, router, viewOnly]);
 
   const sources = useMakeFoodCountStore((state) => state.sources);
@@ -92,7 +93,7 @@ function SummaryInner() {
     };
   }, []);
 
-  const openSource = (source?: FoodSource) => router.push(`${MFC_BASE}/record${source ? `?source=${source}` : ""}`);
+  const openSource = (source?: FoodSource) => router.push(`${bizPath(MFC_BASE)}/record${source ? `?source=${source}` : ""}`);
 
   const withLock = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -151,13 +152,13 @@ function SummaryInner() {
         }
         // Saved: the next recording must start a fresh record.
         useMakeFoodCountStore.getState().clearDraft();
-        router.push("/business/home");
+        router.push(bizPath("/business/home"));
         showAppAlert({
           variant: "success",
           title: "Record saved",
           message: `${formatKg(totalKg)} of food recorded. It's kept as a record only; nothing was listed.`,
           confirmLabel: "Ok",
-          ...(connectLocked ? {} : { secondaryLabel: "List Surplus", onSecondary: () => router.push("/business/listings/new") }),
+          ...(connectLocked ? {} : { secondaryLabel: "List Surplus", onSecondary: () => router.push(bizPath("/business/listings/new")) }),
         });
       } finally {
         setBusyKind(null);
@@ -167,7 +168,7 @@ function SummaryInner() {
   return (
     <>
       <MfcPageTitle
-        back={viewOnly ? { label: "Recent records", href: `${MFC_BASE}/records` } : { label: "Back to recording", onPress: () => openSource() }}
+        back={viewOnly ? { label: "Recent records", href: `${bizPath(MFC_BASE)}/records` } : { label: "Back to recording", onPress: () => openSource() }}
         eyebrow={viewOnly ? "Make Food Count / Saved record" : "Make Food Count / Food summary"}
         title={viewOnly ? "Record summary" : "Food summary"}
         subtitle={
@@ -189,7 +190,7 @@ function SummaryInner() {
       ) : null}
       {lockedLine ? <MfcNotice tone="warn" icon="lock-closed" title={lockedLine.message} /> : null}
       {syncStatus === "offline" ? <MfcNotice tone="muted" icon="cloud-offline-outline" title="Saved in this browser, will sync" /> : null}
-      {!viewOnly ? <BlockedDraftNotice onClosed={() => router.push(`${MFC_BASE}/records`)} /> : null}
+      {!viewOnly ? <BlockedDraftNotice onClosed={() => router.push(`${bizPath(MFC_BASE)}/records`)} /> : null}
       {error && !(writeBlocked && !viewOnly) ? <MfcNotice tone="danger" title={error} /> : null}
 
       {sources.length === 0 ? (
@@ -197,7 +198,7 @@ function SummaryInner() {
           icon="nutrition-outline"
           title="Nothing recorded yet"
           body="Choose your food sources and add quantities to see the summary."
-          action={<MfcCta label="Back to recording" arrow href={MFC_BASE} />}
+          action={<MfcCta label="Back to recording" arrow href={bizPath(MFC_BASE)} />}
         />
       ) : (
         <>

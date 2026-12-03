@@ -60,6 +60,7 @@ import { downloadImpactExcel, downloadImpactPdf } from "@/lib/businessImpactRepo
 import { IMPACT } from "@/lib/impact";
 import { useMfcGate } from "@/lib/mfc/hooks";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 // ─── Tokens ──────────────────────────────────────────────────────────────────
 
@@ -162,7 +163,7 @@ export function BusinessInsightsView() {
               />
             ) : null
           ) : !mfc.locked ? (
-            <Button href="/business/food-count">
+            <Button href={bizPath("/business/food-count")}>
               <ClipboardList className="h-4 w-4" />
               Record food waste
             </Button>
@@ -205,7 +206,10 @@ function useConnectInsights(enabled: boolean) {
   const user = useBusinessSession();
   const { entitlements } = useEntitlements();
   const [sites, setSites] = useState<Array<{ id: number; name: string }>>([]);
-  const [siteId, setSiteId] = useState<number | null>(null);
+  const [pickedSiteId, setSiteId] = useState<number | null>(null);
+  // The Enterprise site workspace reports on the site chosen in its top bar.
+  const workspaceSite = user?.workspace === "site" ? user.siteId ?? null : null;
+  const siteId = workspaceSite ?? pickedSiteId;
   const [filter, setFilter] = useState<ImpactFilter>({ mode: "all_time" });
   const [periodKey, setPeriodKey] = useState<PeriodKey>("all");
   const [stats, setStats] = useState<ImpactDisplayStats>(EMPTY_IMPACT_STATS);
@@ -233,6 +237,16 @@ function useConnectInsights(enabled: boolean) {
   useEffect(() => {
     if (!user || !enabled) return;
     let cancelled = false;
+    if (workspaceSite != null) {
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        setSites([{ id: workspaceSite, name: user.organization }]);
+        setSitesReady(true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     void getBusinessOrganisation()
       .then((payload) => {
         if (cancelled) return;
@@ -254,7 +268,7 @@ function useConnectInsights(enabled: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [user, enabled]);
+  }, [user, enabled, workspaceSite]);
 
   useEffect(() => {
     if (!user || !enabled) return;
@@ -390,7 +404,7 @@ function ConnectPanel({ state, orgId }: { state: ConnectState; orgId: number }) 
               </p>
             </div>
           </div>
-          <Button variant="secondary" href="/business/plans" className="shrink-0">
+          <Button variant="secondary" href={bizPath("/business/plans")} className="shrink-0">
             Compare plans
             <ArrowRight className="h-4 w-4" />
           </Button>

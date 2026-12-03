@@ -11,6 +11,7 @@ import { MFC, MFC_SOURCE_TINT, MFC_STEP_INDEX, SOURCE_META } from "@/lib/mfc/con
 import { isAllowedMfcSite, resolveMfcSiteId } from "@/lib/mfc/hooks";
 import { currentUserId, useMakeFoodCountStore } from "@/lib/mfc/store";
 import { FOOD_SOURCES, type FoodSource } from "@/lib/mfc/types";
+import { bizPath } from "@/lib/businessPaths";
 
 /** MFC-002: what would you like to track? (same choice-card template as Today's Surplus). */
 export default function MfcSourcesPage() {
@@ -72,7 +73,7 @@ export default function MfcSourcesPage() {
         setError(lastError ?? "We could not start this record. Try again.");
         return;
       }
-      router.push(`${MFC_BASE}/record?source=${ordered[0]}`);
+      router.push(`${bizPath(MFC_BASE)}/record?source=${ordered[0]}`);
     } finally {
       setSubmitting(false);
     }

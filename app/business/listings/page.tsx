@@ -10,7 +10,13 @@ import { ListingItemsModal } from "@/components/business/ListingItemsModal";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import type { ApiFoodItem, ApiFoodListing } from "@/lib/api";
-import { cancelBusinessListing, getBusinessListing, listBusinessListings, listBusinessSiteListings } from "@/lib/businessApi";
+import {
+  cancelBusinessListing,
+  getBusinessListing,
+  listBusinessListings,
+  listBusinessSiteListings,
+  listWorkspaceSiteListings,
+} from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { isBusinessMultiHeadOffice, parseLiveSiteId, pickDefaultSiteId } from "@/lib/businessHqSite";
 import {
@@ -26,6 +32,7 @@ import {
   type ListingAudienceFilter,
   type ListingStatusFilter,
 } from "@/lib/businessListings";
+import { bizPath } from "@/lib/businessPaths";
 
 const STATUS_FILTERS: { key: ListingStatusFilter; label: string }[] = [
   { key: "active", label: "Live" },
@@ -62,7 +69,9 @@ function ListingsInner() {
     setError("");
     const hq = isBusinessMultiHeadOffice(user) || user.role === "restaurant_multi";
     try {
-      if (hq) {
+      if (user.workspace === "site") {
+        setRows(listingsFromPayload(await listWorkspaceSiteListings(user.organisationId, user.siteId)));
+      } else if (hq) {
         const hqId = pickDefaultSiteId(user.profile?.sites) ?? parseLiveSiteId(user.siteId);
         const all = listingsFromPayload(await listBusinessListings(user.organisationId));
         setRows(hqId == null ? all : all.filter((row) => Number(row.siteId) === hqId));
@@ -130,11 +139,11 @@ function ListingsInner() {
         description="Food you've listed for pickup. Charities and recovery partners see live listings in the Saveful app."
         actions={
           <>
-            <Button href="/business/listings/history" variant="secondary">
+            <Button href={bizPath("/business/listings/history")} variant="secondary">
               <Clock3 className="h-4 w-4" />
               History
             </Button>
-            <Button href="/business/listings/new">
+            <Button href={bizPath("/business/listings/new")}>
               <Plus className="h-4 w-4" />
               List surplus
             </Button>
@@ -178,7 +187,7 @@ function ListingsInner() {
           }
           action={
             rows.length === 0 || status === "active" ? (
-              <Button href="/business/listings/new">
+              <Button href={bizPath("/business/listings/new")}>
                 <Plus className="h-4 w-4" />
                 List surplus
               </Button>

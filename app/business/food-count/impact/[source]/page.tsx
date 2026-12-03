@@ -9,6 +9,7 @@ import { insightsQueryKey, useMfcInsightsStore } from "@/lib/mfc/insightsStore";
 import { formatKg } from "@/lib/mfc/summary";
 import { FOOD_SOURCES, type FoodSource } from "@/lib/mfc/types";
 import { palette } from "@/lib/ui/palette";
+import { bizPath } from "@/lib/businessPaths";
 
 function toSource(value: string): FoodSource | null {
   const upper = decodeURIComponent(value).toUpperCase();
@@ -24,7 +25,7 @@ export default function SourceDrilldownPage({ params }: { params: Promise<{ sour
       <MfcEmpty
         icon="nutrition-outline"
         title="We couldn't find that category"
-        action={<MfcCta label="Back to Food Tracking" variant="secondary" href={`${MFC_BASE}/impact`} />}
+        action={<MfcCta label="Back to Food Tracking" variant="secondary" href={`${bizPath(MFC_BASE)}/impact`} />}
       />
     );
   }
@@ -51,7 +52,7 @@ function Drilldown({ source }: { source: FoodSource }) {
 
   return (
     <>
-      <MfcBackLink label="Food Tracking" href={`${MFC_BASE}/impact`} />
+      <MfcBackLink label="Food Tracking" href={`${bizPath(MFC_BASE)}/impact`} />
       <div className="flex items-center gap-3">
         <MfcArt art={SOURCE_ART[source]} size={72} aspect={4 / 3} radius={8} label={`${meta.label} illustration`} />
         <div className="min-w-0 flex-1">
@@ -85,7 +86,7 @@ function Drilldown({ source }: { source: FoodSource }) {
           icon="nutrition-outline"
           title={`No ${meta.label.toLowerCase()} recorded`}
           body="Nothing in this category matches the current filters."
-          action={<MfcCta label="Back to Food Tracking" variant="secondary" href={`${MFC_BASE}/impact`} />}
+          action={<MfcCta label="Back to Food Tracking" variant="secondary" href={`${bizPath(MFC_BASE)}/impact`} />}
         />
       ) : null}
 

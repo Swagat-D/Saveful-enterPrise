@@ -23,6 +23,7 @@ import {
   cc,
   inputClass,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 /** A site only takes part in a collection group once someone who runs it accepts here. */
 export default function ConsolidatedInvitationsPage() {
@@ -95,7 +96,7 @@ export default function ConsolidatedInvitationsPage() {
 
   return (
     <Page width="narrow">
-      <HeroHeader title="Collection invitations" subtitle="Join a shared collection point" backHref="/business/home" />
+      <HeroHeader title="Collection invitations" subtitle="Join a shared collection point" backHref={bizPath("/business/home")} />
       {loading ? <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} /> : null}
       {!loading && rows.length === 0 ? (
         <EmptyState icon="mail-open-outline" title="You're all caught up" body="When a manager invites one of your sites to a shared collection, it appears here." />

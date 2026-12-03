@@ -25,6 +25,7 @@ import {
   T,
   cc,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 export default function ReviewPublishPage() {
   const router = useRouter();
@@ -67,7 +68,7 @@ export default function ReviewPublishPage() {
     try {
       await consolidatedService.publish(collectionId, { version: declaration.version, accepted: true });
       showSuccessAlert("Published to charities.", "Published");
-      router.push(`/business/collections/${collectionId}`);
+      router.push(bizPath(`/business/collections/${collectionId}`));
     } catch (err) {
       showErrorAlert(err, "Could not publish");
     } finally {
@@ -85,7 +86,7 @@ export default function ReviewPublishPage() {
       <HeroHeader
         title="Review & publish"
         subtitle="One listing for charities — check it, then publish"
-        backHref={`/business/collections/${collectionId}`}
+        backHref={bizPath(`/business/collections/${collectionId}`)}
       />
       {!preview ? (
         <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} />

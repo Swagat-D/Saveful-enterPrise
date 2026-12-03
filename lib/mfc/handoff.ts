@@ -1,4 +1,5 @@
 import type { MfcListingRouteParams } from "@/lib/mfc/types";
+import { bizPath } from "@/lib/businessPaths";
 
 /**
  * The app passes `{ mfc }` as a navigation param from the Food summary to the listing form.
@@ -36,6 +37,6 @@ export function clearMfcListingHandoff() {
 }
 
 export function mfcListingHref(params: MfcListingRouteParams) {
-  const base = params.kind === "EDIBLE" ? "/business/listings/new/people" : "/business/listings/new/farm";
+  const base = params.kind === "EDIBLE" ? bizPath("/business/listings/new/people") : bizPath("/business/listings/new/farm");
   return `${base}?mfc=${params.recordId}`;
 }

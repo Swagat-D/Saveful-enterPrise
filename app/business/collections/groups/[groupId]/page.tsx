@@ -27,6 +27,7 @@ import {
   T,
   cc,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 type SiteState = "ACCEPTED" | "PENDING" | "DECLINED";
 
@@ -62,7 +63,7 @@ export default function GroupDetailPage() {
 
   const archived = group ? !group.isActive : false;
   const editable = canManage && !archived;
-  const editHref = `/business/collections/groups/${groupId}/edit`;
+  const editHref = bizPath(`/business/collections/groups/${groupId}/edit`);
 
   const restore = () => {
     showConfirmAlert({
@@ -91,7 +92,7 @@ export default function GroupDetailPage() {
   if (loading || !group) {
     return (
       <Page>
-        <HeroHeader title="Collection group" backHref="/business/collections" />
+        <HeroHeader title="Collection group" backHref={bizPath("/business/collections")} />
         {loading ? <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} /> : null}
       </Page>
     );
@@ -112,7 +113,7 @@ export default function GroupDetailPage() {
       <HeroHeader
         title={group.name}
         subtitle={archived ? "Archived group · read only" : "Collection group"}
-        backHref="/business/collections"
+        backHref={bizPath("/business/collections")}
         right={editable ? <HeaderAction icon="create-outline" label="Edit" href={editHref} /> : null}
       />
 
@@ -155,9 +156,9 @@ export default function GroupDetailPage() {
             ) : (
               <Surface className="flex flex-col gap-2">
                 {canManage ? (
-                  <Button label="Schedule a collection" icon="calendar-outline" href={`/business/collections/schedule?mode=create&groupId=${groupId}`} />
+                  <Button label="Schedule a collection" icon="calendar-outline" href={bizPath(`/business/collections/schedule?mode=create&groupId=${groupId}`)} />
                 ) : null}
-                <Button label="View collections" variant="secondary" icon="list-outline" href={`/business/collections/list?groupId=${groupId}`} />
+                <Button label="View collections" variant="secondary" icon="list-outline" href={bizPath(`/business/collections/list?groupId=${groupId}`)} />
                 {editable ? <Button label="Edit group" variant="ghost" icon="create-outline" href={editHref} /> : null}
               </Surface>
             )}

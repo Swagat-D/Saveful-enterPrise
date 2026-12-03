@@ -22,7 +22,7 @@ import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import { CardGridSkeleton, EmptyPanel, Segmented, surface } from "@/components/business/kit";
 import { ConsolidatedUpdatesSection } from "@/components/consolidated/HomeCards";
-import { listBusinessListings } from "@/lib/businessApi";
+import { listBusinessListings, listWorkspaceSiteListings } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { estimateMealsSaved, listingsFromPayload } from "@/lib/businessListings";
 import {
@@ -36,6 +36,7 @@ import {
   type UpdateAudience,
 } from "@/lib/businessUpdates";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 type UpdateFilter = "all" | "people" | "animals";
 
@@ -227,7 +228,10 @@ export function BusinessUpdatesView() {
     if (!user) return;
     setLoadError(null);
     try {
-      const payload = await listBusinessListings(user.organisationId);
+      const payload =
+        user.workspace === "site"
+          ? await listWorkspaceSiteListings(user.organisationId, user.siteId)
+          : await listBusinessListings(user.organisationId);
       setUpdates(mapListingsToRestaurantUpdates(listingsFromPayload(payload)));
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not load your updates. Try again.");
@@ -509,7 +513,7 @@ export function BusinessUpdatesView() {
         title="Updates"
         description="Claims, pickups and collections for your listings, newest first."
         actions={
-          <Button variant="secondary" href="/business/listings">
+          <Button variant="secondary" href={bizPath("/business/listings")}>
             View listings
           </Button>
         }
@@ -555,7 +559,7 @@ export function BusinessUpdatesView() {
                 Try again
               </Button>
             ) : (
-              <Button href="/business/listings/new">List surplus</Button>
+              <Button href={bizPath("/business/listings/new")}>List surplus</Button>
             )
           }
         />

@@ -76,6 +76,7 @@ import { placeMfcLines } from "@/lib/mfc/listingFoodCatalogue";
 import { completeRecordAfterListing, useMakeFoodCountStore } from "@/lib/mfc/store";
 import type { MfcListingRouteParams } from "@/lib/mfc/types";
 import { showAppAlert, showErrorAlert } from "@/lib/ui/alerts";
+import { bizPath } from "@/lib/businessPaths";
 
 const TERMS_URL = "https://www.saveful.com/saveful-for-business-terms-conditions";
 
@@ -240,7 +241,7 @@ export function ListingCreateWizard({
   const pickupFromDate = fromDateTimeLocal(pickupFrom);
   const pickupToDate = fromDateTimeLocal(pickupTo);
   const accent = farm ? "text-orange-700" : "text-saveful-green";
-  const backHref = mfcRecordId != null ? "/business/food-count/summary" : "/business/listings/new";
+  const backHref = mfcRecordId != null ? bizPath("/business/food-count/summary") : bizPath("/business/listings/new");
   const accentFill = farm ? "bg-orange-600 hover:bg-orange-700" : "bg-saveful-green hover:bg-green-700";
 
   useEffect(() => {
@@ -395,7 +396,7 @@ export function ListingCreateWizard({
         ].join("\n\n"),
         confirmLabel: "Ok",
       });
-      router.replace(result.id ? `/business/collections/contributions/${result.id}` : "/business/listings");
+      router.replace(result.id ? bizPath(`/business/collections/contributions/${result.id}`) : bizPath("/business/listings"));
     } catch (err) {
       if (isModuleRequiredError(err)) {
         setConnectRefused(true);
@@ -411,7 +412,7 @@ export function ListingCreateWizard({
   const onSubmit = async () => {
     if (savingRef.current) return;
     if (needsPlan) {
-      router.push("/business/plans");
+      router.push(bizPath("/business/plans"));
       return;
     }
     if (connectLocked) return;
@@ -505,11 +506,11 @@ export function ListingCreateWizard({
         await completeRecordAfterListing(mfc.recordId);
         clearMfcListingHandoff();
         const notice = mfcListedNotice(totalQty, farm ? "not fit for human consumption" : "people");
-        router.replace(`/business/food-count/summary?notice=${encodeURIComponent(notice)}`);
+        router.replace(bizPath(`/business/food-count/summary?notice=${encodeURIComponent(notice)}`));
         return;
       }
       await createBusinessListing({ ...payload, photos });
-      router.replace("/business/listings");
+      router.replace(bizPath("/business/listings"));
     } catch (err) {
       // The server refused because the plan lacks Saveful Connect: show the upsell.
       if (isModuleRequiredError(err)) {
@@ -588,7 +589,7 @@ export function ListingCreateWizard({
             {needsPlan ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 font-saveful text-sm text-amber-900">
                 This organisation needs a trial or plan before listings can be created.{" "}
-                <Link href="/business/plans" className="font-saveful-semibold underline">
+                <Link href={bizPath("/business/plans")} className="font-saveful-semibold underline">
                   View plans
                 </Link>
               </p>
@@ -600,7 +601,7 @@ export function ListingCreateWizard({
             {mfcMissing ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 font-saveful text-sm text-amber-900">
                 The food from Make Food Count could not be carried forward in this tab.{" "}
-                <Link href="/business/food-count/summary" className="font-saveful-semibold underline">
+                <Link href={bizPath("/business/food-count/summary")} className="font-saveful-semibold underline">
                   Open it again from the Food summary
                 </Link>{" "}
                 to list it, or list other food below.
@@ -609,7 +610,7 @@ export function ListingCreateWizard({
             {isConsolidated && logisticsError && !logistics ? (
               <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 font-saveful text-sm text-red-700">
                 This collection is no longer open, or we couldn&apos;t load it.{" "}
-                <Link href="/business/listings/new" className="font-saveful-semibold underline">
+                <Link href={bizPath("/business/listings/new")} className="font-saveful-semibold underline">
                   Back to Today&apos;s Surplus
                 </Link>
               </p>

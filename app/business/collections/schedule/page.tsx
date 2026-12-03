@@ -26,6 +26,7 @@ import {
   cc,
   inputClass,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 const DEFAULT_TIMES: ScheduleTimes = {
   submissionsClose: "13:30",
@@ -258,7 +259,7 @@ function ScheduleInner() {
             suitabilityNotes: suitability.trim(),
           });
           showSuccessAlert("This collection was updated.", "Saved");
-          router.push(`/business/collections/${collectionId}`);
+          router.push(bizPath(`/business/collections/${collectionId}`));
           return;
         }
         const created = await consolidatedService.createSchedule(payloadBase);
@@ -280,8 +281,8 @@ function ScheduleInner() {
                 .then((page) => page.items[0] ?? null)),
           )
           .catch(() => null);
-        if (soonest) router.replace(`/business/collections/${soonest.id}`);
-        else router.push(`/business/collections/list?tab=upcoming&groupId=${groupId}`);
+        if (soonest) router.replace(bizPath(`/business/collections/${soonest.id}`));
+        else router.push(bizPath(`/business/collections/list?tab=upcoming&groupId=${groupId}`));
       } catch (error) {
         showErrorAlert(error, "Could not save collection");
       } finally {

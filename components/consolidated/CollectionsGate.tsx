@@ -7,6 +7,7 @@ import { useConsolidatedStore } from "@/lib/consolidated/store";
 import { isBusinessRole } from "@/lib/consolidated/utils";
 import { palette } from "@/lib/ui/palette";
 import { EmptyState, Page } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 /**
  * Consolidated Collections is for restaurant / business accounts. Farms never see it,
@@ -35,7 +36,7 @@ export function CollectionsGate({ children }: { children: React.ReactNode }) {
               : "Consolidated Collections is for restaurant and hospitality businesses."
           }
           action={
-            <Link href="/business/home" className="font-saveful-semibold text-sm underline" style={{ color: palette.primary }}>
+            <Link href={bizPath("/business/home")} className="font-saveful-semibold text-sm underline" style={{ color: palette.primary }}>
               Back to Home
             </Link>
           }

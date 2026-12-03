@@ -24,6 +24,7 @@ import {
   T,
   cc,
 } from "@/components/consolidated/ui";
+import { bizPath } from "@/lib/businessPaths";
 
 /** One-time setup: the groups of sites that share a collection point. */
 export default function ConsolidatedGroupsPage() {
@@ -48,7 +49,7 @@ export default function ConsolidatedGroupsPage() {
 
   const active = groups.filter((group) => group.isActive);
   const archived = groups.filter((group) => !group.isActive);
-  const create = () => router.push("/business/collections/groups/new");
+  const create = () => router.push(bizPath("/business/collections/groups/new"));
 
   return (
     <Page width="wide">
@@ -73,7 +74,7 @@ export default function ConsolidatedGroupsPage() {
       {!loading && active.length ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {active.map((group) => (
-            <GroupCard key={group.id} group={group} href={`/business/collections/groups/${group.id}`} />
+            <GroupCard key={group.id} group={group} href={bizPath(`/business/collections/groups/${group.id}`)} />
           ))}
         </div>
       ) : null}
@@ -86,7 +87,7 @@ export default function ConsolidatedGroupsPage() {
               key={group.id}
               tone="muted"
               label={`${group.name}, archived`}
-              href={`/business/collections/groups/${group.id}`}
+              href={bizPath(`/business/collections/groups/${group.id}`)}
               className="flex items-center gap-2.5"
             >
               <Icon name="archive-outline" size={16} color={palette.stone} />
@@ -104,7 +105,7 @@ export default function ConsolidatedGroupsPage() {
           icon="calendar-outline"
           title="Go to collections"
           subtitle="Schedule, monitor and publish collections"
-          href="/business/collections/list"
+          href={bizPath("/business/collections/list")}
         />
       ) : null}
     </Page>

@@ -29,6 +29,7 @@ import { describeOutcome, formatKg, OUTCOME_STEPS } from "@/lib/mfc/summary";
 import type { InsightsCategoryRow, InsightsDestination, KindOutcome } from "@/lib/mfc/types";
 import { palette } from "@/lib/ui/palette";
 import { cn } from "@/lib/utils";
+import { bizPath } from "@/lib/businessPaths";
 
 export const MFC_BASE = "/business/food-count";
 
@@ -59,7 +60,7 @@ export function MfcHeader({
   const onBack = () => {
     if (backHref) router.push(backHref);
     else if (window.history.length > 1) router.back();
-    else router.push("/business/home");
+    else router.push(bizPath("/business/home"));
   };
 
   const pill = "inline-flex h-10 max-w-full items-center gap-1.5 rounded-xl border bg-white px-3.5 shadow-sm";
@@ -250,7 +251,7 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
   const continuing = mounted && hasDraft && hasSources;
 
   if (hidden) return null;
-  const openHref = continuing ? `${MFC_BASE}/record${selectedSource ? `?source=${selectedSource}` : ""}` : MFC_BASE;
+  const openHref = continuing ? `${bizPath(MFC_BASE)}/record${selectedSource ? `?source=${selectedSource}` : ""}` : bizPath(MFC_BASE);
 
   return (
     <section className={cn("min-w-0 overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
@@ -279,7 +280,7 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
       <div className="flex items-center gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
         {locked ? (
           <Link
-            href={MFC_BASE}
+            href={bizPath(MFC_BASE)}
             aria-label="Make Food Count is not on your plan. Discover Make Food Count"
             className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 font-saveful-semibold text-sm text-white shadow-sm transition hover:brightness-110"
             style={{ backgroundColor: MFC.purple }}
@@ -298,8 +299,8 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
               {continuing ? "Continue recording" : "Record Food Waste"}
               <Icon name="arrow-forward" size={18} color="#fff" />
             </Link>
-            <IconLink href={`${MFC_BASE}/records`} icon="receipt-outline" label="Recent records" tint={MFC.lilac} color={MFC.purple} />
-            <IconLink href={`${MFC_BASE}/impact`} icon="pie-chart-outline" label="Food Tracking insights" tint={MFC.greenBg} color={MFC.greenText} />
+            <IconLink href={`${bizPath(MFC_BASE)}/records`} icon="receipt-outline" label="Recent records" tint={MFC.lilac} color={MFC.purple} />
+            <IconLink href={`${bizPath(MFC_BASE)}/impact`} icon="pie-chart-outline" label="Food Tracking insights" tint={MFC.greenBg} color={MFC.greenText} />
           </>
         )}
       </div>
@@ -322,7 +323,7 @@ function IconLink({ href, icon, label, tint, color }: { href: string; icon: Icon
 }
 
 /** The way into Food Impact from Insights: icon, title and line, chevron. */
-export function FoodImpactEntryCard({ href = `${MFC_BASE}/impact`, className }: { href?: string; className?: string }) {
+export function FoodImpactEntryCard({ href = `${bizPath(MFC_BASE)}/impact`, className }: { href?: string; className?: string }) {
   return (
     <Link
       href={href}

@@ -26,6 +26,7 @@ import { insightsQueryKey, useMfcInsightsStore } from "@/lib/mfc/insightsStore";
 import { formatKg } from "@/lib/mfc/summary";
 import { FOOD_SOURCES, type InsightsPayload, type InsightsSourceRow } from "@/lib/mfc/types";
 import { palette } from "@/lib/ui/palette";
+import { bizPath } from "@/lib/businessPaths";
 
 type ViewKey = FoodImpactViewKey;
 
@@ -229,7 +230,7 @@ function SourceRow({ row }: { row: InsightsSourceRow }) {
   const summary = `${formatKg(row.recordedKg)} total · ${formatKg(row.recoveredKg)} recovered · ${formatKg(row.notRecoveredKg)} not recovered`;
   return (
     <Link
-      href={`${MFC_BASE}/impact/${row.source.toLowerCase()}`}
+      href={`${bizPath(MFC_BASE)}/impact/${row.source.toLowerCase()}`}
       aria-label={`${meta.label}: ${summary}`}
       className="flex items-center gap-3 border-t py-3 first:border-t-0 hover:bg-black/[0.015]"
       style={{ borderColor: MFC.divider }}

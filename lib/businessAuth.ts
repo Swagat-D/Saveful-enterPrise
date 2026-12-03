@@ -211,8 +211,30 @@ function isBusinessStoredUser(value: unknown): value is BusinessUser {
   return Boolean(row.orgType && row.organisationId);
 }
 
+/**
+ * The Enterprise site workspace (/site) lends the Business screens a site-scoped
+ * user built from the Enterprise session. It lives in memory only, is set by the
+ * workspace shell and cleared when that shell unmounts, so the Business portal,
+ * its sign-in and its stored session are never touched.
+ */
+let bridgedUser: BusinessUser | null = null;
+let bridgedFrom: BusinessUser | null = null;
+
+export function setBusinessBridge(user: BusinessUser | null) {
+  if (bridgedFrom === user) return;
+  bridgedFrom = user;
+  bridgedUser = user ? { ...user, workspace: "site" } : null;
+  listeners.forEach((listener) => listener());
+}
+
+/** True while the Enterprise site workspace is lending its user to the Business screens. */
+export function isSiteWorkspace() {
+  return bridgedUser !== null;
+}
+
 export function getBusinessSession(): BusinessUser | null {
   if (typeof window === "undefined") return null;
+  if (bridgedUser) return getBusinessStoredToken() ? bridgedUser : null;
   const token = getBusinessStoredToken();
   const raw = readSessionUserRaw();
   if (!token || !raw) {
