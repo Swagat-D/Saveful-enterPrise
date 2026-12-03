@@ -25,7 +25,9 @@ import { CollectionStatusBadge, CollectionTimesCard, ContributionRow } from "@/c
 import {
   ActionButton as Button,
   Divider,
+  Columns,
   HeroHeader,
+  Section,
   IconBubble,
   InfoRow,
   Notice,
@@ -187,7 +189,7 @@ export default function CollectionDashboardPage() {
   ];
 
   return (
-    <Page>
+    <Page width="wide">
       <HeroHeader
         title={formatDateInZone(data.scheduledDate || data.times.pickupStartAt, data.timezone)}
         subtitle={`${data.group.name} · ${data.point.name}`}
@@ -198,241 +200,248 @@ export default function CollectionDashboardPage() {
               type="button"
               onClick={() => setMenu(true)}
               aria-label="Collection options"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-black/20 hover:bg-black/30"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border bg-white px-3.5 font-saveful-semibold text-sm transition hover:bg-black/[0.02]"
+              style={{ borderColor: cc.hairline, color: palette.primary }}
             >
-              <Icon name="ellipsis-horizontal" size={20} color="#fff" />
+              <Icon name="ellipsis-horizontal" size={18} color={palette.primary} />
+              Options
             </button>
           ) : null
         }
       />
 
-      <Surface className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CollectionStatusBadge status={data.status} />
-          <Pill label={methodLabel(data.method)} color={palette.primary} background={palette.creme3} icon={internal ? "walk-outline" : "archive-outline"} />
-        </div>
-        {data.counts ? (
-          <>
-            <div className="flex items-center justify-between">
-              <T variant="bodyBold">Sites responded</T>
-              <T variant="bodyBold" color={palette.kale}>
-                {responded} of {participating}
-              </T>
+      <Columns
+        aside={
+          <Section title="Logistics">
+              <CollectionTimesCard method={data.method} timezone={data.timezone} times={data.times} status={data.status} />
+              <Surface className="flex flex-col gap-2.5">
+                <InfoRow
+                  icon="location-outline"
+                  label="Shared collection point"
+                  value={data.point.name}
+                  sub={[data.point.address, data.point.directions].filter(Boolean).join(" · ")}
+                />
+                {data.contact?.name ? (
+                  <>
+                    <Divider />
+                    <InfoRow
+                      icon="call-outline"
+                      label="On-site contact"
+                      value={
+                        <div>
+                          <T variant="bodyBold">{data.contact.name}</T>
+                          {data.contact.phone ? (
+                            <a href={`tel:${data.contact.phone}`} className="font-saveful text-sm underline-offset-2 hover:underline" style={{ color: palette.primary }}>
+                              {data.contact.phone}
+                            </a>
+                          ) : null}
+                        </div>
+                      }
+                    />
+                  </>
+                ) : null}
+                {data.suitabilityNotes ? (
+                  <>
+                    <Divider />
+                    <InfoRow icon="shield-checkmark-outline" label="Food suitability" value={data.suitabilityNotes} />
+                  </>
+                ) : null}
+                {data.instructions ? (
+                  <>
+                    <Divider />
+                    <InfoRow icon="document-text-outline" label="Instructions" value={data.instructions} />
+                  </>
+                ) : null}
+              </Surface>
+          </Section>
+        }
+      >
+          <Surface className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CollectionStatusBadge status={data.status} />
+              <Pill label={methodLabel(data.method)} color={palette.primary} background={palette.creme3} icon={internal ? "walk-outline" : "archive-outline"} />
             </div>
-            <ProgressBar value={responded} total={participating} />
-            {nothingSites.length ? (
-              <T variant="meta" color={palette.stone}>
-                {`Nothing to give this time: ${nothingSites.join(", ")}`}
-              </T>
-            ) : null}
-            <StatGrid>
-              <Stat label="Listed" value={formatKg(data.totals?.submittedKg)} unit="kg" icon="basket-outline" />
-              <Stat label="Verified at the point" value={formatKg(data.totals?.verifiedKg)} unit="kg" icon="shield-checkmark-outline" />
-              <Stat
-                label={internal ? "Collected from sites" : "Dropped off"}
-                value={String(data.counts.handedOver)}
-                unit={`of ${listed}`}
-                icon={internal ? "walk-outline" : "archive-outline"}
-                accent={palette.primary}
-              />
-              <Stat label="Received at point" value={String(data.counts.received)} unit={`of ${listed}`} icon="checkmark-done-outline" accent={palette.primary} />
-            </StatGrid>
-          </>
-        ) : null}
-      </Surface>
-
-      <NextStep
-        data={data}
-        canManage={canManage}
-        blockers={blockers}
-        onClose={closeSubmissions}
-        reviewHref={`/business/collections/${data.id}/publish`}
-        reportHref={`/business/collections/report?groupId=${data.group.id}`}
-      />
-
-      {(late.length || openChanges.length) && canManage ? (
-        <div className="flex flex-col gap-3">
-          <SectionTitle title="Needs your decision" />
-          {late.map((row) => (
-            <Notice
-              key={`late-${row.id}`}
-              icon="time-outline"
-              title={`${row.site.name} listed after the deadline`}
-              body={`${formatKg(row.items.reduce((sum, item) => sum + Number(item.submittedQtyKg || 0), 0))} kg — approve to include it in this collection.`}
-            >
-              <div className="flex gap-2">
-                <Button
-                  label="Approve"
-                  size="compact"
-                  icon="checkmark"
-                  className="flex-1"
-                  onPress={() => {
-                    void consolidatedService
-                      .approveLate(row.id)
-                      .then(() => load())
-                      .catch((error) => showErrorAlert(error, "Could not approve"));
-                  }}
-                />
-                <Button
-                  label="Reject"
-                  size="compact"
-                  variant="secondary"
-                  className="flex-1"
-                  onPress={() =>
-                    askReason("Reject late listing", async (text) => {
-                      await consolidatedService.rejectLate(row.id, text);
-                      await load();
-                    })
-                  }
-                />
-              </div>
-            </Notice>
-          ))}
-          {openChanges.map((change) => (
-            <Notice key={`chg-${change.id}`} icon="git-compare-outline" title={`${change.siteName || "A site"} requested a change`} body={change.summary}>
-              <div className="flex gap-2">
-                <Button
-                  label="Approve"
-                  size="compact"
-                  icon="checkmark"
-                  className="flex-1"
-                  onPress={() => {
-                    void consolidatedService
-                      .approveChangeRequest(change.id)
-                      .then(() => load())
-                      .catch((error) => showErrorAlert(error, "Could not approve"));
-                  }}
-                />
-                <Button
-                  label="Reject"
-                  size="compact"
-                  variant="secondary"
-                  className="flex-1"
-                  onPress={() =>
-                    askReason("Reject change", async (text) => {
-                      await consolidatedService.rejectChangeRequest(change.id, text);
-                      await load();
-                    })
-                  }
-                />
-              </div>
-            </Notice>
-          ))}
-        </div>
-      ) : null}
-
-      <SectionTitle
-        title="Participating sites"
-        caption={canReceive && receiptOpen ? "Click a site to see its food. Record what physically arrives at the point." : null}
-      />
-      {visibleRows.length === 0 ? (
-        <Surface tone="muted">
-          <T variant="bodySmall" color={palette.stone}>
-            No site has listed food yet.
-          </T>
-        </Surface>
-      ) : null}
-      {visibleRows.map((row) => (
-        <ContributionRow
-          key={row.id}
-          contribution={row}
-          timezone={data.timezone}
-          method={data.method}
-          canReceive={canReceive && receiptOpen && !["COMPLETED", "CANCELLED", "EXCLUDED", "WITHDRAWN"].includes(row.status)}
-          canManage={canManage && ["OPEN", "SUBMISSIONS_CLOSED"].includes(data.status)}
-          onReceipt={() => setReceipt(row)}
-          onExclude={() =>
-            askReason(`Exclude ${row.site.name}`, async (text) => {
-              await consolidatedService.excludeContribution(row.id, text);
-              await load();
-            })
-          }
-        />
-      ))}
-
-      {exceptionRows.length || data.sitesWithoutContribution?.length ? (
-        <>
-          <SectionTitle title="Exceptions and reminders" />
-          <Surface tone="warn" className="flex flex-col gap-2.5">
-            {exceptionRows.map((row) => (
-              <div key={`${row.id}-${row.label}`} className="flex items-start gap-2">
-                <Icon name="alert-circle" size={16} color={cc.warnText} />
-                <T variant="bodySmall" className="min-w-0 flex-1">
-                  <span className="font-saveful-semibold">{row.site}</span> · {row.label}
-                </T>
-              </div>
-            ))}
-            {data.sitesWithoutContribution?.length ? (
-              <div className="flex items-start gap-2">
-                <Icon name="ellipse-outline" size={16} color={cc.warnText} />
-                <T variant="bodySmall" className="min-w-0 flex-1">
-                  <span className="font-saveful-semibold">
-                    {data.status === "OPEN" || data.status === "SCHEDULED" ? "Not listed yet" : "No contribution"}
-                  </span>
-                  {" · "}
-                  {data.sitesWithoutContribution.map((site) => site.name).join(", ")}
-                </T>
-              </div>
-            ) : null}
-            {canManage && data.status === "OPEN" && data.sitesWithoutContribution?.length ? (
-              <Button
-                label="Send reminder"
-                size="compact"
-                variant="secondary"
-                icon="notifications-outline"
-                onPress={() => {
-                  void consolidatedService
-                    .remindSites(data.id)
-                    .then(() => showSuccessAlert("Sites that have not listed food were reminded.", "Sent"))
-                    .catch((error) => showErrorAlert(error, "Could not send reminder"));
-                }}
-              />
+            {data.counts ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <T variant="bodyBold">Sites responded</T>
+                  <T variant="bodyBold" color={palette.kale}>
+                    {responded} of {participating}
+                  </T>
+                </div>
+                <ProgressBar value={responded} total={participating} />
+                {nothingSites.length ? (
+                  <T variant="meta" color={palette.stone}>
+                    {`Nothing to give this time: ${nothingSites.join(", ")}`}
+                  </T>
+                ) : null}
+                <StatGrid>
+                  <Stat label="Listed" value={formatKg(data.totals?.submittedKg)} unit="kg" icon="basket-outline" />
+                  <Stat label="Verified at the point" value={formatKg(data.totals?.verifiedKg)} unit="kg" icon="shield-checkmark-outline" />
+                  <Stat
+                    label={internal ? "Collected from sites" : "Dropped off"}
+                    value={String(data.counts.handedOver)}
+                    unit={`of ${listed}`}
+                    icon={internal ? "walk-outline" : "archive-outline"}
+                    accent={palette.primary}
+                  />
+                  <Stat label="Received at point" value={String(data.counts.received)} unit={`of ${listed}`} icon="checkmark-done-outline" accent={palette.primary} />
+                </StatGrid>
+              </>
             ) : null}
           </Surface>
-        </>
-      ) : null}
 
-      <SectionTitle title="Logistics" />
-      <CollectionTimesCard method={data.method} timezone={data.timezone} times={data.times} status={data.status} />
-      <Surface className="flex flex-col gap-2.5">
-        <InfoRow
-          icon="location-outline"
-          label="Shared collection point"
-          value={data.point.name}
-          sub={[data.point.address, data.point.directions].filter(Boolean).join(" · ")}
-        />
-        {data.contact?.name ? (
-          <>
-            <Divider />
-            <InfoRow
-              icon="call-outline"
-              label="On-site contact"
-              value={
-                <div>
-                  <T variant="bodyBold">{data.contact.name}</T>
-                  {data.contact.phone ? (
-                    <a href={`tel:${data.contact.phone}`} className="font-saveful text-sm underline-offset-2 hover:underline" style={{ color: palette.primary }}>
-                      {data.contact.phone}
-                    </a>
-                  ) : null}
-                </div>
+          <NextStep
+            data={data}
+            canManage={canManage}
+            blockers={blockers}
+            onClose={closeSubmissions}
+            reviewHref={`/business/collections/${data.id}/publish`}
+            reportHref={`/business/collections/report?groupId=${data.group.id}`}
+          />
+
+          {(late.length || openChanges.length) && canManage ? (
+            <div className="flex flex-col gap-3">
+              <SectionTitle title="Needs your decision" />
+              {late.map((row) => (
+                <Notice
+                  key={`late-${row.id}`}
+                  icon="time-outline"
+                  title={`${row.site.name} listed after the deadline`}
+                  body={`${formatKg(row.items.reduce((sum, item) => sum + Number(item.submittedQtyKg || 0), 0))} kg — approve to include it in this collection.`}
+                >
+                  <div className="flex gap-2">
+                    <Button
+                      label="Approve"
+                      size="compact"
+                      icon="checkmark"
+                      className="flex-1"
+                      onPress={() => {
+                        void consolidatedService
+                          .approveLate(row.id)
+                          .then(() => load())
+                          .catch((error) => showErrorAlert(error, "Could not approve"));
+                      }}
+                    />
+                    <Button
+                      label="Reject"
+                      size="compact"
+                      variant="secondary"
+                      className="flex-1"
+                      onPress={() =>
+                        askReason("Reject late listing", async (text) => {
+                          await consolidatedService.rejectLate(row.id, text);
+                          await load();
+                        })
+                      }
+                    />
+                  </div>
+                </Notice>
+              ))}
+              {openChanges.map((change) => (
+                <Notice key={`chg-${change.id}`} icon="git-compare-outline" title={`${change.siteName || "A site"} requested a change`} body={change.summary}>
+                  <div className="flex gap-2">
+                    <Button
+                      label="Approve"
+                      size="compact"
+                      icon="checkmark"
+                      className="flex-1"
+                      onPress={() => {
+                        void consolidatedService
+                          .approveChangeRequest(change.id)
+                          .then(() => load())
+                          .catch((error) => showErrorAlert(error, "Could not approve"));
+                      }}
+                    />
+                    <Button
+                      label="Reject"
+                      size="compact"
+                      variant="secondary"
+                      className="flex-1"
+                      onPress={() =>
+                        askReason("Reject change", async (text) => {
+                          await consolidatedService.rejectChangeRequest(change.id, text);
+                          await load();
+                        })
+                      }
+                    />
+                  </div>
+                </Notice>
+              ))}
+            </div>
+          ) : null}
+
+          <SectionTitle
+            title="Participating sites"
+            caption={canReceive && receiptOpen ? "Click a site to see its food. Record what physically arrives at the point." : null}
+          />
+          {visibleRows.length === 0 ? (
+            <Surface tone="muted">
+              <T variant="bodySmall" color={palette.stone}>
+                No site has listed food yet.
+              </T>
+            </Surface>
+          ) : null}
+          {visibleRows.map((row) => (
+            <ContributionRow
+              key={row.id}
+              contribution={row}
+              timezone={data.timezone}
+              method={data.method}
+              canReceive={canReceive && receiptOpen && !["COMPLETED", "CANCELLED", "EXCLUDED", "WITHDRAWN"].includes(row.status)}
+              canManage={canManage && ["OPEN", "SUBMISSIONS_CLOSED"].includes(data.status)}
+              onReceipt={() => setReceipt(row)}
+              onExclude={() =>
+                askReason(`Exclude ${row.site.name}`, async (text) => {
+                  await consolidatedService.excludeContribution(row.id, text);
+                  await load();
+                })
               }
             />
-          </>
-        ) : null}
-        {data.suitabilityNotes ? (
-          <>
-            <Divider />
-            <InfoRow icon="shield-checkmark-outline" label="Food suitability" value={data.suitabilityNotes} />
-          </>
-        ) : null}
-        {data.instructions ? (
-          <>
-            <Divider />
-            <InfoRow icon="document-text-outline" label="Instructions" value={data.instructions} />
-          </>
-        ) : null}
-      </Surface>
+          ))}
+
+          {exceptionRows.length || data.sitesWithoutContribution?.length ? (
+            <>
+              <SectionTitle title="Exceptions and reminders" />
+              <Surface tone="warn" className="flex flex-col gap-2.5">
+                {exceptionRows.map((row) => (
+                  <div key={`${row.id}-${row.label}`} className="flex items-start gap-2">
+                    <Icon name="alert-circle" size={16} color={cc.warnText} />
+                    <T variant="bodySmall" className="min-w-0 flex-1">
+                      <span className="font-saveful-semibold">{row.site}</span> · {row.label}
+                    </T>
+                  </div>
+                ))}
+                {data.sitesWithoutContribution?.length ? (
+                  <div className="flex items-start gap-2">
+                    <Icon name="ellipse-outline" size={16} color={cc.warnText} />
+                    <T variant="bodySmall" className="min-w-0 flex-1">
+                      <span className="font-saveful-semibold">
+                        {data.status === "OPEN" || data.status === "SCHEDULED" ? "Not listed yet" : "No contribution"}
+                      </span>
+                      {" · "}
+                      {data.sitesWithoutContribution.map((site) => site.name).join(", ")}
+                    </T>
+                  </div>
+                ) : null}
+                {canManage && data.status === "OPEN" && data.sitesWithoutContribution?.length ? (
+                  <Button
+                    label="Send reminder"
+                    size="compact"
+                    variant="secondary"
+                    icon="notifications-outline"
+                    onPress={() => {
+                      void consolidatedService
+                        .remindSites(data.id)
+                        .then(() => showSuccessAlert("Sites that have not listed food were reminded.", "Sent"))
+                        .catch((error) => showErrorAlert(error, "Could not send reminder"));
+                    }}
+                  />
+                ) : null}
+              </Surface>
+            </>
+          ) : null}
+      </Columns>
 
       <ReceiptSheet
         contribution={receipt}

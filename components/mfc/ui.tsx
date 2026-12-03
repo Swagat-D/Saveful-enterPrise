@@ -30,7 +30,7 @@ export const mfcUi = {
 /** The column every Make Food Count page sits in (the cream frame comes from the food-count layout). */
 export function MfcPage({ children, className, wide }: { children: React.ReactNode; className?: string; wide?: boolean }) {
   return (
-    <div className={cn("mx-auto flex w-full flex-col gap-4 pb-6", wide ? "max-w-5xl" : "max-w-3xl", className)}>{children}</div>
+    <div className={cn("flex w-full flex-col gap-5 pb-6", wide && "gap-5", className)}>{children}</div>
   );
 }
 
@@ -78,7 +78,7 @@ export function MfcCard({
   label?: string;
 }) {
   const classes = cn(
-    "block rounded-[14px] border text-left",
+    "block rounded-2xl border text-left",
     padded && "p-4",
     (onPress || href) && "w-full transition hover:brightness-[0.985] active:opacity-90",
     className,
@@ -158,7 +158,7 @@ export function MfcPageTitle({
         </p>
       ) : null}
       <div className="flex items-start justify-between gap-3">
-        <h1 className={cn("font-saveful-bold leading-tight", compact ? "text-[22px]" : "text-[26px] sm:text-[30px]")} style={{ color: MFC.purple }}>
+        <h1 className={cn("font-saveful-bold leading-tight", compact ? "text-xl sm:text-[22px]" : "text-2xl sm:text-[28px]")} style={{ color: MFC.ink }}>
           {title}
         </h1>
         {right}
@@ -212,8 +212,10 @@ export function MfcCta({
   const fill = primary ? (inactive ? MFC.disabled : CTA_TONES[tone].fill) : MFC.backPill;
   const color = primary ? "#FFFFFF" : inactive ? MFC.disabled : MFC.purple;
   const classes = cn(
-    "inline-flex items-center justify-center gap-2 rounded-full font-saveful-semibold transition hover:opacity-90 disabled:cursor-not-allowed",
-    compact ? "min-h-[38px] px-4 text-sm" : "min-h-[48px] px-6 text-[15px]",
+    "inline-flex items-center justify-center gap-2 rounded-xl font-saveful-semibold transition disabled:cursor-not-allowed",
+    primary && !inactive && "shadow-sm hover:brightness-110",
+    !primary && !inactive && "hover:brightness-[0.97]",
+    compact ? "min-h-9 px-3.5 text-sm" : "min-h-11 px-5 text-sm",
     className,
   );
   const content = (
@@ -295,7 +297,7 @@ export function MfcBadge({ label, color, background }: { label: string; color: s
 
 export function MfcTabs<V extends string>({ options, value, onChange }: { options: { value: V; label: string }[]; value: V; onChange: (value: V) => void }) {
   return (
-    <div role="tablist" className="flex gap-1 rounded-full p-1" style={{ backgroundColor: MFC.backPill }}>
+    <div role="tablist" className="flex gap-1 rounded-xl border p-1" style={{ backgroundColor: "#F1F0EB", borderColor: MFC.panelBorder }}>
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -305,8 +307,11 @@ export function MfcTabs<V extends string>({ options, value, onChange }: { option
             role="tab"
             aria-selected={on}
             onClick={() => onChange(option.value)}
-            className="flex min-h-9 flex-1 items-center justify-center truncate rounded-full px-2 font-saveful-semibold text-[13px] transition"
-            style={{ backgroundColor: on ? MFC.purple : "transparent", color: on ? "#fff" : MFC.purple }}
+            className={cn(
+              "flex min-h-9 flex-1 items-center justify-center truncate rounded-lg px-2 font-saveful-semibold text-sm transition",
+              on && "shadow-[0_1px_2px_rgba(16,24,40,0.08)]",
+            )}
+            style={{ backgroundColor: on ? "#FFFFFF" : "transparent", color: on ? MFC.ink : MFC.muted }}
           >
             {option.label}
           </button>
@@ -439,7 +444,7 @@ export function MfcNavRow({
 
 // ─── Stepper ─────────────────────────────────────────────────────────────────
 
-const GREY = "#E1DCE8";
+const GREY = "#E2DFD6";
 
 /** The four-step progress row: Select sources · Add quantities · Review · Finish. */
 export function MfcStepper({ activeIndex, steps = MFC_STEPS }: { activeIndex: number; steps?: readonly string[] }) {
@@ -482,7 +487,10 @@ export function MfcStepper({ activeIndex, steps = MFC_STEPS }: { activeIndex: nu
 /** Sticky action bar at the foot of a step (Back · Next). */
 export function MfcFooter({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-2 flex gap-2.5 border-t px-4 py-3 sm:-mx-6 sm:px-6" style={{ backgroundColor: MFC.page, borderColor: MFC.divider }}>
+    <div
+      className="sticky bottom-0 z-10 -mx-4 -mb-6 mt-2 flex flex-wrap justify-end gap-2.5 border-t px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&>*]:flex-1 sm:[&>*]:min-w-[180px] sm:[&>*]:flex-none"
+      style={{ backgroundColor: MFC.page, borderColor: MFC.divider }}
+    >
       {children}
     </div>
   );

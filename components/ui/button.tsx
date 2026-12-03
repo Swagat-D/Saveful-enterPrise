@@ -17,10 +17,10 @@ export function buttonClassName({
     "inline-flex items-center justify-center gap-2 rounded-xl font-saveful-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60",
     size === "sm" ? "h-9 px-3 text-xs" : "h-10 px-4 text-sm",
     {
-      "bg-saveful-green text-white hover:bg-green-700": variant === "primary",
-      "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50":
+      "bg-saveful-green text-white hover:brightness-110": variant === "primary",
+      "border border-[#D6D2C8] bg-white text-saveful-green hover:bg-[#F6F5F1]":
         variant === "secondary" || variant === "outline",
-      "shadow-none hover:bg-saveful-green/10": variant === "ghost",
+      "text-saveful-green shadow-none hover:bg-black/[0.04]": variant === "ghost",
     },
     className,
   );

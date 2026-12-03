@@ -113,12 +113,12 @@ export const DesktopSidebar = ({
   return (
     <motion.div
       className={cn(
-        "hidden h-full min-h-0 shrink-0 border-r-2 border-[#E8B4D9]/20 bg-saveful-cream py-4 md:flex md:flex-col md:w-[280px]",
+        "hidden h-full min-h-0 shrink-0 border-r border-[#ECE9E1] bg-[#FBFAF7] py-5 md:flex md:flex-col md:w-[256px]",
         expanded ? "px-3" : "px-4",
         className
       )}
       animate={{
-        width: persistent || !animate ? "280px" : open ? "280px" : "80px",
+        width: persistent || !animate ? "256px" : open ? "256px" : "80px",
       }}
       onMouseEnter={persistent ? undefined : () => setOpen(true)}
       onMouseLeave={persistent ? undefined : () => setOpen(false)}
@@ -139,12 +139,12 @@ export const MobileSidebar = ({
     <>
       <div
         className={cn(
-          "flex h-16 w-full flex-row items-center justify-between gap-3 border-b border-saveful-purple/10 bg-saveful-cream px-4 py-3 md:hidden"
+          "flex h-14 w-full flex-row items-center justify-between gap-3 border-b border-[#ECE9E1] bg-white px-4 py-2 md:hidden"
         )}
         {...props}
       >
         <div className="z-20 flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="relative h-8 w-[112px] shrink-0">
+          <div className="relative h-7 w-[104px] shrink-0">
             <Image
               src="/logo.png"
               alt="Saveful"
@@ -156,12 +156,8 @@ export const MobileSidebar = ({
           </div>
           {brandLabel ? (
             <>
-              <div className="h-6 w-px shrink-0 bg-gradient-to-b from-transparent via-saveful-green/35 to-transparent" />
-              <div className="min-w-0">
-                <p className="truncate font-saveful text-[10px] uppercase tracking-[0.2em] text-saveful-green">
-                  {brandLabel}
-                </p>
-              </div>
+              <div className="h-5 w-px shrink-0 bg-[#E2DFD6]" />
+              <p className="truncate font-saveful-semibold text-xs text-[#6B6A65]">{brandLabel}</p>
             </>
           ) : null}
         </div>
@@ -169,32 +165,29 @@ export const MobileSidebar = ({
           type="button"
           onClick={() => setOpen(!open)}
           aria-label="Open menu"
-          className="z-20 shrink-0 rounded-full p-1.5 text-saveful-green transition-colors hover:bg-white/60 hover:text-saveful-purple"
+          className="z-20 -mr-1.5 shrink-0 rounded-lg p-2 text-[#1A1A1B] transition-colors hover:bg-black/[0.04]"
         >
-          <IconMenu2 className="h-6 w-6" />
+          <IconMenu2 className="h-5 w-5" />
         </button>
         <AnimatePresence>
           {open && (
             <motion.div
-              initial={{ x: "-100%", opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: "-100%", opacity: 0 }}
-              transition={{
-                duration: 0.3,
-                ease: "easeInOut",
-              }}
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className={cn(
-                "fixed inset-0 z-[100] flex h-full w-full flex-col justify-between bg-saveful-cream p-10",
+                "fixed inset-0 z-[100] flex h-full w-full flex-col justify-between bg-[#FBFAF7] px-4 pb-5 pt-4",
                 className
               )}
             >
               <button
                 type="button"
-                className="absolute right-10 top-10 z-50 text-saveful-green transition-colors hover:text-saveful-purple"
+                className="absolute right-3 top-3 z-50 rounded-lg p-2 text-[#1A1A1B] transition-colors hover:bg-black/[0.04]"
                 onClick={() => setOpen(!open)}
                 aria-label="Close menu"
               >
-                <IconX className="h-6 w-6" />
+                <IconX className="h-5 w-5" />
               </button>
               {children}
             </motion.div>
@@ -283,14 +276,14 @@ export const SidebarLink = ({
   };
 
   const labelClassName =
-    "!m-0 min-w-0 flex-1 whitespace-normal text-left font-saveful text-sm leading-snug text-saveful-black transition duration-150 group-hover/sidebar:translate-x-0.5";
+    "!m-0 min-w-0 flex-1 whitespace-normal text-left text-sm leading-snug";
 
   const parentClassName = cn(
-    "group/sidebar flex w-full min-w-0 items-center gap-2.5 rounded-lg py-2 transition-colors",
+    "group/sidebar flex h-10 w-full min-w-0 items-center gap-3 rounded-lg transition-colors",
     expanded ? "justify-start px-3" : "justify-center px-2",
     isActive
-      ? "bg-saveful-purple/15 text-saveful-purple"
-      : "hover:bg-saveful-purple/10",
+      ? "bg-saveful-green/[0.09] font-saveful-semibold text-saveful-green"
+      : "font-saveful text-[#4F4E4A] hover:bg-black/[0.04] hover:text-[#1A1A1B]",
     className,
   );
 
@@ -381,7 +374,7 @@ export const SidebarLink = ({
               transition={{ duration: 0.2 }}
               className="overflow-hidden"
             >
-              <div className="ml-4 mt-1 space-y-1 border-l-2 border-saveful-purple/20 pl-3">
+              <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E2DFD6] pl-3">
                 {link.children?.map((child, idx) => (
                   child.onClick || child.href === "#" ? (
                     <button
@@ -394,12 +387,12 @@ export const SidebarLink = ({
                       className={cn(
                         "group/child flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-all",
                         isPathActive(child.href)
-                          ? "bg-saveful-purple/15"
-                          : "hover:bg-saveful-purple/10",
+                          ? "bg-saveful-green/[0.09] text-saveful-green"
+                          : "text-[#4F4E4A] hover:bg-black/[0.04]",
                       )}
                     >
                       <div className="shrink-0">{child.icon}</div>
-                      <span className="font-saveful text-sm text-saveful-black transition group-hover/child:translate-x-1">
+                      <span className="font-saveful text-sm">
                         {child.label}
                       </span>
                     </button>
@@ -411,12 +404,12 @@ export const SidebarLink = ({
                       className={cn(
                         "group/child flex items-center gap-2 rounded-lg px-3 py-2 transition-all",
                         isPathActive(child.href)
-                          ? "bg-saveful-purple/15"
-                          : "hover:bg-saveful-purple/10",
+                          ? "bg-saveful-green/[0.09] text-saveful-green"
+                          : "text-[#4F4E4A] hover:bg-black/[0.04]",
                       )}
                     >
                       <div className="shrink-0">{child.icon}</div>
-                      <span className="font-saveful text-sm text-saveful-black transition group-hover/child:translate-x-1">
+                      <span className="font-saveful text-sm">
                         {child.label}
                       </span>
                     </Link>

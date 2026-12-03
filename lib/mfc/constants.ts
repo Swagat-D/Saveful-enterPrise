@@ -78,9 +78,9 @@ export const MFC_IMPACT_COLORS = {
   recovered: '#2E9E5B',
   recoveredBg: '#EFFAF2',
   recoveredBorder: '#D3EEDC',
-  notRecovered: '#B79BDB',
-  notRecoveredBg: MFC_LILAC.background,
-  notRecoveredBorder: MFC_LILAC.border,
+  notRecovered: '#C9C2B3',
+  notRecoveredBg: '#F6F5F1',
+  notRecoveredBorder: '#E7E4DC',
 } as const;
 
 export type MfcPathwayMeta = { key: string; label: string; color: string };
@@ -118,28 +118,29 @@ export const MFC_NOT_RECOVERED_BUCKETS = [
 // ─── Deck colours (sampled from the client's mobile mock-ups, deck "Make Food Count 2610") ──
 
 export const MFC = {
-  purple: '#4B2076',
+  /** Primary (Saveful green): titles, actions, selection. Name kept from the app port. */
+  purple: '#2D5F4F',
   /** Body text: a near-black purple, not pure black. */
-  ink: '#26123F',
-  muted: '#70677D',
+  ink: '#1A1A1B',
+  muted: '#6B6A65',
   /** Table header labels on the summary. */
-  label: '#5D4D70',
+  label: '#4F4E4A',
   /** Page background: Saveful cream (palette.creme). Cards stay true white on it. */
-  page: '#FEFFED',
+  page: '#FFFFFF',
   /** True white for cards and inputs (the app's palette.white is a cream). */
   white: '#FFFFFF',
   /** Lilac panels (food table, "What would you like to do next?"). */
-  panel: '#FBF9FD',
-  panelBorder: '#E7DFEF',
-  tableHead: '#F7F2FA',
-  divider: '#ECE6F0',
-  inputBorder: '#D9CFE4',
+  panel: '#FAF9F6',
+  panelBorder: '#E7E4DC',
+  tableHead: '#F5F3EE',
+  divider: '#ECE9E1',
+  inputBorder: '#D6D2C8',
   /** Total rows and the current source chip. */
-  lilac: '#F5EFFA',
-  notice: '#F3EAFC',
-  backPill: '#EFE6F9',
-  disabled: '#B3A5C4',
-  chipBorder: '#E5DCED',
+  lilac: '#EAF2EE',
+  notice: '#EEF5F1',
+  backPill: '#F1F0EB',
+  disabled: '#B9C9C2',
+  chipBorder: '#E2DFD6',
   doneBg: '#EDF8F1',
   doneBorder: '#6BBA8E',
   greenBg: '#EFFAF3',
@@ -149,15 +150,15 @@ export const MFC = {
   orangeBorder: '#F4D9BD',
   orangeText: '#B65C1A',
   recoveredBg: '#EFFAF2',
-  notRecoveredBg: '#F6F0FC',
+  notRecoveredBg: '#F6F5F1',
   recovered: '#2E9E5B',
-  notRecovered: '#B79BDB',
+  notRecovered: '#C9C2B3',
 } as const;
 
 /** Source tile tints from the mobile "select" mock-up. */
 export const MFC_SOURCE_TINT: Record<FoodSource, { bg: string; border: string }> = {
   OVERPRODUCTION: { bg: '#F0FBF3', border: '#D5EEDD' },
   SPOILAGE: { bg: '#FDF3F2', border: '#F4D9D5' },
-  PREPARATION: { bg: '#F4F0FE', border: '#E1D8F6' },
+  PREPARATION: { bg: '#F1F5F8', border: '#DCE4EA' },
   PLATE_SCRAPS: { bg: '#FFF6EF', border: '#F5E1CE' },
 };

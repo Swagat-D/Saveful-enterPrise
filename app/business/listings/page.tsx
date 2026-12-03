@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { Clock3, Plus } from "lucide-react";
+import { Clock3, PackageOpen, Plus } from "lucide-react";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
 import { ListingCard } from "@/components/business/ListingCard";
+import { CardGridSkeleton, EmptyPanel, Notice, Segmented, UnderlineTabs } from "@/components/business/kit";
 import { ListingItemsModal } from "@/components/business/ListingItemsModal";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
@@ -26,15 +26,14 @@ import {
   type ListingAudienceFilter,
   type ListingStatusFilter,
 } from "@/lib/businessListings";
-import { cn } from "@/lib/utils";
 
 const STATUS_FILTERS: { key: ListingStatusFilter; label: string }[] = [
-  { key: "active", label: "Active" },
-  { key: "all", label: "All" },
+  { key: "active", label: "Live" },
   { key: "claimed", label: "Claimed" },
-  { key: "expired", label: "Expired" },
   { key: "collected", label: "Collected" },
+  { key: "expired", label: "Expired" },
   { key: "cancelled", label: "Cancelled" },
+  { key: "all", label: "All" },
 ];
 
 export default function BusinessListingsPage() {
@@ -85,6 +84,16 @@ function ListingsInner() {
   const peopleCount = rows.filter((row) => isPeopleListing(row)).length;
   const animalCount = rows.filter((row) => isAnimalListing(row)).length;
 
+  const audienceRows = useMemo(
+    () => (audience === "people" ? rows.filter(isPeopleListing) : audience === "animals" ? rows.filter(isAnimalListing) : rows),
+    [audience, rows],
+  );
+  const statusTabs = STATUS_FILTERS.map((item) => ({
+    key: item.key,
+    label: item.label,
+    count: loading || item.key === "all" ? undefined : audienceRows.filter((row) => matchesStatusFilter(row, item.key)).length,
+  }));
+
   const filtered = useMemo(() => {
     let result = rows;
     if (audience === "people") result = result.filter((row) => isPeopleListing(row));
@@ -117,9 +126,8 @@ function ListingsInner() {
   return (
     <PortalPageShell>
       <PortalPageHeader
-        eyebrow="Surplus"
         title="Listings"
-        description="Food you have listed for pickup. Charities and recovery partners see live listings in the app."
+        description="Food you've listed for pickup. Charities and recovery partners see live listings in the Saveful app."
         actions={
           <>
             <Button href="/business/listings/history" variant="secondary">
@@ -134,86 +142,51 @@ function ListingsInner() {
         }
       />
 
-      <section className="rounded-2xl border border-black/[0.04] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="font-saveful text-[11px] uppercase tracking-[0.14em] text-gray-400">Audience</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(
-                [
-                  ["all", "All", rows.length],
-                  ["people", "For people", peopleCount],
-                  ["animals", "For animals", animalCount],
-                ] as const
-              ).map(([key, label, count]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setAudience(key)}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 font-saveful-semibold text-sm transition",
-                    audience === key
-                      ? key === "animals"
-                        ? "border-orange-300 bg-[#FFF6EC] text-orange-800"
-                        : "border-saveful-green/30 bg-saveful-green/10 text-saveful-green"
-                      : "border-black/[0.06] bg-[#F7F6F2] text-gray-600 hover:border-saveful-green/20 hover:bg-white",
-                  )}
-                >
-                  {key === "people" ? <ListingIcon src={LISTING_ICONS.people} className="h-4 w-4" /> : null}
-                  {key === "animals" ? <ListingIcon src={LISTING_ICONS.animals} className="h-4 w-4" /> : null}
-                  {label}
-                  <span className={cn("tabular-nums", audience === key ? "text-current" : "text-gray-400")}>
-                    {count}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="lg:text-right">
-            <p className="font-saveful text-[11px] uppercase tracking-[0.14em] text-gray-400">Status</p>
-            <div className="mt-2 flex flex-wrap gap-2 lg:justify-end">
-              {STATUS_FILTERS.map((item) => {
-                const active = status === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setStatus(item.key)}
-                    className={cn(
-                      "inline-flex h-9 items-center rounded-xl border px-3 font-saveful-semibold text-sm transition",
-                      active
-                        ? "border-saveful-green bg-saveful-green text-white"
-                        : "border-black/[0.06] bg-[#F7F6F2] text-gray-600 hover:border-saveful-green/20 hover:bg-white",
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
+      <UnderlineTabs label="Listing status" tabs={statusTabs} value={status} onChange={setStatus} />
 
-      {error ? <p className="rounded-xl bg-amber-50 px-4 py-3 font-saveful text-sm text-amber-800">{error}</p> : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="font-saveful text-[13px] text-[#6B6A65]">
+          {loading ? "Loading listings…" : `${filtered.length} ${filtered.length === 1 ? "listing" : "listings"}`}
+        </p>
+        <Segmented
+          label="Audience"
+          className="self-start sm:self-auto"
+          value={audience}
+          onChange={setAudience}
+          options={[
+            { key: "all", label: "Everyone", count: rows.length },
+            { key: "people", label: "For people", count: peopleCount, icon: <ListingIcon src={LISTING_ICONS.people} className="h-3.5 w-3.5" /> },
+            { key: "animals", label: "For animals", count: animalCount, icon: <ListingIcon src={LISTING_ICONS.animals} className="h-3.5 w-3.5" /> },
+          ]}
+        />
+      </div>
+
+      {error ? <Notice tone="warning">{error}</Notice> : null}
 
       {loading ? (
-        <div className="flex justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E8E2D6] border-t-saveful-green" />
-        </div>
+        <CardGridSkeleton />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-black/[0.05] bg-white px-4 py-12 text-center">
-          <p className="font-saveful-semibold text-sm text-gray-900">
-            {rows.length === 0 ? "No listings yet." : "No listings match these filters."}
-          </p>
-          {rows.length === 0 ? (
-            <Link href="/business/listings/new" className="mt-3 inline-block font-saveful-semibold text-sm text-saveful-green">
-              List surplus food
-            </Link>
-          ) : null}
-        </div>
+        <EmptyPanel
+          icon={<PackageOpen className="h-5 w-5" />}
+          title={rows.length === 0 ? "No listings yet" : `No ${status === "all" ? "" : `${STATUS_FILTERS.find((item) => item.key === status)?.label.toLowerCase()} `}listings`}
+          body={
+            rows.length === 0
+              ? "List surplus food and nearby charities and farms are notified straight away."
+              : status === "active"
+                ? "Nothing is live right now. List surplus whenever you have food to give."
+                : "Try another status or audience."
+          }
+          action={
+            rows.length === 0 || status === "active" ? (
+              <Button href="/business/listings/new">
+                <Plus className="h-4 w-4" />
+                List surplus
+              </Button>
+            ) : null
+          }
+        />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           {filtered.map((listing) => (
             <ListingCard
               key={listing.id}

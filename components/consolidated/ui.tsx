@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * Building blocks for the Consolidated Collections pages, ported from the
- * Saveful for Business app (components/consolidated/ui.tsx): creme page,
- * white rounded cards with a hairline border and a soft lift, kale accents on
- * pale-green tints, eggplant for the primary action, uppercase headings and badges.
+ * Building blocks for the Consolidated Collections pages, on the portal's shared vocabulary:
+ * warm off-white page, white cards with a hairline border, Saveful green for the primary
+ * action and selection, kale for status and progress, sentence-case headings and badges.
  */
 
 import React from "react";
@@ -16,7 +15,7 @@ import { palette } from "@/lib/ui/palette";
 import { cn } from "@/lib/utils";
 
 export const cc = {
-  hairline: "#E3DED3",
+  hairline: "#E7E4DC",
   tint: "#EEF7F2",
   tintStrong: "#DCEFE3",
   tintBorder: "#C9E2D2",
@@ -25,7 +24,7 @@ export const cc = {
   warnText: "#94500A",
   dangerBg: "#FDECE8",
   dangerBorder: "#F1C4B7",
-  muted: "#F5F2EB",
+  muted: "#F6F5F1",
 };
 
 // ─── Text ────────────────────────────────────────────────────────────────────
@@ -47,7 +46,7 @@ const VARIANT: Record<TextVariant, string> = {
   h4: "font-saveful-bold text-2xl leading-tight",
   h5: "font-saveful-bold text-[22px] leading-tight",
   h6: "font-saveful-bold text-lg leading-snug",
-  h8: "font-saveful-bold text-[13px] uppercase tracking-[0.12em]",
+  h8: "font-saveful-bold text-base leading-snug",
   subheading: "font-saveful-bold text-[18px] leading-snug",
   bodyBold: "font-saveful-semibold text-[15px] leading-snug",
   body: "font-saveful text-[15px] leading-relaxed",
@@ -56,6 +55,8 @@ const VARIANT: Record<TextVariant, string> = {
   caption: "font-saveful-semibold text-[11px] uppercase tracking-[0.06em]",
   label: "font-saveful-bold text-[11px] uppercase tracking-[0.14em]",
 };
+
+const CLAMP: Record<number, string> = { 1: "truncate", 2: "line-clamp-2", 3: "line-clamp-3", 4: "line-clamp-4" };
 
 export function T({
   variant = "body",
@@ -77,7 +78,7 @@ export function T({
 }) {
   return (
     <As
-      className={cn(VARIANT[variant], clamp === 1 ? "truncate" : clamp ? `line-clamp-${clamp}` : undefined, className)}
+      className={cn(VARIANT[variant], clamp ? CLAMP[clamp] ?? "line-clamp-3" : undefined, className)}
       style={{ color: color ?? palette.black, ...style }}
     >
       {children}
@@ -87,20 +88,26 @@ export function T({
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-/** The green hero header the app shows on every stack screen. */
+/**
+ * Page header: back link, title and subtitle on the left, actions on the right.
+ * On narrow screens the actions drop below the title.
+ */
 export function HeroHeader({
   title,
   subtitle,
   backHref,
+  backLabel = "Back",
   onBack,
   right,
-  tone = "kale",
 }: {
   title: string;
   subtitle?: string | null;
-  backHref?: string;
+  /** `null` for top-level pages (reached from the sidebar): no back link. */
+  backHref?: string | null;
+  backLabel?: string;
   onBack?: () => void;
   right?: React.ReactNode;
+  /** Kept for older call sites; the header no longer has a coloured band. */
   tone?: "kale" | "eggplant";
 }) {
   const router = useRouter();
@@ -110,39 +117,83 @@ export function HeroHeader({
     router.back();
   };
   return (
-    <header
-      className="relative overflow-hidden rounded-3xl px-5 pb-6 pt-4 sm:px-7"
-      style={{
-        backgroundColor: tone === "kale" ? palette.kale : palette.eggplant,
-        backgroundImage: tone === "kale" ? "url(/mfc/kale-header.png)" : undefined,
-        backgroundSize: "cover",
-      }}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={back}
-          aria-label="Go back"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/15 transition hover:bg-black/25"
-        >
-          <Icon name="arrow-back" size={22} color="#fff" />
-        </button>
-        {right ? <div className="flex flex-wrap items-center justify-end gap-2">{right}</div> : null}
-      </div>
-      <div className="mt-4">
-        <h1 className="font-saveful-bold text-2xl leading-tight text-white sm:text-[28px]">{title}</h1>
-        {subtitle ? <p className="mt-1 max-w-2xl font-saveful text-sm text-white/85">{subtitle}</p> : null}
+    <header className="flex flex-col gap-3">
+      {backHref === null ? null : <button
+        type="button"
+        onClick={back}
+        className="-ml-1 inline-flex items-center gap-1 self-start rounded-lg px-1 py-0.5 font-saveful-semibold text-sm transition hover:bg-black/[0.04]"
+        style={{ color: palette.stone }}
+      >
+        <Icon name="chevron-back" size={16} color={palette.stone} />
+        {backLabel}
+      </button>}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="break-words font-saveful-bold text-[26px] leading-tight sm:text-3xl" style={{ color: palette.black }}>
+            {title}
+          </h1>
+          {subtitle ? (
+            <p className="mt-1.5 max-w-2xl font-saveful text-sm leading-relaxed sm:text-[15px]" style={{ color: palette.stone }}>
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+        {right ? <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div> : null}
       </div>
     </header>
   );
 }
 
-/** The creme page column all consolidated pages sit in. */
-export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+const PAGE_WIDTH = { narrow: "max-w-3xl", default: "max-w-5xl", wide: "max-w-[1200px]" } as const;
+
+/** The page frame every consolidated page sits in: same padding and background as the rest of the portal. */
+export function Page({
+  children,
+  className,
+  width = "default",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  width?: keyof typeof PAGE_WIDTH;
+}) {
   return (
-    <div className="-m-4 min-h-full p-4 sm:-m-6 sm:p-6" style={{ backgroundColor: palette.creme }}>
-      <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-4 pb-16", className)}>{children}</div>
+    <div className="min-h-full bg-[#F7F6F2] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div className="mx-auto w-full max-w-[1200px]">
+        <div className={cn("flex w-full flex-col gap-4 pb-12 sm:gap-5", PAGE_WIDTH[width], className)}>{children}</div>
+      </div>
     </div>
+  );
+}
+
+/** Main column plus a side panel from `lg` up; stacked (main first) below. */
+export function Columns({ children, aside, className }: { children: React.ReactNode; aside?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("grid items-start gap-4 sm:gap-5", aside && "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]", className)}>
+      <div className="flex min-w-0 flex-col gap-4 sm:gap-5">{children}</div>
+      {aside ? <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">{aside}</aside> : null}
+    </div>
+  );
+}
+
+/** A titled block: heading close to its content, consistent spacing between blocks. */
+export function Section({
+  title,
+  caption,
+  action,
+  children,
+  className,
+}: {
+  title: string;
+  caption?: string | null;
+  action?: { label: string; onPress: () => void } | null;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("flex flex-col gap-2.5", className)}>
+      <SectionTitle title={title} caption={caption} action={action} className="mt-0" />
+      {children}
+    </section>
   );
 }
 
@@ -178,9 +229,9 @@ export function Surface({
   label?: string;
 }) {
   const classes = cn(
-    "block rounded-[20px] border text-left",
-    tone === "default" && "shadow-[0_2px_10px_rgba(59,42,16,0.06)]",
-    padded && "p-4",
+    "block rounded-2xl border text-left",
+    tone === "default" && "shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
+    padded && "p-4 sm:p-5",
     (onPress || href) && "w-full transition hover:brightness-[0.985] active:opacity-90",
     className,
   );
@@ -218,7 +269,7 @@ export function SectionTitle({
   className?: string;
 }) {
   return (
-    <div className={cn("mt-3 flex items-end gap-3", className)}>
+    <div className={cn("-mb-1.5 mt-2 flex items-end gap-3 sm:-mb-2", className)}>
       <div className="min-w-0 flex-1">
         <T variant="h8">{title}</T>
         {caption ? (
@@ -267,6 +318,7 @@ export function ActionButton({
   const compact = size === "compact";
   const inactive = disabled || loading;
   const color = inactive ? "#9A958C" : textColor ?? (primary ? "#FFFFFF" : palette.primary);
+  const secondary = variant === "secondary";
   const style: React.CSSProperties = {
     color,
     backgroundColor: inactive
@@ -278,11 +330,14 @@ export function ActionButton({
         : variant === "secondary"
           ? palette.white
           : "transparent",
-    borderColor: variant === "secondary" ? (inactive ? "#E9E5DD" : palette.primary) : "transparent",
+    borderColor: secondary ? (inactive ? "#E9E5DD" : "#D6D2C8") : "transparent",
   };
   const classes = cn(
-    "inline-flex items-center justify-center gap-2 border transition hover:opacity-90 disabled:cursor-not-allowed",
-    compact ? "min-h-[38px] rounded-xl px-3.5 font-saveful-semibold text-sm" : "min-h-[46px] rounded-[14px] px-[18px] font-saveful-semibold text-[15px]",
+    "inline-flex items-center justify-center gap-2 border transition disabled:cursor-not-allowed",
+    primary && !inactive && "shadow-sm hover:brightness-110",
+    secondary && !inactive && "shadow-sm hover:bg-[#F6F5F1]",
+    variant === "ghost" && !inactive && "hover:bg-black/[0.04]",
+    compact ? "min-h-9 rounded-lg px-3 font-saveful-semibold text-sm" : "min-h-10 rounded-xl px-4 font-saveful-semibold text-sm",
     className,
   );
   const content = (
@@ -307,17 +362,17 @@ export function ActionButton({
 
 /** A compact action for the green hero header. */
 export function HeaderAction({ icon, label, onPress, href }: { icon: IconName; label: string; onPress?: () => void; href?: string }) {
-  const classes = "inline-flex h-9 items-center gap-1.5 rounded-full bg-black/20 px-3.5 font-saveful-semibold text-sm text-white transition hover:bg-black/30";
+  const classes = "inline-flex h-10 items-center gap-1.5 rounded-xl px-4 font-saveful-semibold text-sm text-white shadow-sm transition hover:opacity-90";
   if (href) {
     return (
-      <Link href={href} className={classes}>
+      <Link href={href} className={classes} style={{ backgroundColor: palette.primary }}>
         <Icon name={icon} size={16} color="#fff" />
         {label}
       </Link>
     );
   }
   return (
-    <button type="button" onClick={onPress} className={classes}>
+    <button type="button" onClick={onPress} className={classes} style={{ backgroundColor: palette.primary }}>
       <Icon name={icon} size={16} color="#fff" />
       {label}
     </button>
@@ -362,7 +417,7 @@ export function Pill({
 }) {
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full px-2.5 py-1 font-saveful-semibold text-[11px] uppercase tracking-[0.06em]"
+      className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full px-2.5 py-0.5 font-saveful-semibold text-xs leading-5"
       style={{ backgroundColor: background, color }}
     >
       {dot ? <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} /> : null}
@@ -391,14 +446,17 @@ export function Chip({
       onClick={onPress}
       disabled={disabled}
       aria-pressed={selected}
-      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 font-saveful-semibold text-[15px] transition disabled:opacity-45"
+      className={cn(
+        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 font-saveful-semibold text-sm transition disabled:opacity-45",
+        !selected && "hover:border-[#B9C9C2] hover:bg-[#FAF9F6]",
+      )}
       style={{
-        borderColor: palette.primary,
+        borderColor: selected ? palette.primary : "#E2DFD6",
         backgroundColor: selected ? palette.primary : palette.white,
-        color: selected ? "#fff" : palette.primary,
+        color: selected ? "#fff" : palette.midgray,
       }}
     >
-      {icon ? <Icon name={icon} size={15} color={selected ? "#fff" : palette.primary} /> : null}
+      {icon ? <Icon name={icon} size={15} color={selected ? "#fff" : palette.stone} /> : null}
       {label}
     </button>
   );
@@ -414,7 +472,7 @@ export function Segmented<V extends string>({
   onChange: (value: V) => void;
 }) {
   return (
-    <div role="tablist" className="flex gap-1 rounded-full p-1" style={{ backgroundColor: cc.muted }}>
+    <div role="tablist" className="flex gap-1 rounded-xl border p-1" style={{ backgroundColor: "#F1F0EB", borderColor: cc.hairline }}>
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -424,8 +482,11 @@ export function Segmented<V extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(option.value)}
-            className="flex min-h-10 flex-1 items-center justify-center rounded-full font-saveful-semibold text-[15px] transition"
-            style={{ backgroundColor: on ? palette.primary : "transparent", color: on ? "#fff" : palette.midgray }}
+            className={cn(
+              "flex min-h-9 flex-1 items-center justify-center rounded-lg px-3 font-saveful-semibold text-sm transition",
+              on ? "shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "hover:text-[#1A1A1B]",
+            )}
+            style={{ backgroundColor: on ? palette.white : "transparent", color: on ? palette.black : palette.stone }}
           >
             {option.label}
             {option.count ? ` · ${option.count}` : ""}
@@ -477,26 +538,21 @@ export function InfoRow({
   );
 }
 
-/** Figures laid out flat, two per row (three when there are three), divided by hairlines. */
+const STAT_COLS: Record<number, string> = { 1: "", 2: "@xs:grid-cols-2", 3: "@md:grid-cols-3", 4: "@lg:grid-cols-4" };
+
+/** Figures as small tiles: two per row in a narrow column, all in one row once the column has room (max four). */
 export function StatGrid({ children }: { children: React.ReactNode }) {
   const items = React.Children.toArray(children).filter(Boolean);
-  const perRow = items.length === 3 ? 3 : 2;
-  const rows: React.ReactNode[][] = [];
-  for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
+  const cols = Math.min(4, items.length);
   return (
-    <div>
-      {rows.map((row, r) => (
-        <div key={r} className="flex" style={r > 0 ? { borderTop: `1px solid ${cc.hairline}` } : undefined}>
-          {row.map((cell, c) => (
-            <div key={c} className={cn("min-w-0 flex-1 py-2.5", c > 0 && "pl-3.5")} style={c > 0 ? { borderLeft: `1px solid ${cc.hairline}` } : undefined}>
-              {cell}
-            </div>
-          ))}
-          {row.length < perRow && items.length > perRow ? (
-            <div className="flex-1 pl-3.5" style={{ borderLeft: `1px solid ${cc.hairline}` }} />
-          ) : null}
-        </div>
-      ))}
+    <div className="@container">
+      <div className={cn("grid grid-cols-2 gap-2.5", STAT_COLS[cols], items.length % 2 === 1 && "[&>*:last-child]:col-span-2 @md:[&>*:last-child]:col-span-1")}>
+        {items.map((cell, index) => (
+          <div key={index} className="min-w-0 rounded-xl px-3.5 py-3" style={{ backgroundColor: cc.muted }}>
+            {cell}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -517,9 +573,9 @@ export function Stat({
   const empty = value === "—";
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1.5">
-        {icon ? <Icon name={icon} size={14} color={accent} /> : null}
-        <T variant="meta" color={palette.stone} clamp={1} className="min-w-0 flex-1">
+      <div className="flex items-start gap-1.5">
+        {icon ? <span className="mt-0.5 shrink-0"><Icon name={icon} size={14} color={accent} /></span> : null}
+        <T variant="meta" color={palette.stone} className="min-w-0 flex-1 leading-tight">
           {label}
         </T>
       </div>
@@ -614,17 +670,17 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <Surface className="flex flex-col items-center gap-2.5 px-5 py-7 text-center">
+    <Surface className="flex flex-col items-center gap-2.5 px-5 py-10 text-center sm:py-12">
       <IconBubble name={icon} size={52} />
       <T variant="subheading" className="text-center">
         {title}
       </T>
       {body ? (
-        <T variant="bodySmall" color={palette.stone} className="max-w-[300px] text-center">
+        <T variant="bodySmall" color={palette.stone} className="max-w-md text-center">
           {body}
         </T>
       ) : null}
-      {action ? <div className="mt-1.5 w-full">{action}</div> : null}
+      {action ? <div className="mt-2 w-full max-w-xs">{action}</div> : null}
     </Surface>
   );
 }
@@ -750,7 +806,7 @@ export function Field({
 }
 
 export const inputClass =
-  "w-full rounded-[14px] border bg-white px-3.5 py-3 font-saveful text-[15px] text-[#1A1A1B] outline-none transition placeholder:text-[#9A958C] focus:border-[#3A7E52] focus:ring-2 focus:ring-[#3A7E52]/15 border-[#E3DED3]";
+  "w-full rounded-xl border bg-white px-3.5 py-2.5 font-saveful text-[15px] text-[#1A1A1B] outline-none transition placeholder:text-[#9A958C] focus:border-[#2D5F4F] focus:ring-2 focus:ring-[#2D5F4F]/15 border-[#D6D2C8]";
 
 export function Toggle({ value, onChange, disabled, label }: { value: boolean; onChange: (next: boolean) => void; disabled?: boolean; label?: string }) {
   return (

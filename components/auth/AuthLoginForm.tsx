@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { ApiError, requestPasswordReset, resetPasswordWithOtp } from "@/lib/api";
+import { applyRememberMe, readRememberMe, readRememberedEmail } from "@/lib/portalSession";
 import type { LoginFormConfig, LoginCredentials } from "@/types/auth";
 import {
   LoginBanner,
@@ -50,14 +51,28 @@ function PasswordToggle({ show, onToggle }: { show: boolean; onToggle: () => voi
   );
 }
 
+const subscribeNothing = () => () => undefined;
+
 export function AuthLoginForm({ config }: { config: LoginFormConfig }) {
+  // The saved choice and email live in localStorage: read them after hydration, not during the server render.
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  // Keyed, so the form starts fresh with the saved values once they can be read.
+  return hydrated ? (
+    <LoginFormInner key="client" config={config} />
+  ) : (
+    <LoginFormInner key="server" config={config} initial={{ remember: true, email: "" }} />
+  );
+}
+
+function LoginFormInner({ config, initial }: { config: LoginFormConfig; initial?: { remember: boolean; email: string } }) {
   const showLogo = config.showLogo !== false;
   const badge = config.badge ?? "Enterprise";
   const [view, setView] = useState<View>("login");
-  const [credentials, setCredentials] = useState<LoginCredentials>({
-    email: config.initialEmail ?? "",
+  const [credentials, setCredentials] = useState<LoginCredentials>(() => ({
+    email: config.initialEmail || (initial ? initial.email : readRememberedEmail()),
     password: "",
-  });
+  }));
+  const [rememberMe, setRememberMe] = useState(() => (initial ? initial.remember : readRememberMe()));
   const [forgotEmail, setForgotEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -76,6 +91,7 @@ export function AuthLoginForm({ config }: { config: LoginFormConfig }) {
     setIsLoading(true);
     try {
       await config.onSubmit(credentials);
+      applyRememberMe(rememberMe, credentials.email);
     } catch (err) {
       setError(toUserFacingAuthError(err));
       setIsLoading(false);
@@ -129,10 +145,14 @@ export function AuthLoginForm({ config }: { config: LoginFormConfig }) {
               }
             />
             <div className="flex items-center justify-between text-sm">
-              <label className="flex cursor-pointer items-center gap-2 text-gray-500">
+              <label className="flex cursor-pointer items-center gap-2 text-gray-600">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-saveful-green focus:ring-saveful-green"
+                  name="remember"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  disabled={isLoading}
+                  className="h-4 w-4 rounded border-gray-300 accent-saveful-green focus:ring-saveful-green"
                 />
                 Remember me
               </label>

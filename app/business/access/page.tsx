@@ -243,18 +243,18 @@ function AccessInner() {
   const canManageTeam = Boolean(siteId);
 
   return (
-    <PortalPageShell>
+    <PortalPageShell width="narrow">
       <PortalPageHeader
         eyebrow="Organisation"
         title="Manage Access"
         description="Invite site admins and staff. They only log in — they never buy."
       />
 
-      <div className="mx-auto w-full max-w-3xl space-y-5">
+      <div className="space-y-5">
         <section className="rounded-2xl border border-black/[0.04] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="font-saveful text-[11px] uppercase tracking-[0.16em] text-gray-400">Current plan</p>
+              <p className="font-saveful-semibold text-[13px] text-[#6B6A65]">Current plan</p>
               <h2 className="mt-1 font-saveful-bold text-lg text-gray-900">{planLabel}</h2>
               <p className="mt-0.5 font-saveful text-sm capitalize text-gray-500">{priceHint}</p>
               {billingSummary ? <p className="mt-1 font-saveful text-xs text-gray-400">{billingSummary}</p> : null}
@@ -272,7 +272,7 @@ function AccessInner() {
                 <Building2 className="h-4 w-4" />
               </span>
               <div>
-                <p className="font-saveful text-[11px] uppercase tracking-[0.12em] text-gray-400">Locations</p>
+                <p className="font-saveful-semibold text-[13px] text-[#6B6A65]">Locations</p>
                 <p className="font-saveful-semibold text-sm text-gray-900">
                   {locationCount} {locationCount === 1 ? "location" : "locations"}
                 </p>
@@ -283,7 +283,7 @@ function AccessInner() {
                 <Users className="h-4 w-4" />
               </span>
               <div>
-                <p className="font-saveful text-[11px] uppercase tracking-[0.12em] text-gray-400">Users on this site</p>
+                <p className="font-saveful-semibold text-[13px] text-[#6B6A65]">Users on this site</p>
                 <p className="font-saveful-semibold text-sm text-gray-900">
                   {canManageTeam ? members.length : "Select a location"}
                 </p>

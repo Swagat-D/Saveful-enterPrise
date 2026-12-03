@@ -14,7 +14,8 @@ import { isBusinessLocationUser } from "@/lib/businessHqSite";
 import type { BusinessUser } from "@/lib/businessTypes";
 import type { SidebarLink } from "@/types/sidebar";
 
-const iconClass = "h-5 w-5 shrink-0 text-saveful-green";
+/** Icons inherit the link colour: muted at rest, green when active. */
+const iconClass = "h-[18px] w-[18px] shrink-0";
 
 export function getBusinessSidebarLinks(user: BusinessUser | null): SidebarLink[] {
   const insightsLabel = user?.role === "farm_business" ? "Impact" : "Insights";

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { ChevronLeft, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type PortalStatAccent =
@@ -26,17 +26,27 @@ const accentMap: Record<PortalStatAccent, string> = {
   purple: "bg-violet-50 text-violet-700",
 };
 
+const SHELL_WIDTH = { narrow: "max-w-3xl", default: "max-w-5xl", wide: "max-w-[1200px]" } as const;
+
+/**
+ * The frame every portal page sits in. Header and content share one column, so their
+ * left edges always line up: pick the width for the page, never narrow the content alone.
+ */
 export function PortalPageShell({
   children,
   className = "",
+  width = "wide",
 }: {
   children: ReactNode;
   className?: string;
+  width?: keyof typeof SHELL_WIDTH;
 }) {
   return (
-    <div className="relative h-full overflow-y-auto bg-[#F7F6F2] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-      <div className={`relative z-10 mx-auto max-w-7xl space-y-5 sm:space-y-6 ${className}`}>
-        {children}
+    <div className="relative min-h-full bg-[#F7F6F2] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div className="mx-auto w-full max-w-[1200px]">
+        <div className={cn("relative z-10 w-full space-y-5 pb-12", SHELL_WIDTH[width], className)}>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -70,45 +80,52 @@ export function BrandMark({
   );
 }
 
+/** Page title row: title and one-line description on the left, page actions on the right. */
 export function PortalPageHeader({
-  eyebrow,
   brand,
   title,
   description,
   actions,
+  back,
 }: {
+  /** Accepted for older call sites; section labels above titles are no longer shown. */
   eyebrow?: string;
   brand?: ReactNode;
   title: string;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
+  back?: { href: string; label?: string };
 }) {
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0 space-y-2.5">
-        {eyebrow ? (
-          <p className="font-saveful text-[11px] uppercase tracking-[0.2em] text-saveful-green">
-            {eyebrow}
-          </p>
-        ) : null}
-        {brand}
-        <div>
-          <h1 className="font-saveful-bold text-[1.75rem] leading-tight text-gray-900 sm:text-3xl lg:text-4xl">
+    <header className="flex flex-col gap-3">
+      {back ? (
+        <Link
+          href={back.href}
+          className="-ml-1 inline-flex items-center gap-1 self-start rounded-lg px-1 py-0.5 font-saveful-semibold text-sm text-[#6B6A65] transition hover:bg-black/[0.04]"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          {back.label ?? "Back"}
+        </Link>
+      ) : null}
+      {brand}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="break-words font-saveful-bold text-[26px] leading-tight text-[#1A1A1B] sm:text-3xl">
             {title}
           </h1>
           {description ? (
-            <p className="mt-1.5 max-w-xl font-saveful text-sm leading-relaxed text-gray-600">
+            <div className="mt-1.5 max-w-2xl font-saveful text-sm leading-relaxed text-[#6B6A65] sm:text-[15px]">
               {description}
-            </p>
+            </div>
           ) : null}
         </div>
+        {actions ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+            {actions}
+          </div>
+        ) : null}
       </div>
-      {actions ? (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-          {actions}
-        </div>
-      ) : null}
-    </div>
+    </header>
   );
 }
 
@@ -151,13 +168,13 @@ export function PortalStatCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "h-full w-full rounded-2xl border border-black/[0.04] bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition",
+        "h-full w-full rounded-2xl border border-[#E7E4DC] bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition",
         href && "hover:border-saveful-green/25 hover:shadow-md",
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-saveful text-xs uppercase tracking-[0.14em] text-gray-500">
+          <p className="font-saveful text-[13px] text-[#6B6A65]">
             {label}
           </p>
           <p className="mt-2 font-saveful-bold text-xl tabular-nums leading-none text-gray-900 sm:text-2xl">
@@ -212,7 +229,7 @@ export function PortalPanel({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "rounded-2xl border border-black/[0.04] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-5",
+        "rounded-2xl border border-[#E7E4DC] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-5",
         className,
       )}
     >
@@ -244,10 +261,10 @@ export function PortalChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "shrink-0 rounded-full px-3 py-1.5 font-saveful text-xs transition",
+        "inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 font-saveful-semibold text-sm transition",
         active
-          ? "bg-saveful-green text-white"
-          : "border border-gray-200 bg-white text-gray-700 hover:border-saveful-green/30",
+          ? "border-saveful-green bg-saveful-green text-white"
+          : "border-[#E2DFD6] bg-white text-[#4F4E4A] hover:border-[#B9C9C2] hover:bg-[#FAF9F6]",
       )}
     >
       {children}
@@ -271,7 +288,7 @@ export function StatusBadge({
   };
 
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 font-saveful text-[11px] ${tones[tone]}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-saveful-semibold text-xs leading-5 ${tones[tone]}`}>
       {children}
     </span>
   );

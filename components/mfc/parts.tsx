@@ -34,8 +34,18 @@ export const MFC_BASE = "/business/food-count";
 
 // ─── Header + site switcher ──────────────────────────────────────────────────
 
-/** Eggplant bar: back, title and the site this record is for (switchable until the record exists). */
-export function MfcHeader({ title = "Make Food Count", showSite = true, backHref }: { title?: string; showSite?: boolean; backHref?: string }) {
+/** Page header: back, title and the site this record is for (switchable until the record exists). */
+export function MfcHeader({
+  title = "Make Food Count",
+  showSite = true,
+  backHref,
+  showBack = true,
+}: {
+  title?: string;
+  showSite?: boolean;
+  backHref?: string;
+  showBack?: boolean;
+}) {
   const router = useRouter();
   const siteId = useMakeFoodCountStore((state) => state.siteId);
   const recordId = useMakeFoodCountStore((state) => state.recordId);
@@ -52,37 +62,50 @@ export function MfcHeader({ title = "Make Food Count", showSite = true, backHref
     else router.push("/business/home");
   };
 
+  const pill = "inline-flex h-10 max-w-full items-center gap-1.5 rounded-xl border bg-white px-3.5 shadow-sm";
+
   return (
     <>
-      <div className="flex min-h-14 items-center gap-2 px-3 py-2 sm:px-5" style={{ backgroundColor: palette.eggplant }}>
-        <button type="button" onClick={onBack} aria-label="Go back" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">
-          <Icon name="arrow-back" size={22} color="#FFFFFF" />
-        </button>
-        <h1 className="min-w-0 flex-1 truncate font-saveful-bold text-base text-white">{title}</h1>
-        {siteName ? (
-          canSwitch ? (
-            <button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              aria-label={`Site: ${siteName}. Change site`}
-              className="flex max-w-[55%] items-center gap-1 rounded-full bg-white px-3 py-1.5 hover:opacity-90"
-            >
-              <Icon name="location" size={13} color={MFC.purple} />
-              <span className="truncate font-saveful-semibold text-[13px]" style={{ color: MFC.purple }}>
-                {siteName}
+      <header className="flex flex-col gap-3">
+        {showBack ? <button
+          type="button"
+          onClick={onBack}
+          className="-ml-1 inline-flex items-center gap-1 self-start rounded-lg px-1 py-0.5 font-saveful-semibold text-sm transition hover:bg-black/[0.04]"
+          style={{ color: palette.stone }}
+        >
+          <Icon name="chevron-back" size={16} color={palette.stone} />
+          Back
+        </button> : null}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <h1 className="min-w-0 break-words font-saveful-bold text-[26px] leading-tight sm:text-3xl" style={{ color: palette.black }}>
+            {title}
+          </h1>
+          {siteName ? (
+            canSwitch ? (
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                aria-label={`Site: ${siteName}. Change site`}
+                className={cn(pill, "self-start transition hover:bg-[#FAF9F6] sm:self-auto")}
+                style={{ borderColor: MFC.panelBorder }}
+              >
+                <Icon name="location-outline" size={15} color={MFC.purple} />
+                <span className="truncate font-saveful-semibold text-sm" style={{ color: palette.black }}>
+                  {siteName}
+                </span>
+                <Icon name="chevron-down" size={14} color={palette.stone} />
+              </button>
+            ) : (
+              <span className={cn(pill, "self-start sm:self-auto")} style={{ borderColor: MFC.panelBorder }} aria-label={`Site: ${siteName}`}>
+                <Icon name="location-outline" size={15} color={MFC.purple} />
+                <span className="truncate font-saveful-semibold text-sm" style={{ color: palette.black }}>
+                  {siteName}
+                </span>
               </span>
-              <Icon name="chevron-down" size={13} color={MFC.purple} />
-            </button>
-          ) : (
-            <span className="flex max-w-[55%] items-center gap-1 rounded-full bg-white px-3 py-1.5" aria-label={`Site: ${siteName}`}>
-              <Icon name="location" size={13} color={MFC.purple} />
-              <span className="truncate font-saveful-semibold text-[13px]" style={{ color: MFC.purple }}>
-                {siteName}
-              </span>
-            </span>
-          )
-        ) : null}
-      </div>
+            )
+          ) : null}
+        </div>
+      </header>
       <MfcSitePicker
         visible={pickerOpen}
         sites={sites}
@@ -126,10 +149,10 @@ export function MfcSitePicker({
               className="flex min-h-12 items-center gap-3 border-b px-1 py-3 text-left last:border-b-0 hover:bg-black/[0.02]"
               style={{ borderColor: MFC.divider }}
             >
-              <span className="line-clamp-2 flex-1 font-saveful-semibold text-[15px]" style={{ color: on ? palette.eggplant : palette.black }}>
+              <span className="line-clamp-2 flex-1 font-saveful-semibold text-[15px]" style={{ color: on ? palette.primary : palette.black }}>
                 {site.name}
               </span>
-              {on ? <Icon name="checkmark" size={20} color={palette.eggplant} /> : null}
+              {on ? <Icon name="checkmark" size={20} color={palette.primary} /> : null}
             </button>
           );
         })}
@@ -230,13 +253,13 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
   const openHref = continuing ? `${MFC_BASE}/record${selectedSource ? `?source=${selectedSource}` : ""}` : MFC_BASE;
 
   return (
-    <section className={cn("overflow-hidden rounded-2xl border border-black/[0.05] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
       <div className="flex gap-3 p-4 sm:p-5">
         <div className="min-w-0 flex-1">
-          <span className="inline-flex rounded-full px-2 py-0.5 font-saveful-bold text-[10px] tracking-wider text-white" style={{ backgroundColor: MFC.purple }}>
-            NEW
+          <span className="inline-flex rounded-full px-2 py-0.5 font-saveful-semibold text-[11px] text-white" style={{ backgroundColor: palette.primary }}>
+            New
           </span>
-          <h2 className="mt-2 font-saveful-bold text-lg" style={{ color: MFC.ink }}>
+          <h2 className="mt-2 font-saveful-bold text-base" style={{ color: MFC.ink }}>
             Make Food Count
           </h2>
           {locked ? (
@@ -251,14 +274,14 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
           </p>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/mfc/make-food-count-home.png" alt="" className="h-24 w-24 shrink-0 object-contain sm:h-28 sm:w-28" />
+        <img src="/mfc/make-food-count-home.png" alt="" className="h-20 w-20 shrink-0 object-contain" />
       </div>
       <div className="flex items-center gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
         {locked ? (
           <Link
             href={MFC_BASE}
             aria-label="Make Food Count is not on your plan. Discover Make Food Count"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 font-saveful-semibold text-[15px] text-white hover:opacity-90"
+            className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 font-saveful-semibold text-sm text-white shadow-sm transition hover:brightness-110"
             style={{ backgroundColor: MFC.purple }}
           >
             Discover Make Food Count
@@ -269,7 +292,7 @@ export function MakeFoodCountCard({ className }: { className?: string }) {
             <Link
               href={openHref}
               aria-label={continuing ? "Continue recording food waste" : "Record food waste"}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 font-saveful-semibold text-[15px] text-white hover:opacity-90"
+              className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 font-saveful-semibold text-sm text-white shadow-sm transition hover:brightness-110"
               style={{ backgroundColor: MFC.purple }}
             >
               {continuing ? "Continue recording" : "Record Food Waste"}
@@ -290,10 +313,10 @@ function IconLink({ href, icon, label, tint, color }: { href: string; icon: Icon
       href={href}
       aria-label={label}
       title={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:opacity-90"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:brightness-95"
       style={{ backgroundColor: tint }}
     >
-      <Icon name={icon} size={22} color={color} />
+      <Icon name={icon} size={19} color={color} />
     </Link>
   );
 }

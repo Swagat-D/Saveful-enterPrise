@@ -51,11 +51,11 @@ export default function ConsolidatedGroupsPage() {
   const create = () => router.push("/business/collections/groups/new");
 
   return (
-    <Page>
+    <Page width="wide">
       <HeroHeader
         title="Consolidated Collections"
         subtitle="Bring surplus food from multiple outlets together at one shared collection point."
-        backHref="/business/home"
+        backHref={null}
         right={canManage && groups.length ? <HeaderAction icon="add" label="New group" onPress={create} /> : null}
       />
 

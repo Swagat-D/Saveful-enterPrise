@@ -14,6 +14,7 @@ import {
   ActionButton as Button,
   Divider,
   HeaderAction,
+  Columns,
   HeroHeader,
   IconBubble,
   Notice,
@@ -107,7 +108,7 @@ export default function GroupDetailPage() {
   const managerIds = new Set(group.managers.map((person) => person.id));
 
   return (
-    <Page>
+    <Page width="wide">
       <HeroHeader
         title={group.name}
         subtitle={archived ? "Archived group · read only" : "Collection group"}
@@ -124,139 +125,145 @@ export default function GroupDetailPage() {
         />
       ) : null}
 
-      <Surface className="flex flex-col gap-3">
-        {group.description ? (
-          <T variant="bodySmall" color={palette.midgray}>
-            {group.description}
-          </T>
-        ) : null}
-        <StatGrid>
-          <Stat label="Sites taking part" value={String(taking)} icon="storefront-outline" />
-          <Stat label="Invited" value={String(invited)} icon="mail-unread-outline" accent={cc.warnText} />
-          <Stat label={activePoints.length === 1 ? "Collection point" : "Collection points"} value={String(activePoints.length)} icon="location-outline" />
-        </StatGrid>
-        <Divider />
-        <div className="flex items-center gap-2">
-          <Icon name="calendar-outline" size={16} color={palette.kale} />
-          <T variant="bodySmall" color={palette.midgray} className="min-w-0 flex-1">
-            {group.nextCollection
-              ? `Next collection ${formatDateInZone(group.nextCollection.scheduledDate.slice(0, 10), group.timezone)}`
-              : "No collections scheduled yet"}
-          </T>
-        </div>
-      </Surface>
+      <Columns
+        aside={
+          <>
+            <section className="flex flex-col gap-2.5">
+              <SectionTitle title="People" caption="Who runs the collection on the day." />
+              <Surface className="flex flex-col gap-3">
+                <PeopleGroup
+                  icon="briefcase-outline"
+                  title="Managers"
+                  hint="Set up groups, schedule collections, manage participating sites and publish consolidated listings."
+                  people={group.managers}
+                />
+                <Divider />
+                <PeopleGroup
+                  icon="clipboard-outline"
+                  title="Collection point staff"
+                  hint="Confirm what arrives at the collection point."
+                  people={group.receivers}
+                  alsoManager={managerIds}
+                />
+              </Surface>
+            </section>
 
-      <section className="flex flex-col gap-2.5">
-        <SectionTitle
-          title={orderedPoints.length > 1 ? "Collection points" : "Collection point"}
-          caption="Where every site brings its food, and where the charity collects."
-        />
-        <Surface className="flex flex-col">
-          {orderedPoints.length === 0 ? (
-            <T variant="bodySmall" color={palette.stone}>
-              No collection point yet.
-            </T>
-          ) : null}
-          {orderedPoints.map((point, index) => {
-            const active = point.isActive !== false;
-            return (
-              <div key={point.id}>
-                {index > 0 ? <Divider className="my-3" /> : null}
-                <div className="flex items-start gap-3">
-                  <IconBubble name="location" size={36} color={active ? palette.kale : palette.stone} background={active ? cc.tintStrong : cc.muted} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <T variant="bodyBold" color={active ? palette.black : palette.stone} className="min-w-0 flex-1">
-                        {point.name}
-                      </T>
-                      {!active ? <Pill label="Inactive" color={palette.stone} background={cc.muted} /> : null}
-                    </div>
-                    <T variant="meta" color={palette.stone}>
-                      {point.address}
-                    </T>
-                    {point.directions ? (
-                      <div className="mt-1 flex items-start gap-1.5">
-                        <Icon name="navigate-outline" size={13} color={palette.midgray} />
-                        <T variant="meta" color={palette.midgray} className="min-w-0 flex-1">
-                          {point.directions}
-                        </T>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </Surface>
-      </section>
-
-      <section className="flex flex-col gap-2.5">
-        <SectionTitle title="Sites" caption="The host site owns the one listing charities see." />
-        <Surface className="flex flex-col">
-          {sites.length === 0 ? (
-            <T variant="bodySmall" color={palette.stone}>
-              No sites yet.
-            </T>
-          ) : null}
-          {sites.map((site, index) => {
-            const state = SITE_STATE[stateOf(site)];
-            const host = site.id === group.hostSite.id;
-            return (
-              <div key={site.id}>
-                {index > 0 ? <Divider className="my-3" /> : null}
-                <div className="flex items-center gap-3">
-                  <IconBubble name="storefront-outline" size={34} />
-                  <div className="min-w-0 flex-1">
-                    <T variant="bodyBold" clamp={2}>
-                      {site.name}
-                    </T>
-                    {host ? (
-                      <T variant="meta" color={palette.kale}>
-                        Host site
-                      </T>
-                    ) : null}
-                  </div>
-                  <Pill label={state.label} color={state.color} background={state.background} dot />
-                </div>
-              </div>
-            );
-          })}
-        </Surface>
-      </section>
-
-      <section className="flex flex-col gap-2.5">
-        <SectionTitle title="People" caption="Who runs the collection on the day." />
+            {archived ? (
+              canManage ? (
+                <Button label="Restore group" icon="refresh-outline" onPress={restore} loading={submitting} />
+              ) : null
+            ) : (
+              <Surface className="flex flex-col gap-2">
+                {canManage ? (
+                  <Button label="Schedule a collection" icon="calendar-outline" href={`/business/collections/schedule?mode=create&groupId=${groupId}`} />
+                ) : null}
+                <Button label="View collections" variant="secondary" icon="list-outline" href={`/business/collections/list?groupId=${groupId}`} />
+                {editable ? <Button label="Edit group" variant="ghost" icon="create-outline" href={editHref} /> : null}
+              </Surface>
+            )}
+          </>
+        }
+      >
         <Surface className="flex flex-col gap-3">
-          <PeopleGroup
-            icon="briefcase-outline"
-            title="Managers"
-            hint="Set up groups, schedule collections, manage participating sites and publish consolidated listings."
-            people={group.managers}
-          />
-          <Divider />
-          <PeopleGroup
-            icon="clipboard-outline"
-            title="Collection point staff"
-            hint="Confirm what arrives at the collection point."
-            people={group.receivers}
-            alsoManager={managerIds}
-          />
-        </Surface>
-      </section>
-
-      {archived ? (
-        canManage ? (
-          <Button label="Restore group" icon="refresh-outline" onPress={restore} loading={submitting} />
-        ) : null
-      ) : (
-        <div className="flex flex-col gap-2">
-          {canManage ? (
-            <Button label="Schedule a collection" icon="calendar-outline" href={`/business/collections/schedule?mode=create&groupId=${groupId}`} />
+          {group.description ? (
+            <T variant="bodySmall" color={palette.midgray}>
+              {group.description}
+            </T>
           ) : null}
-          <Button label="View collections" variant="secondary" icon="list-outline" href={`/business/collections/list?groupId=${groupId}`} />
-          {editable ? <Button label="Edit group" variant="ghost" icon="create-outline" href={editHref} /> : null}
-        </div>
-      )}
+          <StatGrid>
+            <Stat label="Sites taking part" value={String(taking)} icon="storefront-outline" />
+            <Stat label="Invited" value={String(invited)} icon="mail-unread-outline" accent={cc.warnText} />
+            <Stat label={activePoints.length === 1 ? "Collection point" : "Collection points"} value={String(activePoints.length)} icon="location-outline" />
+          </StatGrid>
+          <Divider />
+          <div className="flex items-center gap-2">
+            <Icon name="calendar-outline" size={16} color={palette.kale} />
+            <T variant="bodySmall" color={palette.midgray} className="min-w-0 flex-1">
+              {group.nextCollection
+                ? `Next collection ${formatDateInZone(group.nextCollection.scheduledDate.slice(0, 10), group.timezone)}`
+                : "No collections scheduled yet"}
+            </T>
+          </div>
+        </Surface>
+
+        <section className="flex flex-col gap-2.5">
+          <SectionTitle
+            title={orderedPoints.length > 1 ? "Collection points" : "Collection point"}
+            caption="Where every site brings its food, and where the charity collects."
+          />
+          <Surface className="flex flex-col">
+            {orderedPoints.length === 0 ? (
+              <T variant="bodySmall" color={palette.stone}>
+                No collection point yet.
+              </T>
+            ) : null}
+            {orderedPoints.map((point, index) => {
+              const active = point.isActive !== false;
+              return (
+                <div key={point.id}>
+                  {index > 0 ? <Divider className="my-3" /> : null}
+                  <div className="flex items-start gap-3">
+                    <IconBubble name="location" size={36} color={active ? palette.kale : palette.stone} background={active ? cc.tintStrong : cc.muted} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <T variant="bodyBold" color={active ? palette.black : palette.stone} className="min-w-0 flex-1">
+                          {point.name}
+                        </T>
+                        {!active ? <Pill label="Inactive" color={palette.stone} background={cc.muted} /> : null}
+                      </div>
+                      <T variant="meta" color={palette.stone}>
+                        {point.address}
+                      </T>
+                      {point.directions ? (
+                        <div className="mt-1 flex items-start gap-1.5">
+                          <Icon name="navigate-outline" size={13} color={palette.midgray} />
+                          <T variant="meta" color={palette.midgray} className="min-w-0 flex-1">
+                            {point.directions}
+                          </T>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </Surface>
+        </section>
+
+        <section className="flex flex-col gap-2.5">
+          <SectionTitle title="Sites" caption="The host site owns the one listing charities see." />
+          <Surface className="flex flex-col">
+            {sites.length === 0 ? (
+              <T variant="bodySmall" color={palette.stone}>
+                No sites yet.
+              </T>
+            ) : null}
+            {sites.map((site, index) => {
+              const state = SITE_STATE[stateOf(site)];
+              const host = site.id === group.hostSite.id;
+              return (
+                <div key={site.id}>
+                  {index > 0 ? <Divider className="my-3" /> : null}
+                  <div className="flex items-center gap-3">
+                    <IconBubble name="storefront-outline" size={34} />
+                    <div className="min-w-0 flex-1">
+                      <T variant="bodyBold" clamp={2}>
+                        {site.name}
+                      </T>
+                      {host ? (
+                        <T variant="meta" color={palette.kale}>
+                          Host site
+                        </T>
+                      ) : null}
+                    </div>
+                    <Pill label={state.label} color={state.color} background={state.background} dot />
+                  </div>
+                </div>
+              );
+            })}
+          </Surface>
+        </section>
+      </Columns>
     </Page>
   );
 }

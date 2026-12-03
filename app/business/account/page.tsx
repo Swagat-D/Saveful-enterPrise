@@ -171,10 +171,10 @@ function AccountInner() {
     .join("");
 
   return (
-    <PortalPageShell>
+    <PortalPageShell width="narrow">
       <PortalPageHeader eyebrow="Account" title="Your account" description="Manage your profile, business details, and support." />
 
-      <div className="mx-auto w-full max-w-3xl space-y-6">
+      <div className="space-y-6">
         <section className="flex items-center gap-4 rounded-2xl border border-black/[0.04] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-5">
           {user.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -204,7 +204,7 @@ function AccountInner() {
         ) : null}
 
         <section className="space-y-2">
-          <p className="px-1 font-saveful text-[11px] uppercase tracking-[0.16em] text-gray-400">Your details</p>
+          <p className="px-1 font-saveful-semibold text-[13px] text-[#6B6A65]">Your details</p>
           <div className="overflow-hidden rounded-2xl border border-black/[0.04] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             <Accordion
               title="Personal Details"
@@ -316,7 +316,7 @@ function AccountInner() {
         </section>
 
         <section className="space-y-2">
-          <p className="px-1 font-saveful text-[11px] uppercase tracking-[0.16em] text-gray-400">Workspace</p>
+          <p className="px-1 font-saveful-semibold text-[13px] text-[#6B6A65]">Workspace</p>
           <div className="overflow-hidden rounded-2xl border border-black/[0.04] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             <RowLink href="/business/access" label="Manage Access" hint="Invite and remove site access" icon={<Users className="h-4 w-4" />} />
             {!isBusinessLocationUser(user) ? (

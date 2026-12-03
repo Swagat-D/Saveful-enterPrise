@@ -85,7 +85,7 @@ function CollectionsInner() {
   const groupChips = useMemo(() => groups.map((group) => ({ id: group.id, name: group.name })), [groups]);
 
   return (
-    <Page>
+    <Page width="wide">
       <HeroHeader
         title="Consolidated Collections"
         subtitle="Several sites · one collection point · one charity pickup"

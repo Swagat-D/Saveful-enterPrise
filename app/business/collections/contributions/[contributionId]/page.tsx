@@ -126,7 +126,7 @@ function ContributionInner() {
 
   if (loading || !detail) {
     return (
-      <Page>
+      <Page width="narrow">
         <HeroHeader title="Your contribution" />
         {loading ? <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} /> : null}
       </Page>
@@ -144,7 +144,7 @@ function ContributionInner() {
   const updateDraft = (index: number, patch: Partial<DraftItem>) => setDraft((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   return (
-    <Page>
+    <Page width="narrow">
       <HeroHeader title={detail.pointName} subtitle={`${detail.groupName || "Consolidated collection"} · ${formatKg(listedKg)} kg listed`} />
       {banner ? (
         <Notice tone="warn" icon="hourglass-outline" title={banner} body="Your manager will approve or reject it. Until then the published listing stays as it was." />

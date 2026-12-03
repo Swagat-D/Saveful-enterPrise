@@ -49,25 +49,25 @@ export const MODULE_THEME: Record<
   { color: string; text: string; tint: string; border: string; button: string }
 > = {
   MFC: {
-    color: "#4B2176",
-    text: "text-[#4B2176]",
-    tint: "bg-[#4B2176]/[0.07]",
-    border: "border-[#4B2176]/20",
-    button: "bg-[#4B2176] hover:bg-[#3c1a5e]",
+    color: "#2D5F4F",
+    text: "text-[#1A1A1B]",
+    tint: "bg-white",
+    border: "border-[#E7E4DC]",
+    button: "bg-saveful-green hover:brightness-110",
   },
   CONNECT: {
-    color: "#3A7E52",
-    text: "text-[#3A7E52]",
-    tint: "bg-[#3A7E52]/[0.07]",
-    border: "border-[#3A7E52]/20",
-    button: "bg-[#3A7E52] hover:bg-[#2f6843]",
+    color: "#2D5F4F",
+    text: "text-[#1A1A1B]",
+    tint: "bg-white",
+    border: "border-[#E7E4DC]",
+    button: "bg-saveful-green hover:brightness-110",
   },
   COMPLETE: {
-    color: "#E4502A",
-    text: "text-[#E4502A]",
-    tint: "bg-[#FF623A]/[0.07]",
-    border: "border-[#FF623A]/25",
-    button: "bg-[#FF623A] hover:bg-[#e4502a]",
+    color: "#2D5F4F",
+    text: "text-[#1A1A1B]",
+    tint: "bg-[#F6FAF7]",
+    border: "border-saveful-green/30",
+    button: "bg-saveful-green hover:brightness-110",
   },
 };
 

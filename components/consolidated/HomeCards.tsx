@@ -13,7 +13,7 @@ import { CollectionStatusBadge } from "@/components/consolidated/parts";
 import { IconBubble, ProgressBar, T, cc } from "@/components/consolidated/ui";
 
 const cardClass =
-  "flex w-full flex-col gap-3 rounded-[20px] border p-4 text-left shadow-[0_2px_10px_rgba(59,42,16,0.06)] transition hover:brightness-[0.985]";
+  "flex w-full min-w-0 flex-col gap-3 rounded-2xl border p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-[#D6D2C8] sm:p-5";
 
 /** Home → Consolidated Collections, only for the people who run a collection (managers and the host site). */
 export function ConsolidatedHomeCard({ className }: { className?: string }) {
@@ -90,7 +90,7 @@ export function ConsolidatedInvitationsCard({ className }: { className?: string 
   return (
     <Link
       href="/business/collections/invitations"
-      className={`flex w-full items-center gap-3 rounded-[20px] border p-4 shadow-[0_2px_10px_rgba(59,42,16,0.06)] transition hover:brightness-[0.985] ${className ?? ""}`}
+      className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:brightness-[0.985] sm:px-5 ${className ?? ""}`}
       style={{ backgroundColor: cc.tint, borderColor: cc.tintBorder }}
       aria-label="Collection group invitations"
     >
@@ -163,7 +163,7 @@ export function ConsolidatedUpdatesSection({ className, onCount }: { className?:
 
   return (
     <section className={`flex flex-col gap-2.5 ${className ?? ""}`}>
-      <T variant="h8">SHARED COLLECTIONS</T>
+      <T variant="h8">Shared collections</T>
       {visible.map((row) => {
         const { title, icon } = describe(row);
         const pickup = row.times.pickupStartAt ? `pickup ${formatTimeInZone(row.times.pickupStartAt, row.timezone)}` : null;

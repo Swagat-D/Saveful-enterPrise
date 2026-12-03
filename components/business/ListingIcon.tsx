@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export const LISTING_ICONS = {
@@ -85,6 +88,11 @@ export function reheatIcon(label: string) {
   return REHEAT_ICONS[label];
 }
 
+/**
+ * A listing icon from /public/listing. If the file ever fails to load (a deploy swapping assets,
+ * a flaky connection) it retries once, then keeps its box but hides, so the browser's
+ * broken-image glyph never shows.
+ */
 export function ListingIcon({
   src,
   alt = "",
@@ -94,8 +102,18 @@ export function ListingIcon({
   alt?: string;
   className?: string;
 }) {
+  const [attempt, setAttempt] = useState<{ src: string; tries: number }>({ src, tries: 0 });
+  const tries = attempt.src === src ? attempt.tries : 0;
+  const failed = tries > 1;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={cn("object-contain", className)} />
+    <img
+      key={`${src}#${tries}`}
+      src={tries === 1 ? `${src}?retry=1` : src}
+      alt={alt}
+      aria-hidden={alt ? undefined : true}
+      onError={() => setAttempt({ src, tries: tries + 1 })}
+      className={cn("object-contain", failed && "invisible", className)}
+    />
   );
 }

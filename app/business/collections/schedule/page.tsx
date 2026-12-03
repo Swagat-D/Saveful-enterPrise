@@ -321,7 +321,7 @@ function ScheduleInner() {
   const selectedGroup = group ?? groups.find((item) => item.id === groupId);
 
   return (
-    <Page>
+    <Page width="narrow">
       <HeroHeader
         title={mode === "create" ? "Schedule collection" : mode === "editSeries" ? "Edit series" : "Edit this collection"}
         subtitle={mode === "editSeries" ? "Changes apply to future collections that have not closed" : "Where, how and when the food comes together"}
@@ -481,7 +481,9 @@ function ScheduleInner() {
             </div>
           </Section>
 
-          <Button label={mode === "create" ? "Save consolidated collection" : "Save changes"} icon="checkmark" onPress={submit} loading={submitting} />
+          <div className="flex justify-end border-t pt-4" style={{ borderColor: cc.hairline }}>
+            <Button label={mode === "create" ? "Save consolidated collection" : "Save changes"} icon="checkmark" onPress={submit} loading={submitting} className="w-full sm:w-auto" />
+          </div>
         </>
       )}
     </Page>
@@ -519,9 +521,9 @@ function TimeTile({ icon, label, value, onChange }: { icon: string; label: strin
         }
       }}
     >
-      <div className="flex items-center gap-1.5">
-        <Icon name={icon} size={14} color={palette.kale} />
-        <T variant="meta" color={palette.stone} clamp={1} className="min-w-0 flex-1">
+      <div className="flex items-start gap-1.5">
+        <span className="mt-px shrink-0"><Icon name={icon} size={14} color={palette.kale} /></span>
+        <T variant="meta" color={palette.stone} className="min-w-0 flex-1 leading-tight">
           {label}
         </T>
       </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  Bell,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,6 +19,8 @@ import {
 import { LISTING_ICONS, ListingIcon, foodItemIcon } from "@/components/business/ListingIcon";
 import { PostPickupSurveyModal } from "@/components/business/PostPickupSurveyModal";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
+import { Button } from "@/components/ui/button";
+import { CardGridSkeleton, EmptyPanel, Segmented, surface } from "@/components/business/kit";
 import { ConsolidatedUpdatesSection } from "@/components/consolidated/HomeCards";
 import { listBusinessListings } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
@@ -46,22 +49,47 @@ type UpdateTheme = {
 };
 
 const PEOPLE_THEME: UpdateTheme = {
-  accent: "#3A7E52",
-  statusBg: "#D8EBDF",
-  lightBg: "#F2F8F4",
-  categoryLabel: "For People",
+  accent: "#2D5F4F",
+  statusBg: "#EEF5F1",
+  lightBg: "#F6FAF7",
+  categoryLabel: "For people",
   categoryIcon: LISTING_ICONS.people,
-  border: "#3A7E52",
+  border: "#E7E4DC",
 };
 
 const ANIMAL_THEME: UpdateTheme = {
-  accent: "#F99C46",
-  statusBg: "#FFE8CC",
-  lightBg: "#FFF8F0",
-  categoryLabel: "For Animals",
+  accent: "#B65C1A",
+  statusBg: "#FDF1E4",
+  lightBg: "#FFFAF4",
+  categoryLabel: "For animals",
   categoryIcon: LISTING_ICONS.animals,
-  border: "#F99C46",
+  border: "#E7E4DC",
 };
+
+/** Sentence-case pill; status meaning always carries its label. */
+function Badge({ tone, icon, children }: { tone: "blue" | "green" | "amber" | "neutral" | "orange"; icon?: ReactNode; children: ReactNode }) {
+  const tones = {
+    blue: "bg-[#EAF1FD] text-[#2457C5]",
+    green: "bg-[#EAF4EE] text-[#1F6B43]",
+    amber: "bg-[#FBF3E2] text-[#8A5A06]",
+    orange: "bg-[#FDF1E4] text-[#B65C1A]",
+    neutral: "bg-[#F1F0EB] text-[#4F4E4A]",
+  } as const;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-saveful-semibold text-xs", tones[tone])}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+function AudienceBadge({ theme, audience }: { theme: UpdateTheme; audience: UpdateAudience }) {
+  return (
+    <Badge tone={audience === "animals" ? "orange" : "neutral"} icon={<ListingIcon src={theme.categoryIcon} className="h-3.5 w-3.5" />}>
+      {theme.categoryLabel}
+    </Badge>
+  );
+}
 
 function getTheme(audience: UpdateAudience): UpdateTheme {
   return audience === "animals" ? ANIMAL_THEME : PEOPLE_THEME;
@@ -85,7 +113,7 @@ function RatingSummary({
 
   return (
     <div className="space-y-0.5">
-      <p className="font-saveful text-[10px] uppercase tracking-[0.4px] text-gray-500">{label}</p>
+      <p className="font-saveful text-[11px] uppercase tracking-[0.04em] text-gray-500">{label}</p>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((n) =>
           variant === "apple" ? (
@@ -112,8 +140,8 @@ function RatingSummary({
 function CardHeadline({ primary, secondary }: { primary: string; secondary: string }) {
   return (
     <div className="min-w-0">
-      <h3 className="font-saveful-semibold text-[16px] leading-snug text-gray-900">{primary}</h3>
-      <p className="font-saveful text-[13px] leading-snug text-gray-500">{secondary}</p>
+      <h3 className="font-saveful-semibold text-base leading-snug text-[#1A1A1B]">{primary}</h3>
+      <p className="font-saveful text-[13px] leading-snug text-[#6B6A65]">{secondary}</p>
     </div>
   );
 }
@@ -132,7 +160,7 @@ function DetailTile({
   sub?: string;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-[#EFE8DC] bg-[#FAFAF8] px-2.5 py-2">
+    <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-[#F6F5F1] px-3 py-2.5">
       <span
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
         style={{ backgroundColor: theme.statusBg }}
@@ -140,9 +168,9 @@ function DetailTile({
         <ListingIcon src={icon} className="h-5 w-5" />
       </span>
       <div className="min-w-0">
-        <p className="font-saveful-semibold text-[9px] uppercase tracking-[0.5px] text-gray-400">{label}</p>
-        <p className="truncate font-saveful-semibold text-[13px] leading-tight text-gray-900">{value}</p>
-        {sub ? <p className="truncate font-saveful text-[11px] text-gray-500">{sub}</p> : null}
+        <p className="font-saveful text-xs text-[#6B6A65]">{label}</p>
+        <p className="truncate font-saveful-semibold text-sm leading-tight text-[#1A1A1B]">{value}</p>
+        {sub ? <p className="truncate font-saveful text-xs text-[#6B6A65]">{sub}</p> : null}
       </div>
     </div>
   );
@@ -169,14 +197,8 @@ function packUpdateColumns(items: RestaurantUpdate[]) {
 
 function cardShell(theme: UpdateTheme, audience: UpdateAudience, children: ReactNode) {
   return (
-    <article
-      className="overflow-hidden rounded-[14px] border bg-white"
-      style={{
-        borderColor: theme.border,
-        backgroundColor: audience === "animals" ? theme.lightBg : "#fff",
-      }}
-    >
-      <div className="flex flex-col gap-3 p-4">{children}</div>
+    <article className={cn(surface, "overflow-hidden")} data-audience={audience} style={{ borderColor: theme.border }}>
+      <div className="flex flex-col gap-3.5 p-4 sm:p-5">{children}</div>
     </article>
   );
 }
@@ -221,6 +243,11 @@ export function BusinessUpdatesView() {
 
   const peopleCount = useMemo(() => updates.filter((item) => item.audience === "people").length, [updates]);
   const animalCount = useMemo(() => updates.filter((item) => item.audience === "animals").length, [updates]);
+
+  const actionCount = useMemo(
+    () => updates.filter((item) => item.cardType === "feedback" || (item.cardType === "collected" && item.needsProviderFeedback)).length,
+    [updates],
+  );
 
   const filteredUpdates = useMemo(() => {
     if (updateFilter === "people") return updates.filter((item) => item.audience === "people");
@@ -270,26 +297,9 @@ export function BusinessUpdatesView() {
       item.audience,
       <>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className="rounded-md px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ backgroundColor: theme.statusBg, color: theme.accent }}
-          >
-            Claimed
-          </span>
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ backgroundColor: theme.statusBg, color: theme.accent }}
-          >
-            <ListingIcon src={theme.categoryIcon} className="h-3 w-3" />
-            {theme.categoryLabel}
-          </span>
-          <span
-            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ borderColor: `${theme.accent}80`, color: theme.accent }}
-          >
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: theme.accent }} />
-            {statusLabel}
-          </span>
+          <Badge tone="blue" icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}>Claimed</Badge>
+          <AudienceBadge theme={theme} audience={item.audience} />
+          {statusLabel ? <Badge tone="neutral">{statusLabel}</Badge> : null}
         </div>
 
         <CardHeadline primary={item.claimerName ?? "Someone"} secondary="claimed your listing" />
@@ -313,7 +323,7 @@ export function BusinessUpdatesView() {
           </p>
         </div>
 
-        <div className="h-px bg-[#EFE8DC]" />
+        <div className="h-px bg-[#ECE9E1]" />
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
@@ -332,38 +342,35 @@ export function BusinessUpdatesView() {
               setSelectedItems(item.items || []);
               setDetailsModalVisible(true);
             }}
-            className="inline-flex items-center justify-center gap-1 rounded-[10px] border-[1.5px] px-3 py-2.5 font-saveful-semibold text-sm sm:w-[8.5rem] sm:shrink-0"
-            style={{ borderColor: `${theme.accent}80`, color: theme.accent }}
+            className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D2C8] bg-white px-3 py-2.5 font-saveful-semibold text-sm text-[#1A1A1B] transition hover:bg-[#F6F5F1] sm:w-[8.5rem] sm:shrink-0"
           >
-            View Items
+            View items
             <ChevronDown className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="h-px bg-[#EFE8DC]" />
+        <div className="h-px bg-[#ECE9E1]" />
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
-            <p className="font-saveful-semibold text-[10px] uppercase tracking-[0.8px] text-gray-400">{claimerLabel}</p>
+            <p className="font-saveful text-xs text-[#6B6A65]">{claimerLabel}</p>
             <div className="mt-1.5 flex gap-1.5">
               <ContactAction href={claimerCall} label="Call" accent={theme.accent} icon={<Phone className="h-3.5 w-3.5" />} />
-              <ContactAction href={claimerMsg} label="Msg" accent={theme.accent} icon={<MessageCircle className="h-3.5 w-3.5" />} />
+              <ContactAction href={claimerMsg} label="Message" accent={theme.accent} icon={<MessageCircle className="h-3.5 w-3.5" />} />
             </div>
           </div>
-          <div className="min-w-0 border-l border-[#EFE8DC] pl-3">
-            <p className="font-saveful-semibold text-[10px] uppercase tracking-[0.8px] text-gray-400">{assigneeLabel}</p>
+          <div className="min-w-0 border-t border-[#ECE9E1] pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+            <p className="font-saveful text-xs text-[#6B6A65]">{assigneeLabel}</p>
             <div className="mt-1.5 flex gap-1.5">
               <ContactAction href={assigneeCall} label="Call" accent={theme.accent} icon={<Phone className="h-3.5 w-3.5" />} />
-              <ContactAction href={assigneeMsg} label="Msg" accent={theme.accent} icon={<MessageCircle className="h-3.5 w-3.5" />} />
+              <ContactAction href={assigneeMsg} label="Message" accent={theme.accent} icon={<MessageCircle className="h-3.5 w-3.5" />} />
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-[10px] px-3 py-2.5" style={{ backgroundColor: theme.statusBg }}>
-          <Clock3 className="h-4 w-4 shrink-0" style={{ color: theme.accent }} />
-          <p className="font-saveful-semibold text-sm" style={{ color: theme.accent }}>
-            Claimed — waiting for pickup
-          </p>
+        <div className="flex items-center gap-2 rounded-xl bg-[#F3F7FE] px-3 py-2.5 text-[#2457C5]">
+          <Clock3 className="h-4 w-4 shrink-0" />
+          <p className="font-saveful-semibold text-sm">Claimed — waiting for pickup</p>
         </div>
       </>,
     );
@@ -378,16 +385,8 @@ export function BusinessUpdatesView() {
       item.audience,
       <>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-[#E8F1FB] px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px] text-[#2F6FED]">
-            Action needed
-          </span>
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ backgroundColor: theme.statusBg, color: theme.accent }}
-          >
-            <ListingIcon src={theme.categoryIcon} className="h-3 w-3" />
-            {theme.categoryLabel}
-          </span>
+          <Badge tone="amber" icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}>Action needed</Badge>
+          <AudienceBadge theme={theme} audience={item.audience} />
         </div>
         <CardHeadline
           primary={item.claimerName}
@@ -397,10 +396,9 @@ export function BusinessUpdatesView() {
           type="button"
           disabled={completed}
           onClick={() => openProviderSurvey(item, "yes")}
-          className="w-full rounded-xl py-3 font-saveful-semibold text-white disabled:opacity-50"
-          style={{ backgroundColor: theme.accent }}
+          className="h-10 w-full rounded-xl bg-saveful-green font-saveful-semibold text-sm text-white transition hover:brightness-110 disabled:opacity-50"
         >
-          Rate now
+          Rate this collection
         </button>
       </>,
     );
@@ -423,20 +421,8 @@ export function BusinessUpdatesView() {
       item.audience,
       <>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ backgroundColor: theme.statusBg, color: theme.accent }}
-          >
-            <CheckCircle2 className="h-3 w-3" />
-            Collected
-          </span>
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]"
-            style={{ backgroundColor: theme.statusBg, color: theme.accent }}
-          >
-            <ListingIcon src={theme.categoryIcon} className="h-3 w-3" />
-            {theme.categoryLabel}
-          </span>
+          <Badge tone="green" icon={<CheckCircle2 className="h-3.5 w-3.5" />}>Collected</Badge>
+          <AudienceBadge theme={theme} audience={item.audience} />
         </div>
 
         <CardHeadline primary="Listing collected" secondary="Your surplus was picked up successfully" />
@@ -448,7 +434,7 @@ export function BusinessUpdatesView() {
           </div>
         ) : null}
 
-        <div className="h-px bg-[#EFE8DC]" />
+        <div className="h-px bg-[#ECE9E1]" />
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <DetailTile
@@ -464,8 +450,8 @@ export function BusinessUpdatesView() {
             value={`${item.quantityKg} kg`}
           />
           <div
-            className="col-span-2 flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-2 sm:col-span-1"
-            style={{ backgroundColor: theme.lightBg, borderColor: `${theme.accent}35` }}
+            className="col-span-2 flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 sm:col-span-1"
+            style={{ backgroundColor: theme.statusBg }}
           >
             <span
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
@@ -474,11 +460,11 @@ export function BusinessUpdatesView() {
               <ListingIcon src={impactIcon} className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-saveful-semibold text-[13px]" style={{ color: theme.accent }}>
-                {impactValue}
-              </p>
-              <p className="font-saveful-semibold text-[9px] uppercase tracking-[0.5px]" style={{ color: theme.accent }}>
+              <p className="font-saveful text-xs" style={{ color: theme.accent }}>
                 {impactLabel}
+              </p>
+              <p className="truncate font-saveful-bold text-sm" style={{ color: theme.accent }}>
+                {impactValue}
               </p>
             </div>
           </div>
@@ -489,8 +475,7 @@ export function BusinessUpdatesView() {
             <button
               type="button"
               onClick={() => openProviderSurvey(item, "yes")}
-              className="w-full rounded-xl py-3 font-saveful-semibold text-white"
-              style={{ backgroundColor: theme.accent }}
+              className="h-10 w-full rounded-xl bg-saveful-green font-saveful-semibold text-sm text-white transition hover:brightness-110"
             >
               Rate this collection
             </button>
@@ -502,8 +487,7 @@ export function BusinessUpdatesView() {
               setSelectedImpact(item);
               setImpactModalVisible(true);
             }}
-            className="inline-flex items-center gap-1 font-saveful-semibold text-sm"
-            style={{ color: theme.accent }}
+            className="inline-flex items-center gap-1 font-saveful-semibold text-sm text-saveful-green hover:underline"
           >
             Impact details
             <ChevronRight className="h-4 w-4" />
@@ -522,81 +506,67 @@ export function BusinessUpdatesView() {
   return (
     <PortalPageShell>
       <PortalPageHeader
-        eyebrow="Activity"
-        title="Your updates"
-        description="Track claims, pickups, and collections in one place."
+        title="Updates"
+        description="Claims, pickups and collections for your listings, newest first."
+        actions={
+          <Button variant="secondary" href="/business/listings">
+            View listings
+          </Button>
+        }
       />
 
       <ConsolidatedUpdatesSection />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="font-saveful text-sm text-gray-600">
-          {updates.length} active update{updates.length !== 1 ? "s" : ""} · {peopleCount} people · {animalCount} animals
+        <p className="font-saveful text-[13px] text-[#6B6A65]">
+          {loading && updates.length === 0
+            ? "Loading updates…"
+            : `${filteredUpdates.length} ${filteredUpdates.length === 1 ? "update" : "updates"}${actionCount ? ` · ${actionCount} need${actionCount === 1 ? "s" : ""} your rating` : ""}`}
         </p>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["all", "All", updates.length, null],
-              ["people", "For People", peopleCount, PEOPLE_THEME.categoryIcon],
-              ["animals", "For Animals", animalCount, ANIMAL_THEME.categoryIcon],
-            ] as const
-          ).map(([key, label, count, icon]) => {
-            const active = updateFilter === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setUpdateFilter(key)}
-                className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 font-saveful-semibold text-sm transition",
-                  active
-                    ? key === "animals"
-                      ? "border-orange-300 bg-[#FFF6EC] text-orange-800"
-                      : "border-[#3A7E52]/30 bg-[#E8F6EC] text-[#3A7E52]"
-                    : "border-black/[0.06] bg-white text-gray-600 hover:bg-[#F7F6F2]",
-                )}
-              >
-                {icon ? <ListingIcon src={icon} className="h-4 w-4" /> : null}
-                {label}
-                <span className={cn("rounded-full px-1.5 text-xs tabular-nums", active ? "bg-white/70" : "bg-[#F7F6F2] text-gray-400")}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          label="Audience"
+          className="self-start sm:self-auto"
+          value={updateFilter}
+          onChange={setUpdateFilter}
+          options={[
+            { key: "all", label: "Everyone", count: updates.length },
+            { key: "people", label: "For people", count: peopleCount, icon: <ListingIcon src={PEOPLE_THEME.categoryIcon} className="h-3.5 w-3.5" /> },
+            { key: "animals", label: "For animals", count: animalCount, icon: <ListingIcon src={ANIMAL_THEME.categoryIcon} className="h-3.5 w-3.5" /> },
+          ]}
+        />
       </div>
 
       {loading && updates.length === 0 ? (
-        <div className="flex justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E8E2D6] border-t-[#3A7E52]" />
-        </div>
+        <CardGridSkeleton />
       ) : sections.length === 0 ? (
-        <div className="flex min-h-[36vh] items-center justify-center">
-          <div className="w-full max-w-xl rounded-2xl bg-white px-6 py-16 text-center shadow-sm ring-1 ring-black/[0.04]">
-            <p className="font-saveful-semibold text-gray-700">{loadError ? "Could not load updates" : "No updates yet"}</p>
-            <p className="mt-1 font-saveful text-sm text-gray-500">
-              {loadError ?? "When your listings are claimed or collected, they'll appear here."}
-            </p>
-            {loadError ? (
-              <button
-                type="button"
+        <EmptyPanel
+          icon={<Bell className="h-5 w-5" />}
+          title={loadError ? "We couldn't load your updates" : "No updates yet"}
+          body={loadError ?? "When charities or farms claim and collect your listings, each step shows up here."}
+          action={
+            loadError ? (
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setLoading(true);
                   void loadUpdates();
                 }}
-                className="mt-4 rounded-xl bg-[#3A7E52] px-4 py-2 font-saveful-semibold text-sm text-white"
               >
                 Try again
-              </button>
-            ) : null}
-          </div>
-        </div>
+              </Button>
+            ) : (
+              <Button href="/business/listings/new">List surplus</Button>
+            )
+          }
+        />
       ) : (
         <div className="w-full space-y-7">
           {sections.map((section) => (
             <section key={section.title} className="w-full space-y-2.5">
-              <h2 className="font-saveful-semibold text-sm text-gray-900">{section.title === "TODAY" ? "Today" : section.title === "YESTERDAY" ? "Yesterday" : "Earlier"}</h2>
+              <h2 className="flex items-center gap-2 font-saveful-semibold text-sm text-[#1A1A1B]">
+                {section.title === "TODAY" ? "Today" : section.title === "YESTERDAY" ? "Yesterday" : "Earlier"}
+                <span className="font-saveful text-[13px] text-[#8A877F]">{section.data.length}</span>
+              </h2>
               <div>
                 <div className="space-y-4 md:hidden">
                   {section.data.map((item) => (
@@ -677,17 +647,17 @@ function ContactAction({
   icon: ReactNode;
 }) {
   const className =
-    "inline-flex flex-1 items-center justify-center gap-1 rounded-lg border-[1.5px] bg-white px-2 py-2 font-saveful-semibold text-[10px] uppercase tracking-[0.4px]";
+    "inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 font-saveful-semibold text-[13px] transition";
   if (!href) {
     return (
-      <span className={cn(className, "cursor-not-allowed opacity-40")} style={{ borderColor: `${accent}70`, color: accent }}>
+      <span title="No number shared yet" className={cn(className, "cursor-not-allowed border-[#ECE9E1] bg-[#FBFAF7] text-[#A8A49A]")}>
         {icon}
         {label}
       </span>
     );
   }
   return (
-    <a href={href} className={className} style={{ borderColor: `${accent}70`, color: accent }}>
+    <a href={href} className={cn(className, "border-[#D6D2C8] bg-white hover:bg-[#F6F5F1]")} style={{ color: accent }}>
       {icon}
       {label}
     </a>

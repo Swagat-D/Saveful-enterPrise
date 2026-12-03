@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CreditCard, MapPin, Sparkles, TrendingUp, User } from "lucide-react";
+import { Check, ClipboardList, CreditCard, Layers, MapPin, Sparkles, Store, TrendingUp, User } from "lucide-react";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { EnterpriseConsultModal } from "@/components/business/EnterpriseConsultForm";
-import { PortalPageShell } from "@/components/ui/Portal";
+import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import {
@@ -29,9 +29,7 @@ import {
   MODULE_LABEL,
   MODULE_THEME,
   MULTI_SITE_INTRO,
-  MULTI_SITE_SCREEN_TITLE,
   MULTI_SITE_SUCCESS_BANNER,
-  SINGLE_SITE_SCREEN_TITLE,
   TRUST_POINTS,
   UPGRADE_COPY,
   billingCycleLabel,
@@ -342,24 +340,25 @@ function PlansInner() {
   const noPlans = !loading && moduleCards.length + completeCards.length + enterpriseCards.length === 0;
 
   return (
-    <PortalPageShell className="!space-y-3 sm:!space-y-3">
-      <section className="overflow-hidden rounded-2xl border border-black/[0.05] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <header className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0">
-            <h1 className="font-saveful-bold text-xl leading-none text-gray-900 sm:text-2xl">
-              {isMulti ? MULTI_SITE_SCREEN_TITLE : SINGLE_SITE_SCREEN_TITLE}
-            </h1>
-            <p className="mt-1.5 font-saveful text-xs text-gray-500">
-              {currentPlan
-                ? "Review your plan, add a module or change how you are billed"
-                : isMulti
-                  ? MULTI_SITE_INTRO
-                  : "Choose the plan that's right for your kitchen"}
-            </p>
-          </div>
-          <BillingCycleToggle cycle={cycle} onChange={setCycle} />
-        </header>
-
+    <PortalPageShell>
+      <PortalPageHeader
+        title="Plans"
+        description={
+          <>
+            <span className="font-saveful-semibold text-[#1A1A1B]">{isMulti ? "Multi-site" : "Single site"}</span>
+            {" · "}
+            {currentPlan
+              ? "Review your plan, add a module or change how you're billed."
+              : isMulti
+                ? MULTI_SITE_INTRO
+                : "Choose the plan that's right for your kitchen."}
+          </>
+        }
+        actions={<BillingCycleToggle cycle={cycle} onChange={setCycle} />}
+      />
+      <section className="flex flex-col gap-4">
+        {(showCurrent && entitlements) || entitlements?.pendingPlanDisplayName ? (
+        <div className="overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         {showCurrent && entitlements ? (
           <CurrentPlanBar
             entitlements={entitlements}
@@ -373,8 +372,8 @@ function PlansInner() {
         ) : null}
 
         {entitlements?.pendingPlanDisplayName ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0CDEF] bg-[#F6EEFC] px-4 py-2 sm:px-5">
-            <p className="font-saveful text-xs text-[#5B3A7A]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9E4F8] bg-[#F3F7FE] px-4 py-2.5 sm:px-5">
+            <p className="font-saveful text-[13px] text-[#2457C5]">
               Scheduled: {entitlements.pendingPlanDisplayName} ({billingCycleLabel(entitlements.pendingBillingCycle)})
               {entitlements.pendingChangeEffectiveAt
                 ? ` on ${formatBillingDate(entitlements.pendingChangeEffectiveAt)}`
@@ -384,7 +383,7 @@ function PlansInner() {
               <button
                 type="button"
                 disabled={busyId === "pending"}
-                className="font-saveful-semibold text-xs text-[#5B3A7A] disabled:opacity-50"
+                className="font-saveful-semibold text-[13px] text-[#2457C5] hover:underline disabled:opacity-50"
                 onClick={async () => {
                   if (!window.confirm("Keep your current plan and cancel the scheduled change?")) return;
                   setBusyId("pending");
@@ -404,18 +403,20 @@ function PlansInner() {
             ) : null}
           </div>
         ) : null}
+        </div>
+        ) : null}
 
-        <div className="space-y-4 p-4 sm:p-5">
+        <div className="space-y-4">
           {isMulti ? (
-            <p className="flex items-center gap-2 font-saveful text-xs text-gray-500">
-              <Sparkles className="h-3.5 w-3.5 text-saveful-green" />
+            <p className="flex items-center gap-2 font-saveful text-[13px] text-[#6B6A65]">
+              <Sparkles className="h-4 w-4 text-saveful-green" />
               {MULTI_SITE_SUCCESS_BANNER}
             </p>
           ) : null}
 
           {!canManage ? (
-            <p className="rounded-xl border border-gray-200 bg-[#F7F6F2] px-4 py-3 font-saveful text-sm text-gray-600">
-              Only your organisation Super Admin can start or change a plan.
+            <p className="rounded-xl border border-[#E7E4DC] bg-[#F6F5F1] px-4 py-3 font-saveful text-sm text-[#4F4E4A]">
+              Only your organisation&apos;s Super Admin can start or change a plan.
             </p>
           ) : null}
 
@@ -509,12 +510,22 @@ function PlansInner() {
 
 // ─── Cards ───────────────────────────────────────────────────────────────────
 
+/** Module identity: an icon and the name, so cards can share one neutral surface. */
+function ModuleIcon({ module }: { module: AvailablePlan["module"] }) {
+  const Icon = module === "MFC" ? ClipboardList : module === "CONNECT" ? Store : Layers;
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF5F1] text-saveful-green">
+      <Icon className="h-5 w-5" />
+    </span>
+  );
+}
+
 function Tick({ label, color }: { label: string; color: string }) {
   return (
-    <li className="flex items-start gap-2.5 font-saveful text-sm text-gray-800">
+    <li className="flex items-start gap-2.5 font-saveful text-sm text-[#1A1A1B]">
       <span
-        className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-white"
-        style={{ backgroundColor: color }}
+        className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[#EAF4EE]"
+        style={{ color }}
       >
         <Check className="h-3 w-3" strokeWidth={3} />
       </span>
@@ -530,7 +541,7 @@ function Allowances({ rows, color }: { rows: { label: string; kind: string }[]; 
       {rows.map((row) => {
         const Icon = row.kind === "users" ? User : MapPin;
         return (
-          <li key={row.label} className="flex items-center gap-2.5 font-saveful text-sm text-gray-800">
+          <li key={row.label} className="flex items-center gap-2.5 font-saveful text-sm text-[#1A1A1B]">
             <Icon className="h-[18px] w-[18px] shrink-0" style={{ color }} />
             {row.label}
           </li>
@@ -547,11 +558,11 @@ function Cta({ action, buttonClass }: { action: CardAction; buttonClass: string 
         type="button"
         onClick={action.onClick}
         disabled={action.disabled}
-        className={`flex min-h-10 w-full items-center justify-center rounded-lg px-4 py-2 text-center font-saveful-semibold text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${buttonClass}`}
+        className={`flex min-h-10 w-full items-center justify-center rounded-xl px-4 py-2 text-center font-saveful-semibold text-sm text-white transition disabled:cursor-not-allowed disabled:bg-[#E2DFD6] disabled:text-[#6B6A65] ${buttonClass}`}
       >
         {action.label}
       </button>
-      {action.hint ? <p className="text-center font-saveful text-[11px] text-gray-500">{action.hint}</p> : null}
+      {action.hint ? <p className="text-center font-saveful text-xs text-[#6B6A65]">{action.hint}</p> : null}
     </div>
   );
 }
@@ -560,18 +571,18 @@ function Price({ plan, cycle, color, estimate }: { plan: AvailablePlan; cycle: B
   const price = planPriceForCycle(plan, cycle);
   return (
     <div>
-      <p className="font-saveful-bold text-3xl leading-none" style={{ color }}>
+      <p className="font-saveful-bold text-[34px] leading-none tracking-[-0.01em] text-[#1A1A1B]" data-accent={color}>
         {price.amount}
-        <span className="ml-1.5 font-saveful text-sm font-normal text-gray-500">{price.suffix}</span>
+        <span className="ml-1.5 font-saveful text-sm font-normal text-[#6B6A65]">{price.suffix}</span>
       </p>
-      {estimate ? <p className="mt-1 font-saveful-semibold text-xs text-gray-500">{estimate}</p> : null}
+      {estimate ? <p className="mt-1.5 font-saveful text-xs text-[#6B6A65]">{estimate}</p> : null}
     </div>
   );
 }
 
 function YourPlanPill({ color }: { color: string }) {
   return (
-    <span className="rounded-md px-2 py-0.5 font-saveful-bold text-[11px] text-white" style={{ backgroundColor: color }}>
+    <span className="rounded-full px-2.5 py-1 font-saveful-semibold text-xs text-white" style={{ backgroundColor: color }}>
       Your plan
     </span>
   );
@@ -598,7 +609,7 @@ function ModulePlanCard({
   const copy = planCardCopy(plan);
   return (
     <article
-      className={`flex flex-col gap-4 rounded-2xl border p-5 ${theme.tint} ${current ? "border-2" : theme.border}`}
+      className={`flex flex-col gap-4 rounded-2xl border p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6 ${theme.tint} ${current ? "border-2" : theme.border}`}
       style={current ? { borderColor: theme.color } : undefined}
     >
       {upgradeLayout ? (
@@ -613,15 +624,19 @@ function ModulePlanCard({
           <h2 className={`font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <h2 className={`text-center font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <ModuleIcon module={plan.module} />
+            <h2 className={`font-saveful-bold text-lg leading-tight ${theme.text}`}>{plan.displayName}</h2>
+          </div>
           {current ? <YourPlanPill color={theme.color} /> : null}
         </div>
       )}
-      <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.tagline}</p>
+      <p className="font-saveful-semibold text-sm text-[#4F4E4A]">{copy.tagline}</p>
       <Price plan={plan} cycle={cycle} color={theme.color} estimate={upgradeLayout ? null : estimate} />
-      <p className="font-saveful text-sm leading-relaxed text-gray-500">{copy.description}</p>
+      <p className="font-saveful text-sm leading-relaxed text-[#6B6A65]">{copy.description}</p>
       {upgradeLayout ? null : <Cta action={action} buttonClass={theme.button} />}
+      <div className="h-px bg-[#ECE9E1]" />
       <Allowances rows={copy.allowances} color={theme.color} />
       <ul className="space-y-2.5">
         {copy.ticks.map((tick) => (
@@ -629,8 +644,8 @@ function ModulePlanCard({
         ))}
       </ul>
       <div className="flex-1" />
-      <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.closingLine}</p>
-      <Cta action={action} buttonClass={theme.button} />
+      <p className="font-saveful text-[13px] text-[#6B6A65]">{copy.closingLine}</p>
+      {upgradeLayout ? <Cta action={action} buttonClass={theme.button} /> : null}
     </article>
   );
 }
@@ -653,27 +668,30 @@ function CompletePlanCard({
   const copy = planCardCopy(plan);
   return (
     <article
-      className={`rounded-2xl border p-5 ${theme.tint} ${current ? "border-2" : theme.border}`}
+      className={`rounded-2xl border p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6 ${theme.tint} ${current ? "border-2" : theme.border}`}
       style={current ? { borderColor: theme.color } : undefined}
     >
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {current ? <YourPlanPill color={theme.color} /> : null}
             {plan.badge && !current ? (
-              <span className="rounded-md px-2 py-0.5 font-saveful-bold text-[11px] text-white" style={{ backgroundColor: theme.color }}>
+              <span className="rounded-full px-2.5 py-1 font-saveful-semibold text-xs text-white" style={{ backgroundColor: theme.color }}>
                 {plan.badge}
               </span>
             ) : null}
           </div>
-          <h2 className={`font-saveful-bold text-lg ${theme.text}`}>{plan.displayName}</h2>
-          <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.tagline}</p>
+          <div className="flex items-center gap-3">
+            <ModuleIcon module="COMPLETE" />
+            <h2 className={`font-saveful-bold text-lg leading-tight ${theme.text}`}>{plan.displayName}</h2>
+          </div>
+          <p className="font-saveful-semibold text-sm text-[#4F4E4A]">{copy.tagline}</p>
           <Price plan={plan} cycle={cycle} color={theme.color} estimate={estimate} />
-          <p className="font-saveful text-sm leading-relaxed text-gray-500">{copy.description}</p>
+          <p className="font-saveful text-sm leading-relaxed text-[#6B6A65]">{copy.description}</p>
           <Allowances rows={copy.allowances} color={theme.color} />
         </div>
-        <div className="space-y-3">
-          <p className={`font-saveful-bold text-sm ${theme.text}`}>{COMPLETE_LIST_HEADING}</p>
+        <div className="space-y-3 lg:border-l lg:border-saveful-green/15 lg:pl-6">
+          <p className="font-saveful-semibold text-sm text-[#1A1A1B]">{COMPLETE_LIST_HEADING}</p>
           <ul className="space-y-2.5">
             {copy.ticks.map((tick) => (
               <Tick key={tick} label={tick} color={theme.color} />
@@ -682,7 +700,7 @@ function CompletePlanCard({
         </div>
       </div>
       <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <p className={`font-saveful-bold text-sm ${theme.text}`}>{copy.closingLine}</p>
+        <p className="font-saveful text-[13px] text-[#6B6A65]">{copy.closingLine}</p>
         <div className="lg:min-w-[45%]">
           <Cta action={action} buttonClass={theme.button} />
         </div>
@@ -870,32 +888,27 @@ function BillingCycleToggle({
   onChange: (cycle: BillingCycle) => void;
 }) {
   return (
-    <div className="inline-flex h-10 shrink-0 rounded-xl border border-saveful-green/20 bg-[#E8F6EC] p-1">
-      <button
-        type="button"
-        onClick={() => onChange("MONTHLY")}
-        className={`rounded-lg px-3.5 font-saveful-semibold text-sm ${
-          cycle === "MONTHLY" ? "bg-saveful-green text-white shadow-sm" : "text-gray-600 hover:text-gray-900"
-        }`}
-      >
-        Monthly
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange("ANNUAL")}
-        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 font-saveful-semibold text-sm ${
-          cycle === "ANNUAL" ? "bg-saveful-green text-white shadow-sm" : "text-gray-800 hover:text-gray-900"
-        }`}
-      >
-        Annual
-        <span
-          className={`rounded-md px-1.5 py-0.5 text-[10px] font-saveful-semibold uppercase tracking-wide ${
-            cycle === "ANNUAL" ? "bg-white/20 text-white" : "bg-saveful-green text-white"
-          }`}
-        >
-          {ANNUAL_PILL}
-        </span>
-      </button>
+    <div role="radiogroup" aria-label="Billing cycle" className="inline-flex h-10 shrink-0 rounded-lg border border-[#E7E4DC] bg-[#F1F0EB] p-0.5">
+      {(["MONTHLY", "ANNUAL"] as const).map((value) => {
+        const on = cycle === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(value)}
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3.5 font-saveful-semibold text-sm transition ${
+              on ? "bg-white text-[#1A1A1B] shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-[#6B6A65] hover:text-[#1A1A1B]"
+            }`}
+          >
+            {value === "MONTHLY" ? "Monthly" : "Annual"}
+            {value === "ANNUAL" ? (
+              <span className="rounded-full bg-[#EAF4EE] px-2 py-0.5 font-saveful-semibold text-[11px] text-[#1F6B43]">{ANNUAL_PILL}</span>
+            ) : null}
+          </button>
+        );
+      })}
     </div>
   );
 }

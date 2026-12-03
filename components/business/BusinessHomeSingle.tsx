@@ -1,23 +1,15 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, BarChart3 } from "lucide-react";
-import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
-import { PortalPageShell } from "@/components/ui/Portal";
+import { ArrowRight } from "lucide-react";
+import { HomeKpis, HomeListings, useHomeOverview } from "@/components/business/HomeOverview";
+import { Card, Notice } from "@/components/business/kit";
+import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
+import { Button } from "@/components/ui/button";
 import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
 import { MakeFoodCountCard } from "@/components/mfc/parts";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
-import {
-  EMPTY_IMPACT_STATS,
-  fetchBusinessLifetimeImpact,
-  formatImpactNumber,
-  type ImpactDisplayStats,
-} from "@/lib/businessImpact";
-import { IMPACT } from "@/lib/impact";
 import { statusLabel } from "@/lib/businessTypes";
-import { cn } from "@/lib/utils";
 
 function greetingForNow() {
   const hour = new Date().getHours();
@@ -29,16 +21,7 @@ function greetingForNow() {
 export function BusinessHomeSingle() {
   const user = useBusinessSession();
   const { entitlements } = useEntitlements();
-  const [impact, setImpact] = useState<ImpactDisplayStats>(EMPTY_IMPACT_STATS);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!user) return;
-    void fetchBusinessLifetimeImpact(user)
-      .then(setImpact)
-      .catch(() => setImpact(EMPTY_IMPACT_STATS))
-      .finally(() => setLoading(false));
-  }, [user]);
+  const overview = useHomeOverview();
 
   if (!user) return null;
 
@@ -46,157 +29,67 @@ export function BusinessHomeSingle() {
   const isFarm = user.role === "farm_business";
   const needsPlan = Boolean(entitlements?.billingRequired && !entitlements.entitled);
   const firstTime =
-    impact.redistributedKg === 0 && impact.collectionsCompleted === 0 && impact.co2AvoidedKg === 0;
+    overview.impact != null &&
+    overview.listings != null &&
+    overview.listings.length === 0 &&
+    overview.impact.redistributedKg === 0 &&
+    overview.impact.collectionsCompleted === 0;
   const surplusHref = needsPlan ? "/business/plans" : "/business/listings/new";
-  const steps = isFarm
-    ? ["List items", "Partners notified", "Pickup arranged"]
-    : ["List items", "Charities notified", "Pickup arranged"];
+  const steps = [
+    { title: "List what you have", body: "Add the items, quantities and a pickup window — it takes a minute." },
+    {
+      title: isFarm ? "Partners are notified" : "Charities are notified",
+      body: isFarm ? "Nearby farms and recovery partners see it in the Saveful app." : "Nearby charities see it in the Saveful app and claim it.",
+    },
+    { title: "They collect it", body: "Confirm the pickup and your impact is counted in Insights." },
+  ];
 
   return (
-    <PortalPageShell className="!space-y-3 sm:!space-y-3">
-      <section className="overflow-hidden rounded-2xl border border-black/[0.05] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <header className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0">
-            <h1 className="font-saveful-bold text-xl leading-none text-gray-900 sm:text-2xl">
-              {firstTime ? `Welcome, ${firstName}` : `${greetingForNow()}, ${firstName}`}
-            </h1>
-            <p className="mt-1.5 truncate font-saveful text-xs text-gray-500">
-              {user.organization}
-              {user.address ? (
-                <>
-                  <span className="text-gray-300"> · </span>
-                  {user.address}
-                </>
-              ) : null}
-            </p>
-          </div>
-          <Link
-            href={surplusHref}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white"
-          >
+    <PortalPageShell>
+      <PortalPageHeader
+        title={firstTime ? `Welcome, ${firstName}` : `${greetingForNow()}, ${firstName}`}
+        description={[user.organization, user.address].filter(Boolean).join(" · ")}
+        actions={
+          <Button href={surplusHref}>
             {needsPlan ? "Activate plan" : "List surplus"}
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </header>
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        }
+      />
 
-        <div className="space-y-3 p-4 sm:p-5">
-          {entitlements && needsPlan ? (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 font-saveful text-xs text-amber-900">
-              {statusLabel(entitlements.status)}
-              {" — listings stay locked until you start a trial or choose a plan."}
-            </p>
-          ) : null}
+      {entitlements && needsPlan ? (
+        <Notice tone="warning" action={<Button size="sm" href="/business/plans">Choose a plan</Button>}>
+          <span className="font-saveful-semibold">{statusLabel(entitlements.status)}</span>
+          {" — listings stay locked until you start a trial or choose a plan."}
+        </Notice>
+      ) : null}
 
-          <Link
-            href={surplusHref}
-            className="block overflow-hidden rounded-xl border border-gray-200 transition hover:border-saveful-green/30"
-          >
-            <div className="flex items-center justify-between gap-3 bg-[#F0F8F3] px-3.5 py-2.5">
-              <div className="min-w-0">
-                <p className="font-saveful-semibold text-[11px] uppercase tracking-[0.14em] text-saveful-green">
-                  Today&apos;s surplus
-                </p>
-                <p className="mt-0.5 font-saveful-bold text-base text-gray-900">
-                  {isFarm ? "Got surplus for livestock?" : "Got surplus food?"}
-                </p>
-              </div>
-              <ListingIcon
-                src={isFarm ? LISTING_ICONS.boxedOrange : LISTING_ICONS.boxed}
-                className="h-10 w-10 shrink-0"
-              />
-            </div>
-            <div className="space-y-3 px-3.5 py-3">
-              <p className="font-saveful text-xs text-gray-500">
-                {isFarm
-                  ? "List what you have — recovery partners get notified to arrange pickup."
-                  : "List what you have — local charities get notified to arrange pickup."}
-              </p>
-              <ol className="flex items-center gap-1.5">
-                {steps.map((label, index) => (
-                  <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <div className="flex min-w-0 flex-col items-center gap-1 text-center">
-                      <span
-                        className={cn(
-                          "flex h-6 w-6 items-center justify-center rounded-full font-saveful-bold text-[11px]",
-                          index === 0 ? "bg-saveful-green text-white" : "bg-[#F0F8F3] text-saveful-green",
-                        )}
-                      >
-                        {index + 1}
-                      </span>
-                      <span className="font-saveful-semibold text-[10px] leading-tight text-gray-500">{label}</span>
-                    </div>
-                    {index < steps.length - 1 ? <span className="mb-4 h-px flex-1 bg-[#D8E8DE]" /> : null}
+      <ConsolidatedInvitationsCard />
+
+      <HomeKpis overview={overview} isFarm={isFarm} />
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <HomeListings overview={overview} createHref={surplusHref} locked={needsPlan} />
+          {firstTime ? (
+            <Card title={isFarm ? "How listing surplus works" : "How listing surplus works"} caption="Three steps from surplus to pickup.">
+              <ol className="grid gap-3 sm:grid-cols-3">
+                {steps.map((step, index) => (
+                  <li key={step.title} className="flex flex-col gap-2 rounded-xl bg-[#F6F5F1] p-4">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-saveful-green font-saveful-bold text-xs text-white">{index + 1}</span>
+                    <p className="font-saveful-semibold text-sm text-[#1A1A1B]">{step.title}</p>
+                    <p className="font-saveful text-[13px] text-[#6B6A65]">{step.body}</p>
                   </li>
                 ))}
               </ol>
-            </div>
-          </Link>
-
-          <section className="overflow-hidden rounded-xl border border-gray-200">
-            <div className="flex items-center justify-between gap-3 border-b border-gray-100 bg-[#F7F6F2] px-3.5 py-2">
-              <h2 className="font-saveful-semibold text-xs uppercase tracking-[0.14em] text-gray-700">
-                Your impact so far
-              </h2>
-              <Link href="/business/insights" className="font-saveful-semibold text-xs text-saveful-green">
-                View insights
-              </Link>
-            </div>
-            <div className="grid gap-2 p-2.5 sm:grid-cols-3">
-              <ImpactTile
-                icon={LISTING_ICONS.meals}
-                label="Food saved"
-                value={loading ? "—" : `${formatImpactNumber(impact.redistributedKg)} kg`}
-              />
-              <ImpactTile
-                icon={LISTING_ICONS.collections}
-                label="Collections"
-                value={loading ? "—" : formatImpactNumber(impact.collectionsCompleted, 0)}
-              />
-              <ImpactTile
-                icon={LISTING_ICONS.impact}
-                label="CO₂ avoided"
-                value={loading ? "—" : `${formatImpactNumber(impact.co2AvoidedKg)} kg`}
-              />
-            </div>
-            {firstTime && !loading ? (
-              <p className="border-t border-gray-100 px-3.5 py-2 font-saveful text-xs text-gray-500">
-                List your first surplus to start tracking your impact here.
-              </p>
-            ) : (
-              <Link
-                href="/business/insights"
-                className="flex items-center justify-between border-t border-gray-100 px-3.5 py-2 font-saveful-semibold text-xs text-saveful-green"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <BarChart3 className="h-3.5 w-3.5" />
-                  View detailed insights
-                </span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
-          </section>
-
-          <p className="font-saveful text-[11px] text-gray-400">
-            About our calculations · 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg · CO₂ avoided = {IMPACT.CO2_PER_KG} kg
-            per kg recovered.
-          </p>
+            </Card>
+          ) : null}
         </div>
-      </section>
-      <ConsolidatedInvitationsCard />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <MakeFoodCountCard />
-        <ConsolidatedHomeCard />
+        <aside className="flex min-w-0 flex-col gap-5">
+          <MakeFoodCountCard />
+          <ConsolidatedHomeCard />
+        </aside>
       </div>
     </PortalPageShell>
-  );
-}
-
-function ImpactTile({ icon, label, value }: { icon: string; label: string; value: string }) {
-  return (
-    <Link href="/business/insights" className="rounded-lg bg-[#F7F6F2] px-3 py-2.5 hover:bg-[#F0F8F3]">
-      <ListingIcon src={icon} className="h-6 w-6" />
-      <p className="mt-1.5 font-saveful-bold text-lg tabular-nums text-gray-900">{value}</p>
-      <p className="font-saveful text-[10px] uppercase tracking-[0.12em] text-gray-500">{label}</p>
-    </Link>
   );
 }

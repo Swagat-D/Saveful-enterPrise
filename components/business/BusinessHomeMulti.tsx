@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
@@ -14,9 +13,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AddressPicker, type PickedLocation } from "@/components/sites/AddressPicker";
-import { PortalPageShell, StatusBadge } from "@/components/ui/Portal";
+import { PortalPageHeader, PortalPageShell, StatusBadge } from "@/components/ui/Portal";
 import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
 import { MakeFoodCountCard } from "@/components/mfc/parts";
+import { HomeKpis, HomeListings, useHomeOverview } from "@/components/business/HomeOverview";
+import { Notice } from "@/components/business/kit";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import {
@@ -41,8 +42,12 @@ import { statusLabel } from "@/lib/businessTypes";
 const fieldClass =
   "h-9 w-full rounded-lg border border-black/[0.06] bg-[#F7F6F2] px-3 font-saveful text-sm outline-none focus:border-saveful-green/40";
 
-const headerBtn =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.06] bg-white px-3 font-saveful-semibold text-sm text-gray-800 hover:bg-[#F7F6F2]";
+function greetingForNow() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 type OrgSite = BusinessSiteRow & {
   contactName?: string | null;
@@ -110,6 +115,7 @@ export function BusinessHomeMulti() {
     longitude: NaN,
   });
 
+  const overview = useHomeOverview();
   const needsPlan = Boolean(entitlements?.billingRequired && !entitlements.entitled);
   const billedLocked = entitlements ? !entitlements.entitled : needsPlan;
 
@@ -223,65 +229,58 @@ export function BusinessHomeMulti() {
       : `${managedCount} of ${sites.length} ${sites.length === 1 ? "site" : "sites"} managed`;
 
   return (
-    <PortalPageShell className="!space-y-3 sm:!space-y-3">
-      <section className="overflow-hidden rounded-2xl border border-black/[0.05] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <header className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0">
-            <h1 className="font-saveful-bold text-xl leading-none text-gray-900 sm:text-2xl">Your sites</h1>
-            <p className="mt-1.5 truncate font-saveful text-xs text-gray-500">
-              {user.organization}
-              {user.address ? (
-                <>
-                  <span className="text-gray-300"> · </span>
-                  {user.address}
-                </>
-              ) : null}
-              <span className="text-gray-300"> · </span>
-              {managedLine}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/business/insights" className={headerBtn}>
-              <BarChart3 className="h-3.5 w-3.5" />
+    <PortalPageShell>
+      <PortalPageHeader
+        title={`${greetingForNow()}, ${user.firstName || user.name.split(" ")[0]}`}
+        description={
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <span>{user.organization}</span>
+            <span aria-hidden className="text-[#C9C5BB]">·</span>
+            <span>{managedLine}</span>
+          </span>
+        }
+        actions={
+          <>
+            <Button variant="secondary" href="/business/insights">
+              <BarChart3 className="h-4 w-4" />
               Insights
-            </Link>
-            <Link href={addLocationHref} className={headerBtn}>
-              <Plus className="h-3.5 w-3.5" />
-              Add location
-            </Link>
-            <Link
-              href={billedLocked ? "/business/plans" : "/business/listings/new"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white"
-            >
+            </Button>
+            <Button href={billedLocked ? "/business/plans" : "/business/listings/new"}>
+              <Plus className="h-4 w-4" />
               Create listing
-            </Link>
-          </div>
-        </header>
+            </Button>
+          </>
+        }
+      />
 
-        <div className="space-y-3 p-4 sm:p-5">
-          {entitlements && billedLocked ? (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 font-saveful text-xs text-amber-900">
-              {statusLabel(entitlements.status)}
-              {entitlements.planDisplayName ? ` · ${entitlements.planDisplayName}` : ""}
-              {" — listings and extra sites stay locked until you start a trial or choose a plan."}
-            </p>
-          ) : null}
-          {error ? <p className="rounded-lg bg-amber-50 px-3 py-2 font-saveful text-xs text-amber-800">{error}</p> : null}
-          {notice ? (
-            <p className="rounded-lg bg-saveful-green/10 px-3 py-2 font-saveful text-xs text-saveful-green">{notice}</p>
-          ) : null}
+      {entitlements && billedLocked ? (
+        <Notice tone="warning" action={<Button size="sm" href="/business/plans">Choose a plan</Button>}>
+          <span className="font-saveful-semibold">{statusLabel(entitlements.status)}
+          {entitlements.planDisplayName ? ` · ${entitlements.planDisplayName}` : ""}</span>
+          {" — listings and extra sites stay locked until you start a trial or choose a plan."}
+        </Notice>
+      ) : null}
+      {error ? <Notice tone="warning">{error}</Notice> : null}
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
 
-          <section className="overflow-hidden rounded-xl border border-gray-200">
-            <div className="flex items-center justify-between gap-3 border-b border-gray-100 bg-[#F7F6F2] px-3.5 py-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="h-3.5 w-1 rounded-full bg-saveful-green" aria-hidden />
-                <h2 className="font-saveful-semibold text-xs uppercase tracking-[0.14em] text-gray-700">Directory</h2>
-                <span className="truncate font-saveful text-[11px] text-gray-400">
-                  Head office operates the default site
-                </span>
+      <ConsolidatedInvitationsCard />
+
+      <HomeKpis overview={overview} />
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <HomeListings overview={overview} createHref={billedLocked ? "/business/plans" : "/business/listings/new"} locked={billedLocked} />
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE9E1] px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <h2 className="font-saveful-bold text-base text-[#1A1A1B]">Sites</h2>
+                <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">{managedLine} · head office runs the default site</p>
               </div>
+              <Button variant="secondary" size="sm" href={addLocationHref}>
+                <Plus className="h-3.5 w-3.5" />
+                Add location
+              </Button>
             </div>
-
             {sitesLoading ? (
               <div className="flex flex-col items-center justify-center px-3.5 py-10">
                 <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E8E2D6] border-t-saveful-green" />
@@ -515,11 +514,10 @@ export function BusinessHomeMulti() {
             )}
           </section>
         </div>
-      </section>
-      <ConsolidatedInvitationsCard />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <MakeFoodCountCard />
-        <ConsolidatedHomeCard />
+        <aside className="flex min-w-0 flex-col gap-5">
+          <MakeFoodCountCard />
+          <ConsolidatedHomeCard />
+        </aside>
       </div>
     </PortalPageShell>
   );

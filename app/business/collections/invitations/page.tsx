@@ -94,7 +94,7 @@ export default function ConsolidatedInvitationsPage() {
   };
 
   return (
-    <Page>
+    <Page width="narrow">
       <HeroHeader title="Collection invitations" subtitle="Join a shared collection point" backHref="/business/home" />
       {loading ? <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} /> : null}
       {!loading && rows.length === 0 ? (

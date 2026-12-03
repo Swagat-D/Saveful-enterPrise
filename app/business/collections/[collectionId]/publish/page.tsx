@@ -81,7 +81,7 @@ export default function ReviewPublishPage() {
   const allergens = preview?.items[0]?.allergens || [];
 
   return (
-    <Page>
+    <Page width="narrow">
       <HeroHeader
         title="Review & publish"
         subtitle="One listing for charities — check it, then publish"

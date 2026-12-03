@@ -86,7 +86,7 @@ function ReportInner() {
   const reasonLabel = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, " ");
 
   return (
-    <Page>
+    <Page width="wide">
       <HeroHeader title="Consolidated Collections" subtitle="Each site's food and the combined total — counted once" />
       {groups.length > 1 ? (
         <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { Bell, Building2, ChevronDown, LogOut, UserRound } from "lucide-react";
-import { StoreBadges } from "@/components/business/StoreBadges";
 import { useSession } from "@/lib/auth";
+import { STORE_LINKS } from "@/lib/businessTypes";
 import { listInbox, useNotificationInboxVersion } from "@/lib/notifications";
 import { profileFromSession } from "@/lib/profile";
 import { cn } from "@/lib/utils";
@@ -42,8 +42,8 @@ export function AppHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-black/[0.04] bg-white/90 px-4 backdrop-blur-sm sm:px-6",
-        compact ? "min-h-14 py-2" : "min-h-16 py-2",
+        "flex items-center justify-between gap-3 border-b border-[#ECE9E1] bg-white px-4 sm:px-6 lg:px-8",
+        compact ? "h-14" : "h-14 md:h-16",
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
@@ -52,10 +52,10 @@ export function AppHeader({
           <img
             src={organizationLogo}
             alt=""
-            className="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-black/5"
+            className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-black/5"
           />
         ) : (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saveful-green/10 text-saveful-green">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-saveful-green/10 text-saveful-green">
             <Building2 className="h-4 w-4" />
           </span>
         )}
@@ -67,16 +67,8 @@ export function AppHeader({
         </div>
       </div>
 
-      {showAppDownload ? (
-        <div className="hidden min-w-0 items-center justify-center gap-2 md:flex md:flex-1">
-          <p className="font-saveful text-xs text-gray-500">
-            Download the app for the mobile experience in the palm of your hand
-          </p>
-          <StoreBadges compact />
-        </div>
-      ) : null}
-
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        {showAppDownload ? <GetTheAppBar /> : null}
         {portalCaption !== "Admin" && portalCaption !== "Business" ? <NotificationsMenu /> : null}
         <UserMenu
           initials={initials}
@@ -88,6 +80,28 @@ export function AppHeader({
         />
       </div>
     </header>
+  );
+}
+
+/** "Get the Saveful app" with both store links, at the right of the top bar (laptop and up). */
+function GetTheAppBar() {
+  const link =
+    "inline-flex h-8 items-center rounded-lg bg-[#1A1A1B] px-3 font-saveful-semibold text-xs text-white transition hover:bg-black";
+  return (
+    <div className="mr-2 hidden items-center gap-3 border-r border-[#ECE9E1] pr-4 lg:flex">
+      <div className="hidden text-right xl:block">
+        <p className="font-saveful-semibold text-[13px] leading-tight text-[#1A1A1B]">Get the Saveful app</p>
+        <p className="font-saveful text-xs leading-tight text-[#6B6A65]">List surplus and confirm pickups on your phone.</p>
+      </div>
+      <div className="flex gap-1.5">
+        <a href={STORE_LINKS.appStore} target="_blank" rel="noreferrer" className={link}>
+          App Store
+        </a>
+        <a href={STORE_LINKS.playStore} target="_blank" rel="noreferrer" className={link}>
+          Google Play
+        </a>
+      </div>
+    </div>
   );
 }
 
@@ -177,7 +191,7 @@ function UserMenu({
         aria-haspopup="menu"
         className="flex items-center gap-2 rounded-full py-1 pl-1 pr-1.5 transition hover:bg-[#F7F6F2] sm:pr-2.5"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-saveful-green font-saveful-bold text-sm text-white">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-saveful-green font-saveful-bold text-xs text-white">
           {initials || "U"}
         </span>
         <span className="hidden min-w-0 text-left sm:block">

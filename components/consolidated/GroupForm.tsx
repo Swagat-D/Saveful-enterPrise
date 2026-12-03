@@ -347,7 +347,7 @@ export function GroupForm({ groupId: rawGroupId }: { groupId?: number }) {
     ) : null;
 
   return (
-    <Page>
+    <Page width="narrow">
       <HeroHeader
         title={editing ? "Edit group" : "Create collection group"}
         subtitle={
@@ -509,14 +509,16 @@ export function GroupForm({ groupId: rawGroupId }: { groupId?: number }) {
           )}
 
           {!isArchived ? (
-            <div className="flex flex-col gap-2">
-              <Button label={editing ? "Save changes" : "Create group"} icon="checkmark" onPress={save} loading={submitting} disabled={!dirty} />
-              {editing && !dirty ? (
-                <T variant="meta" color={palette.stone} className="text-center">
-                  Make a change above to save it.
-                </T>
-              ) : null}
-              {editing ? <Button label="Archive group" variant="ghost" icon="archive-outline" onPress={archive} /> : null}
+            <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row-reverse sm:items-center sm:justify-between" style={{ borderColor: cc.hairline }}>
+              <div className="flex flex-col gap-1.5 sm:items-end">
+                <Button label={editing ? "Save changes" : "Create group"} icon="checkmark" onPress={save} loading={submitting} disabled={!dirty} className="w-full sm:w-auto" />
+                {editing && !dirty ? (
+                  <T variant="meta" color={palette.stone} className="text-center sm:text-right">
+                    Make a change above to save it.
+                  </T>
+                ) : null}
+              </div>
+              {editing ? <Button label="Archive group" variant="ghost" icon="archive-outline" onPress={archive} className="self-center sm:self-auto" /> : null}
             </div>
           ) : null}
         </>

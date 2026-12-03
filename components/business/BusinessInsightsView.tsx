@@ -1,20 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { ArrowRight, Calendar, ChevronDown, ChevronUp, Download, Heart, Infinity as InfinityIcon, PawPrint } from "lucide-react";
-import { LISTING_ICONS, ListingIcon } from "@/components/business/ListingIcon";
-import { PortalPageShell } from "@/components/ui/Portal";
+  ArrowRight,
+  BarChart3,
+  ChevronDown,
+  ClipboardList,
+  Download,
+  Heart,
+  MapPin,
+  PawPrint,
+  Star,
+  Store,
+} from "lucide-react";
+import { LISTING_ICONS } from "@/components/business/ListingIcon";
+import { Fact, Kpi, KpiPanel, ListSkeleton, Segmented, UnderlineTabs, surface as card } from "@/components/business/kit";
+import { ModuleUpsellNotice } from "@/components/business/ModuleUpsellNotice";
 import { InsightsModuleLinks } from "@/components/consolidated/InsightsLinks";
+import { FoodImpactView } from "@/components/mfc/FoodImpactView";
+import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
+import { Button } from "@/components/ui/button";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import { getBusinessOrganisation } from "@/lib/businessApi";
@@ -40,20 +47,39 @@ import {
   resolveFoodSplit,
   siteIdsFromOrganisation,
   unwrapTopFoods,
-  type ChartPeriod,
   type ChartMetricKey,
+  type ChartPeriod,
   type ImpactDisplayStats,
   type ImpactFilter,
   type RecipientRow,
   type SiteImpactResponse,
   type TopFoodItem,
 } from "@/lib/businessImpact";
+import { isModuleLocked } from "@/lib/businessPlanCopy";
 import { downloadImpactExcel, downloadImpactPdf } from "@/lib/businessImpactReport";
 import { IMPACT } from "@/lib/impact";
-import { CHART_COLORS, CHART_TOOLTIP } from "@/lib/demo";
+import { useMfcGate } from "@/lib/mfc/hooks";
 import { cn } from "@/lib/utils";
 
-const PRESET_DAYS = [7, 30, 90] as const;
+// ─── Tokens ──────────────────────────────────────────────────────────────────
+
+/**
+ * Data colours, validated as a pair (dataviz validator, light surface): both clear the chroma and
+ * lightness checks; their colour-blind separation is in the 6–8 band, so the split always carries
+ * text labels and a legend as well (never colour alone).
+ */
+const DATA = { people: "#2E8B57", animals: "#D9751A", grid: "#EFEDE6", axis: "#8A877F" } as const;
+
+type Tab = "connect" | "food-count";
+type PeriodKey = "7" | "30" | "90" | "all" | "custom";
+
+const PERIODS: { key: PeriodKey; label: string; short: string }[] = [
+  { key: "7", label: "Last 7 days", short: "7 days" },
+  { key: "30", label: "Last 30 days", short: "30 days" },
+  { key: "90", label: "Last 90 days", short: "90 days" },
+  { key: "all", label: "All time", short: "All time" },
+  { key: "custom", label: "Custom range", short: "Custom" },
+];
 const TIME_RANGES: { key: ChartPeriod; label: string }[] = [
   { key: "week", label: "Week" },
   { key: "month", label: "Month" },
@@ -70,28 +96,132 @@ function formatNumber(value: number, digits?: number) {
   return value.toLocaleString("en-US", digits != null ? { maximumFractionDigits: digits } : undefined);
 }
 
-function formatRating(rating: number | null) {
-  return rating != null ? `${rating}/5` : "—";
+function periodKeyFor(filter: ImpactFilter): PeriodKey {
+  if (filter.mode === "all_time") return "all";
+  for (const days of [7, 30, 90] as const) if (isPresetActive(filter, days)) return String(days) as PeriodKey;
+  return "custom";
 }
 
+function toToday() {
+  return presetRange(1).endDate;
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+
+/** Insights: Saveful Connect (redistribution impact) and Make Food Count (food tracking), one page, two tabs. */
 export function BusinessInsightsView() {
+  const user = useBusinessSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const { entitlements } = useEntitlements();
+  const mfc = useMfcGate();
+  const connectLocked = isModuleLocked(entitlements, "CONNECT");
+  const mfcOffered = !mfc.hidden;
+
+  const requested = params.get("tab");
+  const tab: Tab =
+    mfcOffered && (requested === "food-count" || (requested == null && connectLocked && !mfc.locked)) ? "food-count" : "connect";
+  const setTab = (next: Tab) => {
+    const query = new URLSearchParams(params.toString());
+    if (next === "connect") query.delete("tab");
+    else query.set("tab", next);
+    query.delete("view");
+    const qs = query.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const connect = useConnectInsights(tab === "connect" && !connectLocked);
+
+  if (!user) return null;
+
+  const showReport = tab === "connect" && !connectLocked && canDownloadImpactReports(entitlements);
+  const isFarm = user.role === "farm_business";
+
+  return (
+    <PortalPageShell>
+      <PortalPageHeader
+        title={isFarm ? "Impact" : "Insights"}
+        description={
+          tab === "connect"
+            ? "The difference your surplus makes — food redistributed, meals created and emissions avoided."
+            : "What your sites recorded, what was recovered and where it went."
+        }
+        actions={
+          tab === "connect" ? (
+            showReport ? (
+              <ImpactReportDownload
+                stats={connect.stats}
+                filter={connect.filter}
+                filterLabel={connect.periodLabel}
+                siteId={connect.siteId}
+                siteLabel={connect.selectedSiteLabel}
+                organisationName={user.organization}
+                orgId={user.organisationId}
+                isFarm={isFarm}
+              />
+            ) : null
+          ) : !mfc.locked ? (
+            <Button href="/business/food-count">
+              <ClipboardList className="h-4 w-4" />
+              Record food waste
+            </Button>
+          ) : null
+        }
+      />
+
+      {mfcOffered ? (
+        <UnderlineTabs
+          label="Insights"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { key: "connect", label: "Saveful Connect", icon: <Store className="h-4 w-4" /> },
+            { key: "food-count", label: "Make Food Count", icon: <ClipboardList className="h-4 w-4" />, locked: mfc.locked },
+          ]}
+        />
+      ) : null}
+
+      {tab === "connect" ? (
+        connectLocked ? (
+          <ModuleUpsellNotice module="CONNECT" canManage={Boolean(user.isSuperAdmin)} />
+        ) : (
+          <ConnectPanel state={connect} orgId={user.organisationId} />
+        )
+      ) : mfc.locked ? (
+        <ModuleUpsellNotice module="MFC" canManage={Boolean(user.isSuperAdmin)} />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <FoodImpactView embedded initialView={params.get("view")} />
+        </div>
+      )}
+    </PortalPageShell>
+  );
+}
+
+// ─── Saveful Connect data ────────────────────────────────────────────────────
+
+function useConnectInsights(enabled: boolean) {
   const user = useBusinessSession();
   const { entitlements } = useEntitlements();
   const [sites, setSites] = useState<Array<{ id: number; name: string }>>([]);
   const [siteId, setSiteId] = useState<number | null>(null);
   const [filter, setFilter] = useState<ImpactFilter>({ mode: "all_time" });
+  const [periodKey, setPeriodKey] = useState<PeriodKey>("all");
   const [stats, setStats] = useState<ImpactDisplayStats>(EMPTY_IMPACT_STATS);
   const [chartImpact, setChartImpact] = useState<SiteImpactResponse | null>(null);
   const [range, setRange] = useState<ChartPeriod>("month");
   const [metric, setMetric] = useState<ChartMetricKey>("food");
-  const [loading, setLoading] = useState(true);
-  const [chartLoading, setChartLoading] = useState(true);
+  const [statsFor, setStatsFor] = useState<string | null>(null);
+  const [chartFor, setChartFor] = useState<string | null>(null);
   const [sitesReady, setSitesReady] = useState(false);
 
-  const advanced = hasAdvancedImpactAccess(entitlements);
-  const showReport = canDownloadImpactReports(entitlements);
-  const needsPlan = Boolean(entitlements?.billingRequired && !entitlements.entitled);
   const preferOrgScope = user?.orgType === "BUSINESS_MULTI" || user?.orgType === "FARMER_PRODUCER";
+  // Each load records the request it answered; loading is "the latest answer is not for this request".
+  const statsKey = JSON.stringify([siteId, filter]);
+  const chartKey = JSON.stringify([siteId, range, sites.length]);
+  const loading = statsFor !== statsKey;
+  const chartLoading = !sitesReady || chartFor !== chartKey;
   const periodLabel = filterLabel(filter);
   const selectedSiteLabel =
     siteId == null
@@ -101,29 +231,35 @@ export function BusinessInsightsView() {
       : sites.find((site) => site.id === siteId)?.name ?? `Site ${siteId}`;
 
   useEffect(() => {
-    if (!user) return;
-    setSitesReady(false);
+    if (!user || !enabled) return;
+    let cancelled = false;
     void getBusinessOrganisation()
       .then((payload) => {
-        const rows = (payload.sites ?? [])
-          .map((site) => {
-            const id = parseSiteId(site.id);
-            if (!id) return null;
-            return { id, name: site.siteName || `Site ${id}` };
-          })
-          .filter((row): row is { id: number; name: string } => row != null);
-        setSites(rows);
+        if (cancelled) return;
+        setSites(
+          (payload.sites ?? [])
+            .map((site) => {
+              const id = parseSiteId(site.id);
+              return id ? { id, name: site.siteName || `Site ${id}` } : null;
+            })
+            .filter((row): row is { id: number; name: string } => row != null),
+        );
       })
-      .catch(() => setSites([]))
-      .finally(() => setSitesReady(true));
-  }, [user]);
+      .catch(() => {
+        if (!cancelled) setSites([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSitesReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, enabled]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !enabled) return;
     if (filter.mode === "custom" && (!filter.startDate || !filter.endDate)) return;
     let cancelled = false;
-    setLoading(true);
-
     const load = async () => {
       const orgSites = await getBusinessOrganisation().catch(() => ({ sites: [] as Array<{ id: number }> }));
       const ids = siteId != null ? [siteId] : siteIdsFromOrganisation(orgSites.sites, user);
@@ -131,438 +267,380 @@ export function BusinessInsightsView() {
       const impact =
         filter.mode === "all_time"
           ? await fetchAggregatedSiteImpact(ids, "lifetime", options)
-          : await fetchAggregatedSiteImpactByRange(
-              ids,
-              { startDate: filter.startDate!, endDate: filter.endDate! },
-              options,
-            );
+          : await fetchAggregatedSiteImpactByRange(ids, { startDate: filter.startDate!, endDate: filter.endDate! }, options);
       if (!cancelled) setStats(mapImpactToDisplayStats(impact));
     };
-
     void load()
       .catch(() => {
         if (!cancelled) setStats(EMPTY_IMPACT_STATS);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setStatsFor(statsKey);
       });
-
     return () => {
       cancelled = true;
     };
-  }, [user, siteId, filter, preferOrgScope]);
+  }, [user, siteId, filter, preferOrgScope, enabled, statsKey]);
 
   useEffect(() => {
-    if (!user || !sitesReady) return;
+    if (!user || !sitesReady || !enabled) return;
     let cancelled = false;
-    setChartLoading(true);
-
-    const load = async () => {
-      const ids = siteId != null ? [siteId] : sites.map((site) => site.id);
-      const chart = await fetchAggregatedSiteImpact(ids, range, {
-        orgId: user.organisationId,
-        preferOrgScope,
-      });
-      if (!cancelled) setChartImpact(chart);
-    };
-
-    void load()
+    const ids = siteId != null ? [siteId] : sites.map((site) => site.id);
+    void fetchAggregatedSiteImpact(ids, range, { orgId: user.organisationId, preferOrgScope })
+      .then((chart) => {
+        if (!cancelled) setChartImpact(chart);
+      })
       .catch(() => {
         if (!cancelled) setChartImpact(null);
       })
       .finally(() => {
-        if (!cancelled) setChartLoading(false);
+        if (!cancelled) setChartFor(chartKey);
       });
-
     return () => {
       cancelled = true;
     };
-  }, [user, siteId, range, preferOrgScope, sites, sitesReady]);
+  }, [user, siteId, range, preferOrgScope, sites, sitesReady, enabled, chartKey]);
 
-  const series = useMemo(() => buildChartSeries(chartImpact, metric), [chartImpact, metric]);
+  const choosePeriod = (key: PeriodKey) => {
+    setPeriodKey(key);
+    if (key === "all") setFilter({ mode: "all_time" });
+    else if (key === "custom") setFilter((current) => (current.mode === "custom" ? current : { mode: "custom", ...presetRange(30) }));
+    else setFilter({ mode: "custom", ...presetRange(Number(key)) });
+  };
+
+  return {
+    sites,
+    siteId,
+    setSiteId,
+    filter,
+    setFilter,
+    periodKey: periodKey === "custom" ? "custom" : periodKeyFor(filter),
+    choosePeriod,
+    periodLabel,
+    selectedSiteLabel,
+    stats,
+    loading,
+    chartImpact,
+    chartLoading,
+    range,
+    setRange,
+    metric,
+    setMetric,
+    advanced: hasAdvancedImpactAccess(entitlements),
+  };
+}
+
+type ConnectState = ReturnType<typeof useConnectInsights>;
+
+// ─── Saveful Connect panel ───────────────────────────────────────────────────
+
+function ConnectPanel({ state, orgId }: { state: ConnectState; orgId: number }) {
+  const { stats, loading } = state;
   const partnersLabel = stats.mode === "RECEIVER" ? "Donors" : "Charities";
-  const activeMetric = IMPACT_METRICS.find((item) => item.key === metric);
-  const surplusHref = needsPlan ? "/business/plans" : "/business/listings/new";
-
-  if (!user) return null;
+  const series = useMemo(() => buildChartSeries(state.chartImpact, state.metric), [state.chartImpact, state.metric]);
 
   return (
-    <PortalPageShell className="!space-y-3 sm:!space-y-3">
-      <section className="overflow-hidden rounded-2xl border border-black/[0.05] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <header className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0">
-            <p className="font-saveful text-xs text-gray-500">{user.organization || "Your business"}</p>
-            <h1 className="font-saveful-bold text-xl leading-none text-gray-900 sm:text-2xl">Your insights</h1>
-            <p className="mt-1.5 font-saveful text-xs text-gray-500">See the difference your surplus makes</p>
-            <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#F0F8F3] px-2.5 py-1 font-saveful text-[11px] text-saveful-green">
-              <ListingIcon src={LISTING_ICONS.leaf} className="h-3.5 w-3.5" />
-              <span className="truncate">
-                {selectedSiteLabel ? `${selectedSiteLabel} · ` : ""}
-                {formatNumber(stats.mealsCreated)} meals · {formatNumber(stats.redistributedKg)} kg · {periodLabel}
-              </span>
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Link
-              href={surplusHref}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E0D6] bg-white px-3.5 font-saveful-semibold text-sm text-gray-700"
-            >
-              Create new listing
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-            {showReport ? (
-              <ImpactReportDownload
-                stats={stats}
-                filter={filter}
-                filterLabel={periodLabel}
-                siteId={siteId}
-                siteLabel={selectedSiteLabel}
-                organisationName={user.organization}
-                orgId={user.organisationId}
-                isFarm={user.role === "farm_business"}
-              />
-            ) : null}
-          </div>
-        </header>
+    <div className="flex flex-col gap-5">
+      <FilterBar state={state} />
 
-        <div className="space-y-3 p-4 sm:p-5">
-          {sites.length > 1 ? (
-            <label className="block">
-              <span className="mb-1 block font-saveful text-[11px] uppercase tracking-wide text-gray-400">Site</span>
-              <select
-                value={siteId ?? ""}
-                onChange={(event) => setSiteId(event.target.value ? Number(event.target.value) : null)}
-                className="h-10 w-full rounded-xl border border-[#E4E0D6] bg-[#F7F6F2] px-3 font-saveful text-sm outline-none focus:border-saveful-green/40 focus:bg-white"
-              >
-                <option value="">All sites</option>
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : sites[0] ? (
-            <p className="font-saveful text-sm text-gray-600">{sites[0].name}</p>
-          ) : null}
+      <KpiPanel
+        label="Impact summary"
+        facts={
+          <>
+            <Fact label="Collections" value={formatNumber(stats.collectionsCompleted)} loading={loading} />
+            <Fact label={partnersLabel} value={formatNumber(stats.partnersSupported)} loading={loading} />
+            <Fact
+              label="Rating"
+              value={stats.rating != null ? `${stats.rating}` : "—"}
+              suffix={stats.rating != null ? <Star className="h-3.5 w-3.5 fill-[#E8A317] text-[#E8A317]" /> : null}
+              loading={loading}
+            />
+          </>
+        }
+      >
+        <Kpi icon={LISTING_ICONS.items} label="Food redistributed" value={formatNumber(stats.redistributedKg, 1)} unit="kg" loading={loading} />
+        <Kpi icon={LISTING_ICONS.meals} label="Meals created" value={formatNumber(stats.mealsCreated)} loading={loading} />
+        <Kpi icon={LISTING_ICONS.impact} label="CO₂ avoided" value={formatNumber(stats.co2AvoidedKg, 1)} unit="kg" loading={loading} />
+        <Kpi icon={LISTING_ICONS.money} label="Food value saved" value={`$${formatNumber(stats.foodSavedMoney, 0)}`} loading={loading} />
+      </KpiPanel>
 
-          <DateFilter filter={filter} onChange={setFilter} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <ImpactChart state={state} series={series} />
+        <div className="flex flex-col gap-5">
+          <SplitPanel stats={stats} loading={loading} />
+          <PerCollection stats={stats} loading={loading} />
         </div>
-      </section>
+      </div>
 
-      <section className="space-y-2.5">
-        <h2 className="font-saveful-bold text-sm text-gray-900">
-          {filter.mode === "all_time" ? "All-time impact" : `Impact · ${periodLabel}`}
-        </h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <MetricCard icon={LISTING_ICONS.items} value={loading ? "—" : `${formatNumber(stats.redistributedKg)} kg`} label="Redistributed" />
-          <MetricCard icon={LISTING_ICONS.meals} value={loading ? "—" : formatNumber(stats.mealsCreated)} label="Meals created" />
-          <MetricCard icon={LISTING_ICONS.impact} value={loading ? "—" : `${formatNumber(stats.co2AvoidedKg)} kg`} label="CO₂ avoided" />
-          <MetricCard icon={LISTING_ICONS.money} value={loading ? "—" : `$${formatNumber(stats.foodSavedMoney)}`} label="Food saved" />
-          <MetricCard icon={LISTING_ICONS.collections} value={loading ? "—" : formatNumber(stats.collectionsCompleted)} label="Collections" />
-          <MetricCard icon={LISTING_ICONS.charities} value={loading ? "—" : formatNumber(stats.partnersSupported)} label={partnersLabel} />
+      {state.advanced ? (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <TopFoods key={`foods:${JSON.stringify([state.filter, state.siteId])}`} filter={state.filter} siteId={state.siteId} orgId={orgId} peoplePercent={stats.peoplePercent} animalPercent={stats.animalPercent} />
+          <Recipients key={`partners:${JSON.stringify([state.filter, state.siteId])}`} filter={state.filter} filterLabel={state.periodLabel} siteId={state.siteId} orgId={orgId} mode={stats.mode} />
         </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <SplitCard
-            people
-            kg={stats.peopleKg}
-            percent={stats.peoplePercent}
-            title="For people"
-            subtitle="Food donated"
-          />
-          <SplitCard
-            kg={stats.animalKg}
-            percent={stats.animalPercent}
-            title="For animals"
-            subtitle="Feed provided"
-          />
-        </div>
-
-        <div className="inline-flex items-center gap-2.5 rounded-xl border border-black/[0.05] bg-white px-3 py-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFF8E8]">
-            <ListingIcon src={LISTING_ICONS.rating} className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="font-saveful-bold text-sm text-saveful-green">{formatRating(stats.rating)}</p>
-            <p className="font-saveful text-[11px] text-gray-500">Collection rating</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-black/[0.05] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <h2 className="font-saveful-bold text-sm text-gray-900">Impact over time</h2>
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          {TIME_RANGES.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setRange(item.key)}
-              className={cn(
-                "h-10 rounded-xl border font-saveful-bold text-sm",
-                range === item.key
-                  ? "border-saveful-green bg-saveful-green text-white"
-                  : "border-[#E4E0D6] bg-white text-gray-600 hover:bg-[#F7F6F2]",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          {IMPACT_METRICS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setMetric(item.key)}
-              className={cn(
-                "h-10 rounded-xl border font-saveful-bold text-sm",
-                metric === item.key
-                  ? "border-saveful-green bg-saveful-green text-white"
-                  : "border-[#E4E0D6] bg-white text-gray-600 hover:bg-[#F7F6F2]",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="relative mt-3 h-52">
-          {chartLoading ? (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-white/80">
-              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E8E2D6] border-t-saveful-green" />
-              <p className="font-saveful text-xs text-gray-500">Loading chart…</p>
-            </div>
-          ) : null}
-          {!chartLoading && series.length === 0 ? (
-            <div className="flex h-full items-center justify-center rounded-xl bg-[#F7F6F2]/60">
-              <p className="font-saveful text-sm text-gray-500">No impact data for this period yet.</p>
-            </div>
-          ) : (
-            <div className={cn("h-full", chartLoading && "opacity-40")}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={series} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-              <defs>
-                <linearGradient id="businessImpactFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={CHART_COLORS.green} stopOpacity={0.22} />
-                  <stop offset="100%" stopColor={CHART_COLORS.green} stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="#EFEDE6" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-              <YAxis
-                tick={{ fontSize: 11, fill: "#94A3B8" }}
-                axisLine={false}
-                tickLine={false}
-                width={48}
-                unit={activeMetric?.suffix ? ` ${activeMetric.suffix}` : undefined}
-              />
-              <Tooltip
-                contentStyle={CHART_TOOLTIP}
-                formatter={(value) => [Number(value ?? 0), activeMetric?.label ?? "Value"]}
-              />
-              <Area type="monotone" dataKey="value" stroke={CHART_COLORS.green} fill="url(#businessImpactFill)" strokeWidth={2.25} />
-            </AreaChart>
-          </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {advanced ? (
-        <>
-          <SpecificFoodSavings
-            filter={filter}
-            siteId={siteId}
-            orgId={user.organisationId}
-            peoplePercent={stats.peoplePercent}
-            animalPercent={stats.animalPercent}
-          />
-          <DonationRecipients
-            filter={filter}
-            filterLabel={periodLabel}
-            siteId={siteId}
-            orgId={user.organisationId}
-            mode={stats.mode}
-          />
-        </>
       ) : (
-        <p className="rounded-xl border border-black/[0.05] bg-white px-4 py-3 font-saveful text-sm text-gray-500">
-          Specific food savings, recipients and report downloads are on Plus, Multi-site and Enterprise plans.
-        </p>
+        <div className={cn(card, "flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:justify-between")}>
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-saveful-green/10 text-saveful-green">
+              <BarChart3 className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-saveful-semibold text-[15px] text-[#1A1A1B]">See which foods and partners make the difference</p>
+              <p className="mt-0.5 font-saveful text-sm text-[#6B6A65]">
+                Top foods, the charities you donated to and downloadable reports are on Plus, Multi-site and Enterprise plans.
+              </p>
+            </div>
+          </div>
+          <Button variant="secondary" href="/business/plans" className="shrink-0">
+            Compare plans
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        </div>
       )}
 
       <InsightsModuleLinks />
 
-      <p className="font-saveful text-[11px] text-gray-400">
-        About our calculations · 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg · CO₂ avoided = {IMPACT.CO2_PER_KG} kg per kg
-        recovered · food value = ${IMPACT.FOOD_VALUE_PER_KG} per kg.
+      <p className="font-saveful text-xs leading-relaxed text-[#8A877F]">
+        How we calculate: 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg · CO₂ avoided = {IMPACT.CO2_PER_KG} kg per kg recovered · food value = $
+        {IMPACT.FOOD_VALUE_PER_KG} per kg.
       </p>
-    </PortalPageShell>
+    </div>
   );
 }
 
-function DateFilter({
-  filter,
-  onChange,
-}: {
-  filter: ImpactFilter;
-  onChange: (next: ImpactFilter) => void;
-}) {
+function FilterBar({ state }: { state: ConnectState }) {
+  const { filter, setFilter } = state;
+  const custom = state.periodKey === "custom";
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-saveful-bold text-sm text-gray-900">Select time period</p>
-        <button
-          type="button"
-          onClick={() => onChange({ mode: "all_time" })}
-          className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-saveful-bold text-xs",
-            filter.mode === "all_time"
-              ? "border-saveful-green bg-saveful-green text-white"
-              : "border-saveful-green bg-[#F7F6F2] text-saveful-green",
-          )}
-        >
-          <InfinityIcon className="h-3.5 w-3.5" />
-          All time
-        </button>
-      </div>
-      <div className="grid grid-cols-3 gap-1.5">
-        {PRESET_DAYS.map((days) => {
-          const active = isPresetActive(filter, days);
-          return (
-            <button
-              key={days}
-              type="button"
-              onClick={() => onChange({ mode: "custom", ...presetRange(days) })}
-              className={cn(
-                "h-9 rounded-xl border font-saveful-semibold text-xs",
-                active
-                  ? "border-saveful-green bg-saveful-green text-white"
-                  : "border-saveful-green/25 bg-white text-saveful-green hover:bg-[#F0F8F3]",
-              )}
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        {state.sites.length > 1 ? (
+          <label className="relative inline-flex h-9 min-w-0 items-center">
+            <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-saveful-green" />
+            <select
+              aria-label="Site"
+              value={state.siteId ?? ""}
+              onChange={(event) => state.setSiteId(event.target.value ? Number(event.target.value) : null)}
+              className="h-9 w-full appearance-none rounded-lg border border-[#D6D2C8] bg-white pl-9 pr-9 font-saveful-semibold text-sm text-[#1A1A1B] shadow-sm outline-none transition focus:border-saveful-green focus:ring-2 focus:ring-saveful-green/15 sm:w-auto"
             >
-              Last {days} days
-            </button>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <DateField
-          label="From"
-          value={filter.mode === "custom" ? filter.startDate : ""}
-          active={filter.mode === "custom"}
-          onChange={(startDate) => {
-            const endDate = filter.endDate && filter.endDate < startDate ? startDate : filter.endDate || toToday();
-            onChange({ mode: "custom", startDate, endDate });
-          }}
+              <option value="">All sites</option>
+              {state.sites.map((site) => (
+                <option key={site.id} value={site.id}>
+                  {site.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-[#8A877F]" />
+          </label>
+        ) : state.sites[0] ? (
+          <span className="inline-flex h-9 items-center gap-1.5 font-saveful-semibold text-sm text-[#1A1A1B]">
+            <MapPin className="h-4 w-4 text-saveful-green" />
+            {state.sites[0].name}
+          </span>
+        ) : null}
+
+        <Segmented
+          label="Period"
+          className="self-start"
+          value={state.periodKey}
+          onChange={state.choosePeriod}
+          options={PERIODS.map((period) => ({ key: period.key, label: period.short }))}
         />
-        <DateField
-          label="To"
-          value={filter.mode === "custom" ? filter.endDate : ""}
-          active={filter.mode === "custom"}
-          onChange={(endDate) => {
-            const startDate = !filter.startDate || filter.startDate > endDate ? endDate : filter.startDate;
-            onChange({ mode: "custom", startDate, endDate });
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
-function toToday() {
-  return presetRange(1).endDate;
-}
-
-function DateField({
-  label,
-  value,
-  active,
-  onChange,
-}: {
-  label: string;
-  value?: string;
-  active?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label
-      className={cn(
-        "rounded-xl border px-3 py-2",
-        active ? "border-saveful-green bg-[#F7FAF7]" : "border-saveful-green/25 bg-white",
-      )}
-    >
-      <span className="block font-saveful-semibold text-[10px] uppercase tracking-wide text-gray-400">{label}</span>
-      <span className="mt-0.5 flex items-center gap-1.5">
-        <Calendar className="h-3.5 w-3.5 text-saveful-green" />
-        <input
-          type="date"
-          value={value || ""}
-          max={toToday()}
-          onChange={(event) => event.target.value && onChange(event.target.value)}
-          className="w-full bg-transparent font-saveful-bold text-xs text-gray-900 outline-none"
-        />
-      </span>
-    </label>
-  );
-}
-
-function MetricCard({ icon, value, label }: { icon: string; value: string; label: string }) {
-  return (
-    <div className="flex min-h-[64px] items-center gap-2.5 rounded-xl border border-black/[0.05] bg-white px-3 py-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F3EC]">
-        <ListingIcon src={icon} className="h-5 w-5" />
-      </span>
-      <div className="min-w-0">
-        <p className="truncate font-saveful-bold text-sm text-saveful-green">{value}</p>
-        <p className="font-saveful text-[11px] leading-tight text-gray-500">{label}</p>
-      </div>
-    </div>
-  );
-}
-
-function SplitCard({
-  people,
-  kg,
-  percent,
-  title,
-  subtitle,
-}: {
-  people?: boolean;
-  kg: number;
-  percent: number;
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <div className={cn("overflow-hidden rounded-xl border bg-white", people ? "border-[#C8E0D2]" : "border-[#FDDBB0]")}>
-      <div className={cn("flex items-center gap-1.5 px-3 py-1.5", people ? "bg-[#F0F8F3]" : "bg-[#FFF6EC]")}>
-        <ListingIcon src={people ? LISTING_ICONS.people : LISTING_ICONS.animals} className="h-4 w-4" />
-        <p className={cn("font-saveful-semibold text-xs", people ? "text-saveful-green" : "text-orange-600")}>{title}</p>
-      </div>
-      <div className="space-y-1 px-3 pb-2.5 pt-1.5">
-        <div className="flex items-center gap-1.5">
-          <ListingIcon src={people ? LISTING_ICONS.boxed : LISTING_ICONS.boxedOrange} className="h-4 w-4" />
-          <p className={cn("font-saveful-bold text-sm", people ? "text-saveful-green" : "text-orange-600")}>
-            {formatNumber(kg)} kg
-          </p>
-        </div>
-        <p className="font-saveful text-[11px] text-gray-500">{subtitle}</p>
-        <div className="flex items-center gap-2">
-          <div className={cn("h-1.5 flex-1 overflow-hidden rounded-full", people ? "bg-[#D8E8DC]" : "bg-[#F8DEC8]")}>
-            <div
-              className={cn("h-full rounded-full", people ? "bg-saveful-green" : "bg-[#F7931E]")}
-              style={{ width: `${Math.min(100, percent)}%` }}
+        {custom ? (
+          <div className="flex items-center gap-2">
+            <DateInput
+              label="From"
+              value={filter.startDate ?? ""}
+              onChange={(startDate) => {
+                const endDate = filter.endDate && filter.endDate < startDate ? startDate : filter.endDate || toToday();
+                setFilter({ mode: "custom", startDate, endDate });
+              }}
+            />
+            <span className="text-sm text-[#8A877F]">–</span>
+            <DateInput
+              label="To"
+              value={filter.endDate ?? ""}
+              onChange={(endDate) => {
+                const startDate = !filter.startDate || filter.startDate > endDate ? endDate : filter.startDate;
+                setFilter({ mode: "custom", startDate, endDate });
+              }}
             />
           </div>
-          <span className="w-8 text-right font-saveful text-[11px] text-gray-500">{percent}%</span>
-        </div>
+        ) : null}
       </div>
+      <p className="font-saveful text-[13px] text-[#6B6A65] lg:text-right">
+        {state.selectedSiteLabel ? `${state.selectedSiteLabel} · ` : ""}
+        {state.periodLabel.replace("→", "–")}
+      </p>
     </div>
   );
 }
 
-function SpecificFoodSavings({
+function DateInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={value}
+      max={toToday()}
+      onChange={(event) => event.target.value && onChange(event.target.value)}
+      className="h-9 min-w-0 rounded-lg border border-[#D6D2C8] bg-white px-2.5 font-saveful text-sm text-[#1A1A1B] shadow-sm outline-none focus:border-saveful-green focus:ring-2 focus:ring-saveful-green/15"
+    />
+  );
+}
+
+function ImpactChart({ state, series }: { state: ConnectState; series: Array<{ label: string; value: number }> }) {
+  const active = IMPACT_METRICS.find((item) => item.key === state.metric);
+  const total = series.reduce((sum, point) => sum + (Number(point.value) || 0), 0);
+  return (
+    <section className={cn(card, "flex min-w-0 flex-col gap-4 p-4 sm:p-5")}>
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <div>
+          <h2 className="font-saveful-bold text-base text-[#1A1A1B]">Impact over time</h2>
+          <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">
+            {state.chartLoading
+              ? "Loading…"
+              : `${formatNumber(total, 1)}${active?.suffix ? ` ${active.suffix}` : ""} ${active?.label === "Food" ? "of food" : active?.label?.toLowerCase() ?? ""} by ${state.range}`}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap xl:justify-end">
+          <Segmented size="sm" label="Measure" options={IMPACT_METRICS} value={state.metric} onChange={state.setMetric} />
+          <Segmented size="sm" label="Group by" options={TIME_RANGES} value={state.range} onChange={state.setRange} />
+        </div>
+      </div>
+      <div className="relative h-64">
+        {state.chartLoading ? <div className="absolute inset-0 animate-pulse rounded-xl bg-[#F6F5F1]" /> : null}
+        {!state.chartLoading && series.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#E2DFD6] text-center">
+            <p className="font-saveful-semibold text-sm text-[#1A1A1B]">No collections in this period yet</p>
+            <p className="max-w-xs font-saveful text-[13px] text-[#6B6A65]">Your impact appears here as partners collect what you list.</p>
+          </div>
+        ) : null}
+        {!state.chartLoading && series.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={series} margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
+              <defs>
+                <linearGradient id="insightsArea" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={DATA.people} stopOpacity={0.16} />
+                  <stop offset="100%" stopColor={DATA.people} stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke={DATA.grid} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: DATA.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+              <YAxis
+                tick={{ fontSize: 11, fill: DATA.axis }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+                allowDecimals={false}
+                tickFormatter={(value: number) => (value >= 10000 ? `${Math.round(value / 1000)}K` : formatNumber(value))}
+              />
+              <Tooltip
+                cursor={{ stroke: "#C9C5BB", strokeWidth: 1 }}
+                content={({ active: on, payload, label }) =>
+                  on && payload?.length ? (
+                    <div className="rounded-lg border border-[#E7E4DC] bg-white px-3 py-2 shadow-[0_8px_24px_rgba(16,24,40,0.12)]">
+                      <p className="font-saveful text-xs text-[#6B6A65]">{label}</p>
+                      <p className="mt-0.5 font-saveful-bold text-sm tabular-nums text-[#1A1A1B]">
+                        {formatNumber(Number(payload[0].value ?? 0), 1)}
+                        {active?.suffix ? ` ${active.suffix}` : ""} <span className="font-saveful text-[#6B6A65]">{active?.label.toLowerCase()}</span>
+                      </p>
+                    </div>
+                  ) : null
+                }
+              />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke={DATA.people}
+                strokeWidth={2}
+                fill="url(#insightsArea)"
+                activeDot={{ r: 4.5, fill: DATA.people, stroke: "#fff", strokeWidth: 2 }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function SplitPanel({ stats, loading }: { stats: ImpactDisplayStats; loading: boolean }) {
+  const total = stats.peopleKg + stats.animalKg;
+  const rows = [
+    { key: "people", label: "For people", sub: "Food donated to charities", kg: stats.peopleKg, pct: stats.peoplePercent, color: DATA.people, icon: <Heart className="h-4 w-4" /> },
+    { key: "animals", label: "For animals", sub: "Feed provided to farms", kg: stats.animalKg, pct: stats.animalPercent, color: DATA.animals, icon: <PawPrint className="h-4 w-4" /> },
+  ];
+  return (
+    <section className={cn(card, "flex flex-col gap-4 p-4 sm:p-5")}>
+      <div>
+        <h2 className="font-saveful-bold text-base text-[#1A1A1B]">Where it went</h2>
+        <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">
+          {loading ? "Loading…" : total > 0 ? `${formatNumber(total, 1)} kg redistributed` : "Nothing collected in this period yet"}
+        </p>
+      </div>
+      <div className="flex h-3 gap-[2px] overflow-hidden rounded-full bg-[#F1F0EB]" role="img" aria-label={`For people ${stats.peoplePercent}%, for animals ${stats.animalPercent}%`}>
+        {!loading && total > 0
+          ? rows
+              .filter((row) => row.kg > 0)
+              .map((row) => <div key={row.key} style={{ flexGrow: row.kg, backgroundColor: row.color }} className="h-full first:rounded-l-full last:rounded-r-full" />)
+          : null}
+      </div>
+      <ul className="flex flex-col divide-y divide-[#ECE9E1]">
+        {rows.map((row) => (
+          <li key={row.key} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${row.color}14`, color: row.color }}>
+              {row.icon}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 font-saveful-semibold text-sm text-[#1A1A1B]">
+                <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: row.color }} aria-hidden />
+                {row.label}
+              </p>
+              <p className="truncate font-saveful text-xs text-[#6B6A65]">{row.sub}</p>
+            </div>
+            <div className="text-right">
+              <p className="font-saveful-bold text-sm tabular-nums text-[#1A1A1B]">{loading ? "—" : `${formatNumber(row.kg, 1)} kg`}</p>
+              <p className="font-saveful text-xs tabular-nums text-[#6B6A65]">{loading ? "" : `${row.pct}%`}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Averages over completed collections: what one pickup typically moves. */
+function PerCollection({ stats, loading }: { stats: ImpactDisplayStats; loading: boolean }) {
+  const n = stats.collectionsCompleted;
+  const rows = [
+    { label: "Food", value: n ? `${formatNumber(stats.redistributedKg / n, 1)} kg` : "—" },
+    { label: "Meals", value: n ? formatNumber(stats.mealsCreated / n, 0) : "—" },
+    { label: "CO₂ avoided", value: n ? `${formatNumber(stats.co2AvoidedKg / n, 1)} kg` : "—" },
+  ];
+  return (
+    <section className={cn(card, "flex flex-col gap-3 p-4 sm:p-5")}>
+      <div>
+        <h2 className="font-saveful-bold text-base text-[#1A1A1B]">An average collection</h2>
+        <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">
+          {loading ? "Loading…" : n ? `Across ${formatNumber(n)} completed ${n === 1 ? "collection" : "collections"}` : "Appears after your first collection"}
+        </p>
+      </div>
+      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-[#ECE9E1] bg-[#ECE9E1]">
+        {rows.map((row) => (
+          <div key={row.label} className="bg-[#FBFAF7] px-3 py-2.5">
+            <dt className="font-saveful text-xs text-[#6B6A65]">{row.label}</dt>
+            <dd className="font-saveful-bold text-[15px] tabular-nums text-[#1A1A1B]">{loading ? "—" : row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+// ─── Top foods ───────────────────────────────────────────────────────────────
+
+function TopFoods({
   filter,
   siteId,
   orgId,
@@ -577,29 +655,22 @@ function SpecificFoodSavings({
 }) {
   const [foods, setFoods] = useState<TopFoodItem[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     const range = rangeParamsFromFilter(filter);
-    const load =
-      siteId != null ? getSiteTopFoods(siteId, range) : getOrgTopFoods(orgId, range);
-    void load
+    void (siteId != null ? getSiteTopFoods(siteId, range) : getOrgTopFoods(orgId, range))
       .then((payload) => {
         if (cancelled) return;
         const next = unwrapTopFoods(payload).slice(0, 5);
         setFoods(next);
-        setSelectedKey((prev) => (prev && next.some((food) => foodKey(food) === prev) ? prev : next[0] ? foodKey(next[0]) : null));
       })
       .catch(() => {
         if (cancelled) return;
         setFoods([]);
-        setSelectedKey(null);
-        setError("Failed to load top foods");
+        setError("We couldn't load your top foods.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -609,117 +680,77 @@ function SpecificFoodSavings({
     };
   }, [filter, siteId, orgId]);
 
-  const selected = foods.find((food) => foodKey(food) === selectedKey) ?? foods[0] ?? null;
-  const split = resolveFoodSplit(selected, peoplePercent, animalPercent);
-  const foodsTotalKg = foods.reduce((sum, food) => sum + (Number(food.totalKg) || 0), 0);
-  const displayTotalKg = selected?.totalKg ?? 0;
-  const displayCo2Kg = selected?.co2AvoidedKg != null ? Number(selected.co2AvoidedKg) : Math.round(displayTotalKg * 2.1 * 100) / 100;
-  const showPeopleSplit = split.peoplePercent > 0 || split.animalPercent === 0;
-  const showAnimalSplit = split.animalPercent > 0;
-  const showBothSplits = showPeopleSplit && showAnimalSplit;
+  const max = Math.max(0, ...foods.map((food) => Number(food.totalKg) || 0));
+  const total = foods.reduce((sum, food) => sum + (Number(food.totalKg) || 0), 0);
 
   return (
-    <section className="space-y-2">
-      <div>
-        <h2 className="font-saveful-bold text-sm text-gray-900">Specific Food Savings</h2>
-        <p className="mt-0.5 font-saveful-semibold text-xs text-gray-500">
-          Breakdown of Food Recovered — these amounts add up to the total, they are not extra.
+    <section className={cn(card, "flex flex-col p-4 sm:p-5")}>
+      <div className="mb-4">
+        <h2 className="font-saveful-bold text-base text-[#1A1A1B]">Top foods</h2>
+        <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">
+          {foods.length ? `Part of the ${formatNumber(total, 1)} kg you redistributed — not extra.` : "What you redistribute most."}
         </p>
-        {foods.length > 0 ? (
-          <p className="mt-1 font-saveful-bold text-xs text-saveful-green">
-            Listed foods total {formatNumber(foodsTotalKg, 2)} kg
-          </p>
-        ) : null}
       </div>
-
-      <div className="relative">
-        <button
-          type="button"
-          disabled={foods.length === 0}
-          onClick={() => setOpen((current) => !current)}
-          className="flex h-11 w-full items-center gap-2 rounded-xl border border-black/[0.05] bg-white px-3 text-left"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-saveful-green text-white">
-            <ListingIcon src={LISTING_ICONS.leaf} className="h-3.5 w-3.5 brightness-0 invert" />
-          </span>
-          <span className="min-w-0 flex-1 truncate font-saveful-semibold text-sm text-gray-800">
-            {selected ? foodLabel(selected) : loading ? "Loading…" : "No foods yet"}
-          </span>
-          <ChevronDown className="h-4 w-4 text-gray-400" />
-        </button>
-        {open ? (
-          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-lg">
-            <p className="px-3 pt-2.5 font-saveful-bold text-sm text-gray-900">Top foods</p>
-            <p className="px-3 pb-1.5 font-saveful text-[11px] text-gray-500">
-              Parts of your {formatNumber(foodsTotalKg, 2)} kg recovered — not additional kg
-            </p>
-            {foods.map((food) => {
-              const key = foodKey(food);
-              const active = key === selectedKey;
-              return (
+      {loading ? <ListSkeleton /> : null}
+      {!loading && foods.length === 0 ? <EmptyLine text={error || "No foods redistributed in this period yet."} /> : null}
+      {!loading && foods.length ? (
+        <ol className="flex flex-col">
+          {foods.map((food, index) => {
+            const key = foodKey(food);
+            const open = key === selectedKey;
+            const split = resolveFoodSplit(food, peoplePercent, animalPercent);
+            const co2 = food.co2AvoidedKg != null ? Number(food.co2AvoidedKg) : Math.round(food.totalKg * IMPACT.CO2_PER_KG * 100) / 100;
+            return (
+              <li key={key} className="border-t border-[#ECE9E1] first:border-t-0">
                 <button
-                  key={key}
                   type="button"
-                  onClick={() => {
-                    setSelectedKey(key);
-                    setOpen(false);
-                  }}
-                  className={cn("flex w-full items-center gap-2 px-3 py-2 text-left", active && "bg-[#F0F8F3]")}
+                  aria-expanded={open}
+                  onClick={() => setSelectedKey(open ? null : key)}
+                  className="flex w-full items-center gap-3 py-3 text-left"
                 >
-                  <span className="min-w-0 flex-1">
-                    <p className="truncate font-saveful-semibold text-sm text-gray-800">{foodLabel(food)}</p>
-                    <p className="font-saveful text-[11px] text-gray-500">
-                      {food.category ? `${food.category} · ` : ""}
-                      {formatNumber(food.totalKg, 2)} kg
-                    </p>
-                  </span>
+                  <span className="w-5 shrink-0 font-saveful-semibold text-xs tabular-nums text-[#8A877F]">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="truncate font-saveful-semibold text-sm text-[#1A1A1B]">{foodLabel(food)}</p>
+                      <p className="shrink-0 font-saveful-bold text-sm tabular-nums text-[#1A1A1B]">{formatNumber(food.totalKg, 1)} kg</p>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#F1F0EB]">
+                      <div className="h-full rounded-full" style={{ width: `${max ? Math.max(2, (food.totalKg / max) * 100) : 0}%`, backgroundColor: DATA.people }} />
+                    </div>
+                  </div>
+                  <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#8A877F] transition-transform", open && "rotate-180")} />
                 </button>
-              );
-            })}
-            <div className="flex items-center justify-between border-t border-gray-100 px-3 py-2">
-              <span className="font-saveful text-xs text-gray-500">Total</span>
-              <span className="font-saveful-bold text-xs text-gray-900">{formatNumber(foodsTotalKg, 2)} kg</span>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="rounded-2xl border border-black/[0.05] bg-white p-3">
-        {error && !selected ? <p className="mb-2 font-saveful text-xs text-red-600">{error}</p> : null}
-        <p className="mb-2 font-saveful text-[11px] text-gray-500">
-          Stats below are for the selected food only{selected ? ` (${foodLabel(selected)})` : ""}.
-        </p>
-        <div className="grid grid-cols-2 gap-2">
-          <MetricCard icon={LISTING_ICONS.items} value={`${formatNumber(displayTotalKg, 2)} kg`} label="This food" />
-          <MetricCard icon={LISTING_ICONS.impact} value={`${formatNumber(displayCo2Kg, 2)} kg`} label="CO₂ avoided" />
-        </div>
-        {showPeopleSplit || showAnimalSplit ? (
-          <div className={cn("mt-2 grid gap-2", showBothSplits ? "grid-cols-2" : "grid-cols-1")}>
-            {showPeopleSplit ? (
-              <SplitCard
-                people
-                kg={split.peopleKg}
-                percent={split.peoplePercent}
-                title="For people"
-                subtitle={showBothSplits ? "Share of this food" : "All of this food"}
-              />
-            ) : null}
-            {showAnimalSplit ? (
-              <SplitCard
-                kg={split.animalKg}
-                percent={split.animalPercent}
-                title="For animals"
-                subtitle={showBothSplits ? "Share of this food" : "All of this food"}
-              />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+                {open ? (
+                  <div className="mb-3 ml-8 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[#ECE9E1] bg-[#ECE9E1]">
+                    <MiniStat label="CO₂ avoided" value={`${formatNumber(co2, 1)} kg`} />
+                    <MiniStat label="For people" value={`${split.peoplePercent}%`} dot={DATA.people} />
+                    <MiniStat label="For animals" value={`${split.animalPercent}%`} dot={DATA.animals} />
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
     </section>
   );
 }
 
-function DonationRecipients({
+function MiniStat({ label, value, dot }: { label: string; value: string; dot?: string }) {
+  return (
+    <div className="bg-[#FBFAF7] px-3 py-2">
+      <p className="flex items-center gap-1.5 font-saveful text-[11px] text-[#6B6A65]">
+        {dot ? <span className="h-1.5 w-1.5 rounded-sm" style={{ backgroundColor: dot }} aria-hidden /> : null}
+        {label}
+      </p>
+      <p className="font-saveful-bold text-sm tabular-nums text-[#1A1A1B]">{value}</p>
+    </div>
+  );
+}
+
+// ─── Recipients ──────────────────────────────────────────────────────────────
+
+function Recipients({
   filter,
   filterLabel: period,
   siteId,
@@ -733,7 +764,7 @@ function DonationRecipients({
   mode: "DONOR" | "RECEIVER";
 }) {
   const [rows, setRows] = useState<RecipientRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -741,10 +772,6 @@ function DonationRecipients({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
-    setShowAll(false);
-    setExpandedKey(null);
     void fetchRecipientRows({ filter, siteId, orgId })
       .then((next) => {
         if (!cancelled) setRows(next);
@@ -752,7 +779,7 @@ function DonationRecipients({
       .catch((err) => {
         if (cancelled) return;
         setRows([]);
-        setError(err instanceof Error ? err.message : "Failed to load partner organisations");
+        setError(err instanceof Error ? err.message : "We couldn't load your partners.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -762,139 +789,114 @@ function DonationRecipients({
     };
   }, [filter, siteId, orgId]);
 
-  const totals = {
-    kg: rows.reduce((sum, row) => sum + row.totalKg, 0),
-    collections: rows.reduce((sum, row) => sum + row.collections, 0),
-  };
+  const totalKg = rows.reduce((sum, row) => sum + row.totalKg, 0);
+  const collections = rows.reduce((sum, row) => sum + row.collections, 0);
   const visible = showAll ? rows : rows.slice(0, 5);
 
   return (
-    <section className="space-y-2">
-      <div>
-        <h2 className="font-saveful-bold text-sm text-gray-900">{isReceiver ? "Collected from" : "Donated to"}</h2>
-        <p className="mt-0.5 font-saveful-semibold text-xs text-gray-500">
-          {isReceiver ? "Businesses you collected from" : "Charities and farms that collected your food"}
-          {period ? ` · ${period}` : ""}
+    <section className={cn(card, "flex flex-col p-4 sm:p-5")}>
+      <div className="mb-4">
+        <h2 className="font-saveful-bold text-base text-[#1A1A1B]">{isReceiver ? "Collected from" : "Donated to"}</h2>
+        <p className="mt-0.5 font-saveful text-[13px] text-[#6B6A65]">
+          {rows.length
+            ? `${formatNumber(rows.length)} ${rows.length === 1 ? "partner" : "partners"} · ${formatNumber(totalKg, 1)} kg across ${collections} ${collections === 1 ? "collection" : "collections"}`
+            : isReceiver
+              ? "Businesses you collected from"
+              : `Charities and farms that collected your food${period ? ` · ${period.replace("→", "–")}` : ""}`}
         </p>
-        {rows.length > 0 ? (
-          <p className="mt-1 font-saveful-bold text-xs text-saveful-green">
-            {formatNumber(rows.length)} {rows.length === 1 ? "partner" : "partners"} · {formatNumber(Math.round(totals.kg * 100) / 100)} kg
-            across {totals.collections} {totals.collections === 1 ? "collection" : "collections"}
-          </p>
-        ) : null}
       </div>
-
-      {loading && rows.length === 0 ? (
-        <div className="rounded-2xl border border-black/[0.05] bg-white px-4 py-8 text-center">
-          <p className="font-saveful text-sm text-gray-400">Loading…</p>
-        </div>
-      ) : null}
-
+      {loading ? <ListSkeleton /> : null}
       {!loading && rows.length === 0 ? (
-        <div className="rounded-2xl border border-black/[0.05] bg-white px-4 py-8 text-center">
-          <p className="font-saveful text-sm text-gray-500">
-            {error ||
-              (isReceiver
-                ? "No collections in this period yet."
-                : "No completed collections in this period yet. Once a partner collects your food, they will appear here.")}
-          </p>
-        </div>
+        <EmptyLine
+          text={
+            error ||
+            (isReceiver ? "No collections in this period yet." : "No completed collections yet. Partners appear here once they collect your food.")
+          }
+        />
       ) : null}
-
-      <div className="space-y-2">
-        {visible.map((row) => {
-          const expanded = expandedKey === row.key;
-          const last = formatCollectionDate(row.lastCollectionAt);
-          return (
-            <article key={row.key} className="overflow-hidden rounded-xl border border-black/[0.05] bg-white">
-              <button
-                type="button"
-                onClick={() => setExpandedKey(expanded ? null : row.key)}
-                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
-              >
-                {row.logoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={row.logoUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
-                ) : (
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F0F8F3] text-saveful-green">
-                    {row.kind === "animals" ? <PawPrint className="h-4 w-4 text-orange-600" /> : <Heart className="h-4 w-4" />}
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-saveful-semibold text-sm text-gray-900">{row.name}</p>
-                  <p className="truncate font-saveful text-[11px] text-gray-500">
-                    {row.collections} {row.collections === 1 ? "collection" : "collections"}
-                    {last ? ` · last ${last}` : ""}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-saveful-bold text-sm text-gray-900">{formatNumber(row.totalKg, 2)} kg</p>
-                  {row.sharePercent > 0 ? <p className="font-saveful text-[11px] text-gray-400">{row.sharePercent}%</p> : null}
-                </div>
-                {expanded ? <ChevronUp className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
-              </button>
-              {row.sharePercent > 0 ? (
-                <div className="mx-3 mb-2 h-1.5 overflow-hidden rounded-full bg-[#F0EEE8]">
-                  <div
-                    className={cn("h-full rounded-full", row.kind === "animals" ? "bg-[#F7931E]" : "bg-saveful-green")}
-                    style={{ width: `${Math.max(2, Math.min(100, row.sharePercent))}%` }}
-                  />
-                </div>
-              ) : null}
-              {expanded ? (
-                <div className="border-t border-gray-100 px-3 py-2.5">
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div>
-                      <p className="font-saveful-bold text-sm text-gray-900">{formatNumber(row.mealsCreated)}</p>
-                      <p className="font-saveful text-[11px] text-gray-500">Meals</p>
-                    </div>
-                    <div>
-                      <p className="font-saveful-bold text-sm text-gray-900">{formatNumber(row.co2AvoidedKg, 2)} kg</p>
-                      <p className="font-saveful text-[11px] text-gray-500">CO₂ avoided</p>
-                    </div>
-                    <div>
-                      <p className="font-saveful-bold text-sm text-gray-900">{formatNumber(row.collections)}</p>
-                      <p className="font-saveful text-[11px] text-gray-500">Times</p>
-                    </div>
-                  </div>
-                  <p className="mt-2 font-saveful-semibold text-xs text-gray-700">Food types</p>
-                  {row.foods.length ? (
-                    <ul className="mt-1 space-y-1">
-                      {row.foods.slice(0, 6).map((food) => (
-                        <li key={`${row.key}:${food.name}`} className="flex items-center justify-between gap-2">
-                          <span className="truncate font-saveful text-xs text-gray-600">
-                            {food.name}
-                            {food.category ? ` · ${food.category}` : ""}
-                          </span>
-                          <span className="font-saveful-semibold text-xs text-gray-800">{formatNumber(food.totalKg, 2)} kg</span>
-                        </li>
-                      ))}
-                    </ul>
+      {!loading && rows.length ? (
+        <ul className="flex flex-col">
+          {visible.map((row) => {
+            const open = expandedKey === row.key;
+            const last = formatCollectionDate(row.lastCollectionAt);
+            const color = row.kind === "animals" ? DATA.animals : DATA.people;
+            return (
+              <li key={row.key} className="border-t border-[#ECE9E1] first:border-t-0">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setExpandedKey(open ? null : row.key)}
+                  className="flex w-full items-center gap-3 py-3 text-left"
+                >
+                  {row.logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={row.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-black/5" />
                   ) : (
-                    <p className="mt-1 font-saveful text-xs text-gray-400">
-                      No food-type breakdown recorded for these collections.
-                    </p>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${color}14`, color }}>
+                      {row.kind === "animals" ? <PawPrint className="h-4 w-4" /> : <Heart className="h-4 w-4" />}
+                    </span>
                   )}
-                </div>
-              ) : null}
-            </article>
-          );
-        })}
-      </div>
-
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-saveful-semibold text-sm text-[#1A1A1B]">{row.name}</p>
+                    <p className="truncate font-saveful text-xs text-[#6B6A65]">
+                      {row.collections} {row.collections === 1 ? "collection" : "collections"}
+                      {last ? ` · last ${last}` : ""}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-saveful-bold text-sm tabular-nums text-[#1A1A1B]">{formatNumber(row.totalKg, 1)} kg</p>
+                    {row.sharePercent > 0 ? <p className="font-saveful text-xs tabular-nums text-[#6B6A65]">{row.sharePercent}%</p> : null}
+                  </div>
+                  <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#8A877F] transition-transform", open && "rotate-180")} />
+                </button>
+                {open ? (
+                  <div className="mb-3 ml-12 flex flex-col gap-3">
+                    <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[#ECE9E1] bg-[#ECE9E1]">
+                      <MiniStat label="Meals" value={formatNumber(row.mealsCreated)} />
+                      <MiniStat label="CO₂ avoided" value={`${formatNumber(row.co2AvoidedKg, 1)} kg`} />
+                      <MiniStat label="Collections" value={formatNumber(row.collections)} />
+                    </div>
+                    {row.foods.length ? (
+                      <ul className="flex flex-col gap-1">
+                        {row.foods.slice(0, 6).map((food) => (
+                          <li key={`${row.key}:${food.name}`} className="flex items-center justify-between gap-2 font-saveful text-xs">
+                            <span className="truncate text-[#4F4E4A]">
+                              {food.name}
+                              {food.category ? <span className="text-[#8A877F]"> · {food.category}</span> : null}
+                            </span>
+                            <span className="font-saveful-semibold tabular-nums text-[#1A1A1B]">{formatNumber(food.totalKg, 1)} kg</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="font-saveful text-xs text-[#8A877F]">No food-type breakdown recorded for these collections.</p>
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {rows.length > 5 ? (
         <button
           type="button"
           onClick={() => setShowAll((current) => !current)}
-          className="inline-flex items-center gap-1 font-saveful-semibold text-xs text-saveful-green"
+          className="mt-2 inline-flex items-center gap-1 self-start font-saveful-semibold text-sm text-saveful-green hover:underline"
         >
-          {showAll ? "Show less" : `Show all ${formatNumber(rows.length)} partners`}
-          {showAll ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          {showAll ? "Show fewer" : `Show all ${formatNumber(rows.length)} partners`}
+          <ChevronDown className={cn("h-4 w-4 transition-transform", showAll && "rotate-180")} />
         </button>
       ) : null}
     </section>
   );
 }
+
+function EmptyLine({ text }: { text: string }) {
+  return <p className="rounded-xl border border-dashed border-[#E2DFD6] px-4 py-8 text-center font-saveful text-sm text-[#6B6A65]">{text}</p>;
+}
+
+// ─── Report download ─────────────────────────────────────────────────────────
 
 function ImpactReportDownload({
   stats,
@@ -917,26 +919,14 @@ function ImpactReportDownload({
 }) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-
-  const reportProps = {
-    stats,
-    filter,
-    filterLabel: period,
-    siteId,
-    siteLabel,
-    organisationName,
-    isFarm,
-  };
+  const reportProps = { stats, filter, filterLabel: period, siteId, siteLabel, organisationName, isFarm };
 
   const exportReport = async (format: "pdf" | "excel") => {
     setExporting(true);
     setOpen(false);
     try {
-      if (format === "pdf") {
-        await downloadImpactPdf(reportProps, orgId);
-      } else {
-        await downloadImpactExcel(reportProps, orgId);
-      }
+      if (format === "pdf") await downloadImpactPdf(reportProps, orgId);
+      else await downloadImpactExcel(reportProps, orgId);
     } finally {
       setExporting(false);
     }
@@ -944,37 +934,27 @@ function ImpactReportDownload({
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        disabled={exporting}
-        onClick={() => setOpen((current) => !current)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white disabled:opacity-50"
-      >
-        <Download className="h-3.5 w-3.5" />
+      <Button disabled={exporting} onClick={() => setOpen((current) => !current)} aria-expanded={open} className="w-full">
+        <Download className="h-4 w-4" />
         {exporting ? "Preparing…" : "Download report"}
-      </button>
+        <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+      </Button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-1 w-72 overflow-hidden rounded-xl border border-black/[0.06] bg-white py-1 shadow-lg">
-          <button
-            type="button"
-            onClick={() => void exportReport("pdf")}
-            className="flex w-full flex-col px-3 py-2.5 text-left hover:bg-[#F7F6F2]"
-          >
-            <span className="font-saveful-bold text-sm text-gray-900">PDF report</span>
-            <span className="font-saveful text-[11px] text-gray-500">
-              Formatted summary with partner and per-food-item tables.
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void exportReport("excel")}
-            className="flex w-full flex-col px-3 py-2.5 text-left hover:bg-[#F7F6F2]"
-          >
-            <span className="font-saveful-bold text-sm text-gray-900">Excel spreadsheet</span>
-            <span className="font-saveful text-[11px] text-gray-500">
-              Impact, partner and food item sheets you can analyse further.
-            </span>
-          </button>
+        <div className="absolute right-0 z-30 mt-1.5 w-72 overflow-hidden rounded-xl border border-[#E7E4DC] bg-white p-1 shadow-[0_12px_40px_rgba(16,24,40,0.14)]">
+          {[
+            { key: "pdf" as const, title: "PDF report", body: "Formatted summary with partner and food tables." },
+            { key: "excel" as const, title: "Excel spreadsheet", body: "Impact, partner and food sheets to analyse further." },
+          ].map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => void exportReport(option.key)}
+              className="flex w-full flex-col rounded-lg px-3 py-2.5 text-left transition hover:bg-[#F6F5F1]"
+            >
+              <span className="font-saveful-semibold text-sm text-[#1A1A1B]">{option.title}</span>
+              <span className="font-saveful text-xs text-[#6B6A65]">{option.body}</span>
+            </button>
+          ))}
         </div>
       ) : null}
     </div>
