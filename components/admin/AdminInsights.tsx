@@ -28,14 +28,23 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AdminFiltersBar, AdminPage, AdminSection, useAdminFilters } from "@/components/admin/AdminChrome";
+import {
+  AdminFiltersBar,
+  AdminPage,
+  AdminSection,
+  TablePager,
+  parsePageSize,
+  useAdminFilters,
+  type PageSize,
+} from "@/components/admin/AdminChrome";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
-import { useAdminReady, useAdminVersion } from "@/lib/admin";
+import { organisationProfileHref, useAdminReady, useAdminVersion } from "@/lib/admin";
 import { CHART_TOOLTIP } from "@/lib/demo";
 import {
   adminInsightSummary,
   buildAdminInsightStory,
   downloadAdminInsightExcel,
+  downloadAdminInsightOrganisationsCsv,
   downloadAdminInsightReport,
   type InsightRankedRow,
 } from "@/lib/adminInsights";
@@ -50,6 +59,11 @@ export function AdminInsights() {
   const { overview } = story;
   const [chartMetric, setChartMetric] = useState<"kg" | "collections">("kg");
   const [copied, setCopied] = useState(false);
+  const [orgPage, setOrgPage] = useState(1);
+  const [orgPageSize, setOrgPageSize] = useState<PageSize>(10);
+  const orgPageCount = Math.max(1, Math.ceil(story.organisations.length / orgPageSize));
+  const orgPageCurrent = Math.min(orgPage, orgPageCount);
+  const orgRows = story.organisations.slice((orgPageCurrent - 1) * orgPageSize, orgPageCurrent * orgPageSize);
 
   const claimed = Math.round((overview.operations.listingsPublished * overview.operations.claimRate) / 100);
   const recoveredDelta = overview.headlines.recovered.delta;
@@ -302,6 +316,76 @@ export function AdminInsights() {
           </ul>
         </AdminSection>
       </div>
+
+      <AdminSection
+        title={`Organisations in scope · ${formatCount(story.organisations.length)}`}
+        action={
+          story.organisations.length ? (
+            <button
+              type="button"
+              onClick={() => downloadAdminInsightOrganisationsCsv(story)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-black/[0.06] bg-white px-2.5 font-saveful-semibold text-xs text-gray-800 hover:bg-[#F7F6F2]"
+            >
+              <Download className="h-3 w-3" />
+              Export CSV
+            </button>
+          ) : null
+        }
+      >
+        {story.organisations.length ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left">
+                <thead>
+                  <tr className="border-b border-gray-100 font-saveful text-[11px] uppercase tracking-wide text-gray-400">
+                    <th className="px-3.5 py-2 font-saveful">Organisation</th>
+                    <th className="px-3.5 py-2 font-saveful">Type</th>
+                    <th className="px-3.5 py-2 font-saveful">Role</th>
+                    <th className="px-3.5 py-2 font-saveful">State / Territory</th>
+                    <th className="px-3.5 py-2 font-saveful">Sites</th>
+                    <th className="px-3.5 py-2 font-saveful">Collections</th>
+                    <th className="px-3.5 py-2 font-saveful">Food recovered</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orgRows.map((row) => (
+                    <tr key={row.id} className="border-b border-gray-50 last:border-0">
+                      <td className="px-3.5 py-2.5">
+                        <Link
+                          href={organisationProfileHref(row.id, query)}
+                          className="font-saveful-semibold text-sm text-saveful-green hover:underline"
+                        >
+                          {row.name}
+                        </Link>
+                        {row.country ? <p className="font-saveful text-[11px] text-gray-400">{row.country}</p> : null}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm text-gray-700">{shortType(row.type)}</td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm text-gray-700">{row.role}</td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm text-gray-700">{row.stateLabel || "—"}</td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm tabular-nums text-gray-700">{formatCount(row.sites)}</td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm tabular-nums text-gray-700">{formatCount(row.collections)}</td>
+                      <td className="px-3.5 py-2.5 font-saveful text-sm tabular-nums text-gray-700">{formatKg(row.kg)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePager
+              page={orgPageCurrent}
+              pageSize={orgPageSize}
+              total={story.organisations.length}
+              noun="organisations"
+              onPage={setOrgPage}
+              onPageSize={(size) => {
+                setOrgPageSize(parsePageSize(size));
+                setOrgPage(1);
+              }}
+            />
+          </>
+        ) : (
+          <Empty>No organisations match these filters.</Empty>
+        )}
+      </AdminSection>
 
       <AdminSection title="Network by type">
         <div className="overflow-x-auto">

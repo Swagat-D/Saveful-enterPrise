@@ -197,7 +197,7 @@ export function AdminOrganisationDetail({ id }: { id: string }) {
               <Meta label="Primary contact" value={profile.contactName} />
               <Meta label="Email" value={profile.contactEmail} />
               <Meta label="Phone" value={profile.contactPhone} />
-              <Meta label="Territory" value={`${org.state}, ${org.country}`} />
+              <Meta label="Territory" value={[org.state, org.country].filter(Boolean).join(", ") || "—"} />
               <Meta label="Joined" value={formatDisplayDate(profile.joinedAt)} />
               <Meta label="Last activity" value={model.lastActivityAt ? formatDisplayDate(model.lastActivityAt.slice(0, 10)) : "—"} />
             </dl>

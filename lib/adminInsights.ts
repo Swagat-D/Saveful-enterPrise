@@ -5,11 +5,16 @@ import {
   collectionKg,
   countryLabel,
   filteredCollections,
+  filteredNetworkOrganisations,
   getOrganisation,
   isCompletedCollection,
+  listNetworkSites,
+  orgTypeLabel,
+  roleShortLabel,
   type AdminCollection,
   type AdminFilters,
 } from "@/lib/admin";
+import { stateName } from "@/lib/regions";
 import { downloadAdminInsightPdf } from "@/lib/adminInsightPdf";
 import { liveToday, periodLabel, rangeForFilters } from "@/lib/dates";
 import { IMPACT, calculateImpact, formatCount, formatKg, formatMoney } from "@/lib/impact";
@@ -23,6 +28,19 @@ export type InsightRankedRow = {
   percent: number;
 };
 
+export type InsightOrganisationRow = {
+  id: string;
+  name: string;
+  type: string;
+  role: string;
+  state: string;
+  stateLabel: string;
+  country: string;
+  sites: number;
+  collections: number;
+  kg: number;
+};
+
 export type AdminInsightStory = {
   periodLabel: string;
   scopeLabel: string;
@@ -34,6 +52,7 @@ export type AdminInsightStory = {
   recipients: InsightRankedRow[];
   providers: InsightRankedRow[];
   sites: InsightRankedRow[];
+  organisations: InsightOrganisationRow[];
   equivalents: {
     meals: number;
     value: number;
@@ -91,6 +110,7 @@ export function buildAdminInsightStory(filters: AdminFilters): AdminInsightStory
       groupRows(collections, (row) => [row.providerName || row.siteId, row.providerName || row.siteName || "Unknown source"]),
     ),
     sites: rankRows(groupRows(collections, (row) => [row.siteId, row.siteName || row.providerName || `Site ${row.siteId}`])),
+    organisations: organisationRows(filters, collections),
     equivalents: {
       meals,
       value: impact.foodValue,
@@ -176,6 +196,11 @@ export function downloadAdminInsightExcel(story: AdminInsightStory) {
       rows: story.sites.map((item) => [item.name, round(item.kg), item.collections, item.percent]),
     },
     {
+      name: "organisations",
+      headers: organisationHeaders,
+      rows: story.organisations.map(organisationCells),
+    },
+    {
       name: "network_by_type",
       headers: ["type", "organisations", "active", "listings", "claims", "collections", "recovered_kg"],
       rows: overview.types.map((row) => [
@@ -207,6 +232,51 @@ export function downloadAdminInsightExcel(story: AdminInsightStory) {
   );
 }
 
+const organisationHeaders = ["organisation", "type", "role", "state", "country", "sites", "collections", "kg"];
+
+function organisationCells(row: InsightOrganisationRow): (string | number)[] {
+  return [row.name, row.type, row.role, row.stateLabel, row.country, row.sites, row.collections, round(row.kg)];
+}
+
+/** CSV of every organisation matching the current filters (e.g. all charities in QLD). */
+export function downloadAdminInsightOrganisationsCsv(story: AdminInsightStory) {
+  const escape = (value: string | number) => {
+    const text = String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = [organisationHeaders, ...story.organisations.map(organisationCells)].map((row) => row.map(escape).join(","));
+  const scope = story.scopeLabel.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  downloadFile(`Saveful_Organisations_${scope}_${story.generatedAt.slice(0, 10)}.csv`, lines.join("\n"), "text/csv;charset=utf-8");
+}
+
+function organisationRows(filters: AdminFilters, collections: AdminCollection[]): InsightOrganisationRow[] {
+  const siteCounts = new Map<string, number>();
+  for (const site of listNetworkSites()) siteCounts.set(site.orgId, (siteCounts.get(site.orgId) ?? 0) + 1);
+  const activity = new Map<string, { kg: number; collections: number }>();
+  for (const row of collections) {
+    for (const id of new Set([row.orgId, row.recipientOrgId].filter(Boolean) as string[])) {
+      const current = activity.get(id) ?? { kg: 0, collections: 0 };
+      current.kg += collectionKg(row);
+      current.collections += 1;
+      activity.set(id, current);
+    }
+  }
+  return filteredNetworkOrganisations(filters)
+    .map((org) => ({
+      id: org.id,
+      name: org.name,
+      type: orgTypeLabel(org.type),
+      role: roleShortLabel(org.roles),
+      state: org.state,
+      stateLabel: org.state ? stateName(org.country, org.state) : "",
+      country: org.country,
+      sites: siteCounts.get(org.id) ?? 0,
+      collections: activity.get(org.id)?.collections ?? 0,
+      kg: activity.get(org.id)?.kg ?? 0,
+    }))
+    .sort((a, b) => b.kg - a.kg || a.name.localeCompare(b.name));
+}
+
 export function downloadAdminInsightReport(story: AdminInsightStory) {
   downloadAdminInsightPdf(story);
 }
@@ -214,7 +284,7 @@ export function downloadAdminInsightReport(story: AdminInsightStory) {
 function adminScopeLabel(filters: AdminFilters) {
   const parts = [
     filters.country !== "all" ? countryLabel(filters.country) : null,
-    filters.state !== "all" ? filters.state : null,
+    filters.state !== "all" ? stateName(filters.country === "all" ? "" : filters.country, filters.state) : null,
     filters.orgType !== "all" ? ORG_TYPES.find((item) => item.id === filters.orgType)?.label : null,
     filters.role !== "all" && filters.role !== "both"
       ? PARTICIPATION_ROLES.find((item) => item.id === filters.role)?.label

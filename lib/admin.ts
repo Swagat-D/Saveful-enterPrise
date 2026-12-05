@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { appendAdminAudit, listAdminAudit } from "@/lib/adminAudit";
+import { deriveState, stateName } from "@/lib/regions";
 import { ApiError, getAdminAppOrganisation, getEnterprise, listAdminAppActivity, listAdminAppUsers, listAdminNetworkUsers, listAdminSites, listAllOrganisationFoodListings, listEnterprises, provisionEnterprise, uploadEnterpriseLogo, type AdminApiSiteRow, type AdminAppActivityItem, type AdminAppCollectionRow, type AdminAppListingRow, type AdminAppOrganisation, type AdminAppSite, type AdminAppUser, type AdminNetworkInvite, type AdminNetworkUser, type ApiFoodListing, type EnterpriseDetail, type EnterpriseListItem, type ProvisionEnterpriseInput } from "@/lib/api";
 import { inDateRange, liveToday, parsePeriodBounds, parsePeriodKey, periodRange, previousPeriodRange, rangeForFilters, writePeriodParams, type PeriodBounds } from "@/lib/dates";
 import { calculateImpact, formatKg } from "@/lib/impact";
@@ -333,6 +334,41 @@ function site(
   return { id, orgId, name, address, status, lastActivityAt, siteCode, createdAt: createdAt ?? null };
 }
 
+// The API has no state field: derive each organisation's state from its sites'
+// addresses / postcodes (most common state wins). Cached against the source arrays.
+let stateIndexKey: unknown[] = [];
+let stateIndex = new Map<string, string>();
+
+function orgStateIndex() {
+  const key = [remoteOrgs, createdOrgs, remoteAppOrgs, remoteSites, createdSites, remoteAppSites];
+  if (key.every((item, index) => item === stateIndexKey[index])) return stateIndex;
+  const countries = new Map<string, string>();
+  for (const org of [...remoteOrgs, ...createdOrgs, ...remoteAppOrgs]) {
+    if (!countries.get(org.id)) countries.set(org.id, org.country);
+  }
+  const tallies = new Map<string, Map<string, number>>();
+  for (const row of [...remoteSites, ...createdSites, ...remoteAppSites]) {
+    const state = deriveState(countries.get(row.orgId) ?? "", row.address, row.postcode);
+    if (!state) continue;
+    const tally = tallies.get(row.orgId) ?? new Map<string, number>();
+    tally.set(state, (tally.get(state) ?? 0) + 1);
+    tallies.set(row.orgId, tally);
+  }
+  const next = new Map<string, string>();
+  for (const [orgId, tally] of tallies) {
+    next.set(orgId, [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+  }
+  stateIndex = next;
+  stateIndexKey = key;
+  return stateIndex;
+}
+
+function withState(org: AdminOrganisation): AdminOrganisation {
+  if (org.state) return org;
+  const state = orgStateIndex().get(org.id);
+  return state ? { ...org, state } : org;
+}
+
 function emit() {
   version += 1;
   listeners.forEach((listener) => listener());
@@ -475,7 +511,7 @@ export function parseAdminFilters(params: URLSearchParams): AdminFilters {
 }
 
 function cascadeAdminFilters(filters: AdminFilters): AdminFilters {
-  const orgs = listOrganisations();
+  const orgs = listNetworkOrganisations();
   const countryOk = filters.country === "all" || orgs.some((org) => org.country === filters.country);
   const country = countryOk ? filters.country : "all";
   const inCountry = orgs.filter((org) => country === "all" || org.country === country);
@@ -506,18 +542,24 @@ export function adminFiltersToQuery(filters: AdminFilters) {
 }
 
 export function adminFilterOptions(filters: AdminFilters) {
-  const orgs = listOrganisations().filter((org) => {
-    if (filters.country !== "all" && org.country !== filters.country) return false;
-    return true;
-  });
-  const countries = unique(listOrganisations().map((org) => org.country));
-  const states = unique(orgs.map((org) => org.state));
+  const all = listNetworkOrganisations();
+  const inCountry = all.filter((org) => filters.country === "all" || org.country === filters.country);
+  const countries = unique(all.map((org) => org.country).filter(Boolean)).sort();
+  const states = new Map<string, string>();
+  for (const org of inCountry) {
+    if (!org.state || states.has(org.state)) continue;
+    const name = stateName(org.country, org.state);
+    states.set(org.state, filters.country === "all" && org.country ? `${name} · ${org.country}` : name);
+  }
   return {
     countries: countries.map((id) => ({ id, name: id })),
-    states: states.map((id) => ({ id, name: id })),
-    organisations: listOrganisations()
+    states: [...states.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    organisations: all
       .filter((org) => orgMatches({ ...filters, organisationId: "all" }, org))
-      .map((org) => ({ id: org.id, name: org.name })),
+      .map((org) => ({ id: org.id, name: org.name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     pathways: PATHWAYS.map((id) => ({ id, name: PATHWAY_LABEL[id] })),
   };
 }
@@ -545,7 +587,7 @@ function mapEnterprise(row: EnterpriseListItem): AdminOrganisation {
     type: "food_business",
     roles: ["surplus_provider"],
     country: countryLabel(row.country),
-    state: row.country,
+    state: "",
     status: mapAccountStatus(row.accountStatus),
     plan: "enterprise",
     users: row.users,
@@ -578,7 +620,7 @@ function mapAppOrganisation(row: AdminAppOrganisation): AdminOrganisation {
     type,
     roles: rolesForAppOrgType(type),
     country: countryLabel(row.region ?? ""),
-    state: row.region ?? "",
+    state: "",
     status: "Active",
     plan: "standard",
     users: row.users,
@@ -982,12 +1024,12 @@ export function listOrganisations(): AdminOrganisation[] {
     .filter((org, index, rows) => rows.findIndex((item) => item.id === org.id) === index)
     .map((org) => {
       const patch = overlay[org.id];
-      return {
+      return withState({
         ...org,
         ...patch,
         status: normalizeOrgStatus(patch?.status ?? org.status),
         plan: patch?.plan ?? org.plan,
-      };
+      });
     });
 }
 
@@ -1010,7 +1052,7 @@ export function listLiveEnterprises() {
 
 export function listNetworkOrganisations() {
   const enterpriseIds = new Set(listOrganisations().map((org) => org.id));
-  return [...listOrganisations(), ...remoteAppOrgs.filter((org) => !enterpriseIds.has(org.id))];
+  return [...listOrganisations(), ...remoteAppOrgs.filter((org) => !enterpriseIds.has(org.id)).map(withState)];
 }
 
 export function listNetworkSites() {
@@ -1408,7 +1450,7 @@ export function buildOrgDirectory(filters: AdminFilters) {
       collections: collections.filter((row) => row.status === "completed").length,
       collectionsDelta: collections.filter((row) => row.status === "completed").length - previousCollections.filter((row) => row.status === "completed").length,
     },
-    territories: unique(listOrganisations().map((org) => org.state)),
+    territories: unique(listOrganisations().map((org) => org.state).filter(Boolean)),
   };
 }
 

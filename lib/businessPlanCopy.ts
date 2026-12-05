@@ -458,6 +458,11 @@ export type UpgradeOffer = {
   sites: number;
   /** "A$396" — what Complete comes to for the org each cycle. */
   newTotal: string;
+  /**
+   * The org is on an older plan that is no longer sold (Multi Site, Single Site):
+   * `current` is today's plan for the same module and scope, standing in for it.
+   */
+  legacy: boolean;
 };
 
 /**
@@ -474,7 +479,13 @@ export function planUpgradeOffer(params: {
   const { plans, currentPlan, cycle, siteCount } = params;
   if (!currentPlan || currentPlan.module === "COMPLETE") return null;
   const purchasable = plans.filter((plan) => !plan.contactSalesOnly);
-  const current = purchasable.find((plan) => plan.id === currentPlan.id);
+  const listed = purchasable.find((plan) => plan.id === currentPlan.id);
+  // An older plan that is no longer sold: compare against today's plan for the same module and scope.
+  const current =
+    listed ??
+    purchasable.find(
+      (plan) => plan.module === currentPlan.module && plan.scope === currentPlan.scope,
+    );
   if (!current) return null;
   const complete = purchasable.find((plan) => plan.module === "COMPLETE" && plan.scope === current.scope);
   if (!complete) return null;
@@ -506,5 +517,6 @@ export function planUpgradeOffer(params: {
     perSite,
     sites,
     newTotal: formatPlanPrice(completePrice * sites, complete.currency),
+    legacy: !listed,
   };
 }

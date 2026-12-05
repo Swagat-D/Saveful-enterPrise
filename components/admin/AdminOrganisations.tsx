@@ -313,7 +313,7 @@ export function AdminOrganisations() {
                     </td>
                     <td className="px-3 py-2.5 font-saveful text-sm text-gray-700">{orgTypeLabel(org.type)}</td>
                     <td className="px-3 py-2.5 font-saveful text-sm text-gray-700">{roleShortLabel(org.roles)}</td>
-                    <td className="px-3 py-2.5 font-saveful text-sm text-gray-700">{org.state}</td>
+                    <td className="px-3 py-2.5 font-saveful text-sm text-gray-700">{org.state || "—"}</td>
                     <td className="px-3 py-2.5 font-saveful text-sm tabular-nums text-gray-800">{formatCount(counts.sites)}</td>
                     <td className="px-3 py-2.5 font-saveful text-sm tabular-nums text-gray-800">{formatCount(counts.users)}</td>
                     <td className="px-3 py-2.5">
@@ -349,7 +349,7 @@ export function AdminOrganisations() {
                   </Link>
                   <p className="font-saveful text-[11px] text-gray-400">{org.enterpriseId ? `${formatEnterpriseId(org.enterpriseId)} · ${org.country}` : org.country}</p>
                   <p className="mt-1.5 font-saveful text-xs text-gray-500">
-                    {orgTypeLabel(org.type)} · {roleShortLabel(org.roles)} · {org.state}
+                    {orgTypeLabel(org.type)} · {roleShortLabel(org.roles)}{org.state ? ` · ${org.state}` : ""}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <StatusPill status={counts.activityStatus} />
