@@ -31,9 +31,9 @@ import {
 } from "@/lib/activity";
 import { useSession } from "@/lib/auth";
 import { formatCompactDateTime, formatCompactTime, formatDisplayDate, formatDisplayDateTime, formatTimeRange } from "@/lib/dates";
-import { calculateImpact, formatCount, formatKg, formatMoney } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, calculateImpact, foodValueFootnote, formatCount, formatKg, formatMoney } from "@/lib/impact";
 import { PATHWAY_LABEL } from "@/lib/networkQuery";
-import { roleHas } from "@/lib/permissions";
+import { canViewFoodValue, roleHas } from "@/lib/permissions";
 import { scopeFromUser } from "@/lib/scope";
 import type { ActivityCollectionStatus, ActivityListingStatus, RecoveryPathway } from "@/types/enterprise";
 import { cn } from "@/lib/utils";
@@ -75,7 +75,9 @@ export function CollectionDetail({ id }: { id: string }) {
   const canCancel = roleHas(user, "createListings") && OPEN_COLLECTION_STATUSES.includes(collection.status);
   const remainingKg = listing ? listingRemainingKg(listing, siblings) : 0;
   const partial = Boolean(listing && listing.quantityKg !== collection.quantityKg);
-  const measures = impactMeasures(collection.pathway, impact, completed);
+  const showFoodValue = canViewFoodValue(user);
+  const measures = impactMeasures(collection.pathway, impact, completed, showFoodValue);
+  const showsFoodValue = measures.some((item) => item.label === FOOD_VALUE_LABEL);
 
   const onCancel = () => {
     const result = cancelCollection(collection.id);
@@ -194,11 +196,19 @@ export function CollectionDetail({ id }: { id: string }) {
                   title="Impact"
                   hint={completed ? "From this completed collection" : "Available after this collection is completed"}
                 >
-                  <div className={cn("grid gap-px bg-gray-100", measures.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3")}>
+                  <div
+                    className={cn(
+                      "grid grid-cols-2 gap-px bg-gray-100",
+                      measures.length === 4 ? "sm:grid-cols-4" : measures.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2",
+                    )}
+                  >
                     {measures.map((item) => (
                       <ImpactCell key={item.label} icon={item.icon} label={item.label} value={item.value} hint={item.hint} />
                     ))}
                   </div>
+                  {showsFoodValue ? (
+                    <p className="border-t border-gray-100 px-3 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
+                  ) : null}
                 </WorkspaceSection>
 
                 {listing ? (
@@ -329,7 +339,12 @@ function plusCompleted(iso: string) {
   return new Date(new Date(iso).getTime() + 6 * 60_000).toISOString();
 }
 
-function impactMeasures(pathway: RecoveryPathway, impact: ReturnType<typeof calculateImpact>, completed: boolean) {
+function impactMeasures(
+  pathway: RecoveryPathway,
+  impact: ReturnType<typeof calculateImpact>,
+  completed: boolean,
+  showFoodValue: boolean,
+) {
   const recovered =
     pathway === "people"
       ? "Food recovered"
@@ -344,10 +359,10 @@ function impactMeasures(pathway: RecoveryPathway, impact: ReturnType<typeof calc
       ? { icon: Utensils, label: "Meals created", value: formatCount(impact.mealsCreated) }
       : null,
     { icon: Cloud, label: "CO₂ avoided", value: formatKg(impact.co2AvoidedKg) },
-    pathway === "people"
+    pathway === "people" && showFoodValue
       ? {
           icon: CircleDollarSign,
-          label: "Estimated food value",
+          label: FOOD_VALUE_LABEL,
           value: formatMoney(impact.foodValue),
           hint: completed ? "Based on completed quantity in this collection" : undefined,
         }

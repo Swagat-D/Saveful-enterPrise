@@ -30,14 +30,14 @@ import {
 import { AppPage } from "@/components/layout/AppPage";
 import { RequireCapability } from "@/components/layout/RequireCapability";
 import { useSession } from "@/lib/auth";
-import { roleHas } from "@/lib/permissions";
+import { canViewFoodValue, roleHas } from "@/lib/permissions";
 import { FilterBar, useNetworkFilters } from "@/components/network/FilterBar";
 import { Button } from "@/components/ui/button";
 import { PortalPanel } from "@/components/ui/Portal";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { CHART_COLORS, CHART_TOOLTIP } from "@/lib/demo";
 import { periodLabel } from "@/lib/dates";
-import { formatCount, formatKg, formatMoney } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, foodValueFootnote, formatCount, formatKg, formatMoney } from "@/lib/impact";
 import { useRecoveryVersion } from "@/lib/network";
 import { buildDashboardModel, filtersToQuery } from "@/lib/networkQuery";
 import { useLiveSitesVersion } from "@/lib/sitesDirectory";
@@ -67,7 +67,8 @@ function EnterpriseDashboard() {
   const query = filtersToQuery(filters);
   const reportHref = `/insights/reports/new${query}`;
 
-  const metrics = [
+  const showFoodValue = canViewFoodValue(user);
+  const allMetrics = [
     {
       label: "Food recovered",
       value: formatKg(model.metrics.foodRecovered.value),
@@ -87,7 +88,7 @@ function EnterpriseDashboard() {
       icon: Leaf,
     },
     {
-      label: "Estimated food value",
+      label: FOOD_VALUE_LABEL,
       value: formatMoney(model.metrics.foodValue.value),
       trend: model.metrics.foodValue.trend,
       icon: Wallet,
@@ -105,6 +106,7 @@ function EnterpriseDashboard() {
       icon: Recycle,
     },
   ];
+  const metrics = showFoodValue ? allMetrics : allMetrics.filter((metric) => metric.label !== FOOD_VALUE_LABEL);
 
   return (
     <AppPage
@@ -122,13 +124,16 @@ function EnterpriseDashboard() {
       <FilterBar />
 
       <section>
-        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div
+          className={`grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 ${showFoodValue ? "xl:grid-cols-6" : "xl:grid-cols-5"}`}
+        >
           {metrics.map((metric) => (
             <MetricCard key={metric.label} {...metric} />
           ))}
         </div>
         <p className="mt-2 font-saveful text-[11px] text-gray-400">
           Trend compared with the previous period
+          {showFoodValue ? ` · ${foodValueFootnote()}` : ""}
         </p>
       </section>
 

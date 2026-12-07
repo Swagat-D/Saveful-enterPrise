@@ -22,10 +22,10 @@ import { NetworkPerformance } from "@/components/insights/NetworkPerformance";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { useSession } from "@/lib/auth";
-import { roleHas } from "@/lib/permissions";
+import { canViewFoodValue, roleHas } from "@/lib/permissions";
 import { periodLabel } from "@/lib/dates";
 import { CHART_COLORS, CHART_TOOLTIP } from "@/lib/demo";
-import { formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, foodValueFootnote, formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
 import {
   EMPTY_INSIGHTS_FILTERS,
   INSIGHTS_METRICS,
@@ -63,7 +63,12 @@ export function InsightsWorkspace() {
   const structureVersion = useOrgStructureVersion();
   const sitesVersion = useLiveSitesVersion();
   const recoveryVersion = useRecoveryVersion();
-  const filters = useMemo(() => parseInsightsFilters(searchParams), [searchParams]);
+  const showFoodValue = canViewFoodValue(user);
+  const filters = useMemo(() => {
+    const parsed = parseInsightsFilters(searchParams);
+    // ?metric=value in a shared link must not reveal food value to roles that cannot see it.
+    return !showFoodValue && parsed.metric === "value" ? { ...parsed, metric: "food" as const } : parsed;
+  }, [searchParams, showFoodValue]);
   const options = useMemo(
     () => filterOptions(demoNetworkSites, scope, filters),
     [scope, filters, structureVersion, sitesVersion],
@@ -226,6 +231,8 @@ export function InsightsPanels({
   onUpdate: (patch: Partial<InsightsFilters>) => void;
   compact?: boolean;
 }) {
+  const showFoodValue = canViewFoodValue(useSession());
+  const metricOptions = showFoodValue ? INSIGHTS_METRICS : INSIGHTS_METRICS.filter((item) => item.id !== "value");
   const [showAllFoods, setShowAllFoods] = useState(false);
   const [showAllOrgs, setShowAllOrgs] = useState(false);
   const foods = showAllFoods ? model.foods : model.foods.slice(0, 5);
@@ -252,14 +259,17 @@ export function InsightsPanels({
       )}
 
       <WorkspaceSection title="Impact" hint={model.periodLabel}>
-        <div className="grid grid-cols-2 gap-px bg-gray-100 sm:grid-cols-3 xl:grid-cols-6">
+        <div className={cn("grid grid-cols-2 gap-px bg-gray-100 sm:grid-cols-3", showFoodValue ? "xl:grid-cols-6" : "xl:grid-cols-5")}>
           <MetricCell label="Food recovered" value={formatKg(model.impact.foodKg)} />
           <MetricCell label="Meals created" value={formatCount(model.impact.mealsCreated)} />
           <MetricCell label="CO₂ avoided" value={formatKg(model.impact.co2AvoidedKg)} />
-          <MetricCell label="Estimated food value" value={formatMoney(model.impact.foodValue)} />
+          {showFoodValue ? <MetricCell label={FOOD_VALUE_LABEL} value={formatMoney(model.impact.foodValue)} /> : null}
           <MetricCell label="Completed collections" value={formatCount(model.impact.collectionsCompleted)} />
           <MetricCell label="Organisations supported" value={formatCount(model.impact.organisationsSupported)} />
         </div>
+        {showFoodValue ? (
+          <p className="border-t border-gray-100 px-3.5 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
+        ) : null}
       </WorkspaceSection>
 
       <div className={cn("grid gap-4", compact ? "lg:grid-cols-1" : "xl:grid-cols-3")}>
@@ -295,7 +305,7 @@ export function InsightsPanels({
               onChange={(event) => onUpdate({ metric: event.target.value as InsightsMetric })}
               className="h-8 max-w-[11rem] rounded-lg border border-black/[0.06] bg-white px-2 font-saveful text-xs outline-none"
             >
-              {INSIGHTS_METRICS.map((item) => (
+              {metricOptions.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
@@ -344,8 +354,7 @@ export function InsightsPanels({
 
       <p className="px-1 font-saveful text-[11px] leading-relaxed text-gray-400">
         Impact uses Saveful conversion factors: 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg; CO₂ avoided = {IMPACT.CO2_PER_KG} kg
-        per kg food; estimated value = ${IMPACT.FOOD_VALUE_PER_KG} per kg. Dashboard, Insights and generated reports use
-        the same recovery data and methodology.
+        per kg food. Dashboard, Insights and generated reports use the same recovery data and methodology.
       </p>
     </div>
   );

@@ -99,13 +99,31 @@ function willSendSiteAdminInvitation(
   mode: "create" | "edit",
   liveSite?: OrganizationSite,
   site?: OrganizationSite,
+  resendPending = false,
 ) {
   if (values.adminMode !== "invite") return false;
   const nextEmail = values.inviteEmail.trim().toLowerCase();
   if (!nextEmail) return false;
   if (mode !== "edit") return true;
   const currentEmail = currentSiteAdminEmail(liveSite, site);
-  return !currentEmail || nextEmail !== currentEmail;
+  return !currentEmail || nextEmail !== currentEmail || resendPending;
+}
+
+/**
+ * Editing a site whose Site Admin was invited but never activated (e.g. the link
+ * expired): the email matches the current contact, yet no member holds the site.
+ */
+function isPendingSiteAdmin(
+  values: SiteFormValues,
+  mode: "create" | "edit",
+  liveSite?: OrganizationSite,
+  site?: OrganizationSite,
+) {
+  if (mode !== "edit" || values.adminMode !== "invite") return false;
+  const nextEmail = values.inviteEmail.trim().toLowerCase();
+  const currentEmail = currentSiteAdminEmail(liveSite, site);
+  const managerId = liveSite?.managerUserId || site?.managerUserId || "";
+  return Boolean(nextEmail && currentEmail && nextEmail === currentEmail && !managerId);
 }
 
 function memberForEmail(email: string, users: AssignableUser[]) {
@@ -173,6 +191,8 @@ export function SiteForm({
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [formError, setFormError] = useState("");
   const [existingMemberNotice, setExistingMemberNotice] = useState("");
+  // Explicit opt-in so ordinary edits never re-email a pending Site Admin.
+  const [resendPendingInvite, setResendPendingInvite] = useState(false);
   const [pickingUser, setPickingUser] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
   const [draftSaving, setDraftSaving] = useState(false);
@@ -424,6 +444,7 @@ export function SiteForm({
   };
 
   const startInviteNewUser = () => {
+    setResendPendingInvite(true);
     setValues((prev) => ({
       ...prev,
       adminMode: "invite",
@@ -500,7 +521,8 @@ export function SiteForm({
       if (values.adminMode === "invite") {
         const nextEmail = values.inviteEmail.trim().toLowerCase();
         const alreadyThisManager = Boolean(currentEmail && nextEmail === currentEmail);
-        if (!alreadyThisManager) {
+        const resendToPending = alreadyThisManager && resendPendingInvite && !currentManagerId;
+        if (!alreadyThisManager || resendToPending) {
           const invite = {
             firstName: values.inviteFirstName.trim(),
             lastName: values.inviteLastName.trim(),
@@ -628,8 +650,16 @@ export function SiteForm({
             : null;
         })()
       : contactFromSiteAdmin(values);
-  const inviting = willSendSiteAdminInvitation(values, mode, liveSite, site);
-  const submitLabel = saving ? "Saving…" : inviting ? "Save site & send invitation" : "Save site";
+  const pendingSiteAdmin = isPendingSiteAdmin(values, mode, liveSite, site);
+  const resending = pendingSiteAdmin && resendPendingInvite;
+  const inviting = willSendSiteAdminInvitation(values, mode, liveSite, site, resending);
+  const submitLabel = saving
+    ? "Saving…"
+    : resending
+      ? "Save site & resend invitation"
+      : inviting
+        ? "Save site & send invitation"
+        : "Save site";
   const Shell = isAdmin ? AdminPortalShell : PortalShell;
   const selectedEnterprise = organisations.find((org) => org.id === organisationId);
 
@@ -914,10 +944,30 @@ export function SiteForm({
                         className={inputClass}
                       />
                     </Field>
+                    {pendingSiteAdmin ? (
+                      <label className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 sm:col-span-2">
+                        <input
+                          type="checkbox"
+                          checked={resendPendingInvite}
+                          onChange={(event) => setResendPendingInvite(event.target.checked)}
+                          className="mt-0.5 h-4 w-4 accent-saveful-green"
+                        />
+                        <span className="font-saveful text-xs leading-5 text-amber-900">
+                          <span className="font-saveful-semibold">
+                            {values.inviteEmail.trim()} has not accepted their invitation yet.
+                          </span>{" "}
+                          Tick to send a new invitation when you save. Any earlier link stops working.
+                        </span>
+                      </label>
+                    ) : null}
                     <p className="font-saveful text-xs text-gray-500 sm:col-span-2">
-                      {inviting
-                        ? "These details are saved as the site contact. They set their own password from the invitation email."
-                        : "Site details will be saved. An invitation is only sent if you change the Site Admin email to a new person."}
+                      {resending
+                        ? "A fresh invitation email will be sent when you save. They set their own password from it."
+                        : inviting
+                          ? "These details are saved as the site contact. They set their own password from the invitation email."
+                          : pendingSiteAdmin
+                            ? "Site details will be saved. No invitation email is sent unless you tick the box above."
+                            : "Site details will be saved. An invitation is only sent if you change the Site Admin email to a new person."}
                     </p>
                   </div>
                 ) : null}

@@ -29,7 +29,7 @@ import { useSession } from "@/lib/auth";
 import { CHART_COLORS, CHART_TOOLTIP } from "@/lib/demo";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
 import { formatDisplayDate, periodLabel } from "@/lib/dates";
-import { calculateImpact, formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, calculateImpact, foodValueFootnote, formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
 import { INSIGHTS_METRICS, INSIGHTS_PATHWAYS, type InsightsMetric } from "@/lib/insights";
 import { formatLastActivity } from "@/lib/networkRules";
 import { PATHWAY_COLORS } from "@/lib/networkQuery";
@@ -298,7 +298,7 @@ function OverviewTab({
     { label: "Food recovered", value: formatKg(impact.foodKg) },
     { label: "Meals created", value: formatCount(impact.mealsCreated) },
     { label: "CO₂ avoided", value: formatKg(impact.co2AvoidedKg) },
-    { label: "Food value", value: formatMoney(impact.foodValue) },
+    { label: FOOD_VALUE_LABEL, value: formatMoney(impact.foodValue) },
     { label: "Collections", value: formatCount(impact.collections) },
     { label: "Organisations", value: formatCount(impact.organisations) },
   ];
@@ -334,6 +334,7 @@ function OverviewTab({
             </div>
           ))}
         </div>
+        <p className="border-t border-gray-100 px-3 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
       </OverviewSection>
 
       <div className="grid gap-4 lg:grid-cols-12">
@@ -600,10 +601,11 @@ function InsightsTab({ siteId, query }: { siteId: string; query: string }) {
           <MetricCell label="Food recovered" value={formatKg(displayImpact.foodKg)} />
           <MetricCell label="Meals created" value={formatCount(displayImpact.mealsCreated)} />
           <MetricCell label="CO₂ avoided" value={formatKg(displayImpact.co2AvoidedKg)} />
-          <MetricCell label="Estimated food value" value={formatMoney(displayImpact.foodValue)} />
+          <MetricCell label={FOOD_VALUE_LABEL} value={formatMoney(displayImpact.foodValue)} />
           <MetricCell label="Completed collections" value={formatCount(displayImpact.collections)} />
           <MetricCell label="Organisations supported" value={formatCount(displayImpact.organisations)} />
         </div>
+          <p className="border-t border-gray-100 px-3.5 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
       </OverviewSection>
 
       <div className="grid gap-4">
@@ -788,8 +790,7 @@ function InsightsTab({ siteId, query }: { siteId: string; query: string }) {
 
       <p className="px-1 font-saveful text-[11px] leading-relaxed text-gray-400">
         Impact uses Saveful conversion factors: 1 meal = {IMPACT.MEAL_WEIGHT_KG} kg; CO₂ avoided = {IMPACT.CO2_PER_KG} kg per kg
-        food; estimated value = ${IMPACT.FOOD_VALUE_PER_KG} per kg. Dashboard, Insights and generated reports use the same
-        recovery data and methodology.
+        food. Dashboard, Insights and generated reports use the same recovery data and methodology.
       </p>
     </div>
   );

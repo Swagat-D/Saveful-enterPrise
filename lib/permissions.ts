@@ -96,6 +96,16 @@ export function sessionRole(user: SessionUser | null): EnterpriseRole | null {
   return user.isHeadAdmin ? "enterprise_super_admin" : null;
 }
 
+/**
+ * Estimated food value is commercially sensitive: in the Enterprise portal only
+ * Enterprise Super Admins see it. Saveful platform admins always do.
+ */
+export function canViewFoodValue(user: SessionUser | null) {
+  // Saveful platform admins (e.g. info@saveful.com) see it everywhere, whatever portal they are in.
+  if (user?.portal === "admin" || user?.platformRole === "PLATFORM_ADMIN") return true;
+  return sessionRole(user) === "enterprise_super_admin";
+}
+
 export function capabilitiesForRole(role: EnterpriseRole) {
   return ROLE_CAPS[role];
 }

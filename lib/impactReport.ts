@@ -1,5 +1,5 @@
 import { getOrganization } from "@/lib/organization";
-import { calculateImpact, formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, calculateImpact, foodValueFootnote, formatCount, formatKg, formatMoney, IMPACT } from "@/lib/impact";
 import {
   buildInsightsModel,
   EMPTY_INSIGHTS_FILTERS,
@@ -36,6 +36,8 @@ export type ReportPayload = {
   periodLabel: string;
   format: ReportFormat;
   sections: ReportSection[];
+  /** False for roles that may not see estimated food value; it is then left out entirely. */
+  includeFoodValue: boolean;
   insights: InsightsModel;
   network: NetworkPerformanceModel;
   sites: {
@@ -77,6 +79,7 @@ export function buildReportPayload(input: {
   sections: ReportSection[];
   format: ReportFormat;
   organisation: string;
+  includeFoodValue: boolean;
 }): ReportPayload {
   const insights = buildInsightsModel(input.filters, input.scope, input.range);
   const network = buildNetworkPerformanceModel(input.filters, input.scope, input.range);
@@ -91,6 +94,7 @@ export function buildReportPayload(input: {
     periodLabel: insights.periodLabel,
     format: input.format,
     sections: input.sections,
+    includeFoodValue: input.includeFoodValue,
     insights,
     network,
     sites,
@@ -163,7 +167,7 @@ export function downloadReportExcel(payload: ReportPayload) {
         ["period", payload.periodLabel],
         ["meal_weight_kg", IMPACT.MEAL_WEIGHT_KG],
         ["co2_per_kg", IMPACT.CO2_PER_KG],
-        ["food_value_per_kg", IMPACT.FOOD_VALUE_PER_KG],
+        ...(payload.includeFoodValue ? [["food_value_per_kg", IMPACT.FOOD_VALUE_PER_KG] as (string | number)[]] : []),
       ],
     },
   ];
@@ -176,7 +180,9 @@ export function downloadReportExcel(payload: ReportPayload) {
         ["food_kg", round(payload.insights.impact.foodKg)],
         ["meals_created", round(payload.insights.impact.mealsCreated, 2)],
         ["co2_avoided_kg", round(payload.insights.impact.co2AvoidedKg)],
-        ["food_value", round(payload.insights.impact.foodValue, 2)],
+        ...(payload.includeFoodValue
+          ? [["food_value", round(payload.insights.impact.foodValue, 2)] as (string | number)[]]
+          : []),
         ["collections", payload.insights.impact.collectionsCompleted],
         ["organisations", payload.insights.impact.organisationsSupported],
       ],
@@ -296,7 +302,9 @@ export function downloadReportPdf(payload: ReportPayload) {
         ["Food recovered", formatKg(insights.impact.foodKg)],
         ["Meals created", formatCount(insights.impact.mealsCreated)],
         ["CO₂ avoided", formatKg(insights.impact.co2AvoidedKg)],
-        ["Estimated food value", formatMoney(insights.impact.foodValue)],
+        ...(payload.includeFoodValue
+          ? [[FOOD_VALUE_LABEL, formatMoney(insights.impact.foodValue)] as [string, string]]
+          : []),
         ["Completed collections", formatCount(insights.impact.collectionsCompleted)],
         ["Organisations supported", formatCount(insights.impact.organisationsSupported)],
       ],
@@ -384,7 +392,7 @@ export function downloadReportPdf(payload: ReportPayload) {
       ["Period", payload.periodLabel],
     ],
     blocks,
-    footer: `Impact uses centrally managed Saveful conversion factors: 1 meal = ${IMPACT.MEAL_WEIGHT_KG} kg; CO₂ avoided = ${IMPACT.CO2_PER_KG} kg per kg food; estimated value = ${formatMoney(IMPACT.FOOD_VALUE_PER_KG)} per kg. Figures reconcile with Insights for the same scope and period.`,
+    footer: `Impact uses centrally managed Saveful conversion factors: 1 meal = ${IMPACT.MEAL_WEIGHT_KG} kg; CO₂ avoided = ${IMPACT.CO2_PER_KG} kg per kg food.${payload.includeFoodValue ? ` ${foodValueFootnote()}.` : ""} Figures reconcile with Insights for the same scope and period.`,
     logoDataUrl: payload.logoDataUrl,
   });
 }

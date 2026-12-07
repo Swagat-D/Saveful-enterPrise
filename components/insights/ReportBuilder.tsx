@@ -7,6 +7,7 @@ import { Building2, Calendar, Check, FileSpreadsheet, FileText, List } from "luc
 import { PortalPageShell } from "@/components/ui/Portal";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { useSession } from "@/lib/auth";
+import { canViewFoodValue } from "@/lib/permissions";
 import { recordNotificationEvent } from "@/lib/notifications";
 import { getOrganization, useOrganizationVersion } from "@/lib/organization";
 import { formatDisplayDate, periodLabel, periodRange } from "@/lib/dates";
@@ -100,8 +101,9 @@ export function ReportBuilder() {
         sections,
         format,
         organisation: organization.name,
+        includeFoodValue: canViewFoodValue(user),
       }),
-    [filters, scope, range, sections, format, organization.name],
+    [filters, scope, range, sections, format, organization.name, user],
   );
 
   const backHref = `/insights${insightsFiltersToQuery(incoming)}`;
@@ -144,6 +146,7 @@ export function ReportBuilder() {
       sections,
       format,
       organisation: organization.name,
+      includeFoodValue: canViewFoodValue(user),
     });
     await wait(220);
     try {

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { appendAdminAudit, listAdminAudit } from "@/lib/adminAudit";
 import { deriveState, stateName } from "@/lib/regions";
-import { ApiError, getAdminAppOrganisation, getEnterprise, listAdminAppActivity, listAdminAppUsers, listAdminNetworkUsers, listAdminSites, listAllOrganisationFoodListings, listEnterprises, provisionEnterprise, uploadEnterpriseLogo, type AdminApiSiteRow, type AdminAppActivityItem, type AdminAppCollectionRow, type AdminAppListingRow, type AdminAppOrganisation, type AdminAppSite, type AdminAppUser, type AdminNetworkInvite, type AdminNetworkUser, type ApiFoodListing, type EnterpriseDetail, type EnterpriseListItem, type ProvisionEnterpriseInput } from "@/lib/api";
+import { ApiError, getAdminAppOrganisation, getEnterprise, listAdminAppActivity, listAdminAppUsers, listAdminNetworkUsers, listAdminSites, listAllOrganisationFoodListings, listEnterprises, provisionEnterprise, uploadEnterpriseLogo, type AdminApiSiteRow, type AdminAppActivityItem, type AdminAppCollectionRow, type AdminAppListingRow, type AdminAppOrganisation, type AdminAppSite, type AdminAppUser, type AdminNetworkInvite, type AdminNetworkUser, type ApiFoodListing, type EnterpriseDetail, type EnterpriseInviteRow, type EnterpriseListItem, type ProvisionEnterpriseInput } from "@/lib/api";
 import { inDateRange, liveToday, parsePeriodBounds, parsePeriodKey, periodRange, previousPeriodRange, rangeForFilters, writePeriodParams, type PeriodBounds } from "@/lib/dates";
 import { calculateImpact, formatKg } from "@/lib/impact";
 import { demoUsers } from "@/lib/demo";
@@ -255,6 +255,10 @@ export type AdminOrgUser = {
   status: "Active" | "Invited" | "Deactivated";
   lastActiveAt: string | null;
   joinedAt?: string | null;
+  /** Set on rows that are still an invitation (not yet a member). */
+  invitationId?: number;
+  invitationExpiresAt?: string | null;
+  invitationExpired?: boolean;
   siteIds?: string[];
   groupIds?: string[];
   territoryIds?: string[];
@@ -984,12 +988,22 @@ function mapOrgUser(
   };
 }
 
+function mapInvitedOrgUser(orgId: string, row: EnterpriseInviteRow): AdminOrgUser {
+  const expiresAt = row.expiresAt ?? null;
+  return {
+    ...mapOrgUser(orgId, { ...row, id: `invite-${row.id}` }, "Invited"),
+    invitationId: row.id,
+    invitationExpiresAt: expiresAt,
+    invitationExpired: Boolean(row.expired || (expiresAt && new Date(expiresAt).getTime() <= Date.now())),
+  };
+}
+
 function storeOrgUsers(orgId: string, members: AdminNetworkUser[], invitations: AdminNetworkInvite[]) {
   const mapped = members.map((row) => mapOrgUser(orgId, row, mapMemberStatus(row.status)));
   const seen = new Set(mapped.map((row) => row.email.toLowerCase()));
   const invited = invitations
     .filter((row) => !seen.has(row.email.toLowerCase()))
-    .map((row) => mapOrgUser(orgId, { ...row, id: `invite-${row.id}` }, "Invited"));
+    .map((row) => mapInvitedOrgUser(orgId, row));
   remoteOrgUsers[orgId] = [...mapped, ...invited];
 }
 
@@ -2286,7 +2300,7 @@ export async function refreshOrganisationDetail(orgId: string, options?: { listi
   const seen = new Set(members.map((row) => row.email.toLowerCase()));
   const invited: AdminOrgUser[] = (detail.invitations ?? [])
     .filter((row) => !seen.has(row.email.toLowerCase()))
-    .map((row) => mapOrgUser(orgId, { ...row, id: `invite-${row.id}` }, "Invited"));
+    .map((row) => mapInvitedOrgUser(orgId, row));
   const hasUserPayload = Array.isArray(detail.users) || Array.isArray(detail.invitations);
   remoteOrgUsers[orgId] =
     members.length || invited.length

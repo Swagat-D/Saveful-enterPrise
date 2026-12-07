@@ -31,9 +31,9 @@ import {
 } from "@/lib/activity";
 import { useSession } from "@/lib/auth";
 import { formatCompactDateTime, formatDisplayDateTime, formatTimeRange } from "@/lib/dates";
-import { calculateImpact, formatCount, formatKg, formatMoney } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, calculateImpact, foodValueFootnote, formatCount, formatKg, formatMoney } from "@/lib/impact";
 import { PATHWAY_LABEL } from "@/lib/networkQuery";
-import { roleHas } from "@/lib/permissions";
+import { canViewFoodValue, roleHas } from "@/lib/permissions";
 import { scopeFromUser } from "@/lib/scope";
 import type { ActivityCollection, ActivityCollectionStatus, ActivityListingStatus } from "@/types/enterprise";
 import { cn } from "@/lib/utils";
@@ -186,12 +186,17 @@ export function ListingDetail({ id }: { id: string }) {
                   title="Impact"
                   hint={impactKg > 0 ? "From completed collections" : "Available after a collection is completed"}
                 >
-                  <div className="grid grid-cols-2 gap-px bg-gray-100 sm:grid-cols-4">
+                  <div className={`grid grid-cols-2 gap-px bg-gray-100 ${canViewFoodValue(user) ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
                     <ImpactCell icon={Leaf} label="Food recovered" value={formatKg(impact.foodKg)} />
                     <ImpactCell icon={Utensils} label="Meals created" value={formatCount(impact.mealsCreated)} />
                     <ImpactCell icon={Cloud} label="CO₂ avoided" value={formatKg(impact.co2AvoidedKg)} />
-                    <ImpactCell icon={CircleDollarSign} label="Estimated food value" value={formatMoney(impact.foodValue)} />
+                    {canViewFoodValue(user) ? (
+                      <ImpactCell icon={CircleDollarSign} label={FOOD_VALUE_LABEL} value={formatMoney(impact.foodValue)} />
+                    ) : null}
                   </div>
+                  {canViewFoodValue(user) ? (
+                    <p className="border-t border-gray-100 px-3 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
+                  ) : null}
                 </WorkspaceSection>
               </div>
 

@@ -13,15 +13,15 @@ import { PortalShell } from "@/components/layout/PortalShell";
 import { StatusBadge } from "@/components/ui/Portal";
 import { UsersDirectory } from "@/components/users/UsersDirectory";
 import { periodLabel } from "@/lib/dates";
-import { formatCount, formatKg, formatMoney } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, foodValueFootnote, formatCount, formatKg, formatMoney } from "@/lib/impact";
 import { impactFromTransactions, recoveryPathways, scopedTransactions } from "@/lib/networkQuery";
-import { sessionRole, sitePermissions } from "@/lib/permissions";
+import { canViewFoodValue, sessionRole, sitePermissions } from "@/lib/permissions";
 import { setSiteStatus, useSiteStatus } from "@/lib/siteLifecycle";
 import { parseSiteTab, SITE_TABS, siteOperations, siteRecoveryRows, type SiteTab } from "@/lib/siteWorkspace";
 import { resolveSite, useOrgStructureVersion } from "@/lib/orgStructure";
 import { formatSiteAddress } from "@/lib/siteForm";
 import { lookupLabel } from "@/lib/sitesDirectory";
-import type { SessionUser } from "@/lib/auth";
+import { useSession, type SessionUser } from "@/lib/auth";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
 import type { AccessScope, OrganizationSite, PeriodKey } from "@/types/enterprise";
 import { cn } from "@/lib/utils";
@@ -218,6 +218,7 @@ function OverviewTab({
   onViewActivity: () => void;
   ops: ReturnType<typeof siteOperations>;
 }) {
+  const user = useSession();
   const filters = useMemo(
     () => ({
       groupId: "all" as const,
@@ -235,11 +236,12 @@ function OverviewTab({
   const pathways = recoveryPathways(rows);
   const recent = siteRecoveryRows(site.id, period, 5, { from, to });
 
+  const showFoodValue = canViewFoodValue(user);
   const metrics = [
     { label: "Food recovered", value: formatKg(impact.foodKg) },
     { label: "Meals created", value: formatCount(impact.mealsCreated) },
     { label: "CO₂ avoided", value: formatKg(impact.co2AvoidedKg) },
-    { label: "Food value", value: formatMoney(impact.foodValue) },
+    ...(showFoodValue ? [{ label: FOOD_VALUE_LABEL, value: formatMoney(impact.foodValue) }] : []),
     { label: "Collections", value: formatCount(impact.collectionsCompleted) },
     { label: "Organisations", value: formatCount(impact.organisationsSupported) },
   ];
@@ -256,7 +258,7 @@ function OverviewTab({
   return (
     <div className="space-y-4">
       <OverviewSection title="Site impact" hint={periodLabel(period)}>
-        <div className="grid grid-cols-2 gap-px bg-gray-100 sm:grid-cols-3 xl:grid-cols-6">
+        <div className={`grid grid-cols-2 gap-px bg-gray-100 sm:grid-cols-3 ${showFoodValue ? "xl:grid-cols-6" : "xl:grid-cols-5"}`}>
           {metrics.map((metric) => (
             <div key={metric.label} className="bg-white px-3 py-3 first:rounded-none">
               <p className="font-saveful-bold text-[1.05rem] tabular-nums leading-none text-gray-900">
@@ -266,6 +268,9 @@ function OverviewTab({
             </div>
           ))}
         </div>
+        {showFoodValue ? (
+          <p className="border-t border-gray-100 px-3 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
+        ) : null}
       </OverviewSection>
 
       <div className="grid gap-4 lg:grid-cols-12">

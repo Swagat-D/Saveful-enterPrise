@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Search, UserPlus, X } from "lucide-react";
 import { StatusPill, TablePager, type PageSize } from "@/components/admin/AdminChrome";
-import { inviteAdminEnterpriseUser, setAdminEnterpriseUserRole } from "@/lib/api";
+import { inviteAdminEnterpriseUser, resendAdminEnterpriseInvite, setAdminEnterpriseUserRole } from "@/lib/api";
 import {
   EMPTY_ADMIN_FILTERS,
   EMPTY_ADMIN_SITES_FILTERS,
@@ -41,6 +41,12 @@ function errorText(err: unknown, fallback: string) {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
+function formatInviteDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
 function isViewOnly(row: AdminOrgUser) {
   return /enterprise admin/i.test(row.role) && !/super/i.test(row.role);
 }
@@ -72,7 +78,24 @@ export function AdminOrgUsers({ orgId, orgName, users }: { orgId: string; orgNam
   const [editing, setEditing] = useState<AdminOrgUser | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [search, setSearch] = useState("");
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const sites = useOrgSites(orgId);
+
+  const resend = (row: AdminOrgUser) => {
+    if (!row.invitationId || resendingId) return;
+    setNotice(null);
+    setResendingId(row.id);
+    resendAdminEnterpriseInvite(orgId, row.invitationId)
+      .then(() => {
+        setNotice({
+          tone: "ok",
+          text: `New invitation sent to ${row.email}. Any earlier link no longer works. Ask them to check spam if it has not arrived within a few minutes.`,
+        });
+        return refreshOrganisationDetail(orgId, { listings: false }).catch(() => undefined);
+      })
+      .catch((err) => setNotice({ tone: "error", text: errorText(err, `Could not resend the invitation to ${row.email}.`) }))
+      .finally(() => setResendingId(null));
+  };
 
   const query = search.trim().toLowerCase();
   const filtered = query
@@ -173,7 +196,12 @@ export function AdminOrgUsers({ orgId, orgName, users }: { orgId: string; orgNam
                     {reach ? <p className="max-w-[260px] truncate font-saveful text-xs text-gray-400">Can see: {reach}</p> : null}
                   </td>
                   <td className="px-3.5 py-2.5">
-                    <StatusPill status={row.status} />
+                    <StatusPill status={row.invitationExpired ? "Expired" : row.status} />
+                    {row.invitationId && row.invitationExpiresAt ? (
+                      <p className="mt-0.5 font-saveful text-[11px] text-gray-400">
+                        {row.invitationExpired ? "Link expired" : "Link expires"} {formatInviteDate(row.invitationExpiresAt)}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-3.5 py-2.5 text-right">
                     {editable ? (
@@ -186,6 +214,20 @@ export function AdminOrgUsers({ orgId, orgName, users }: { orgId: string; orgNam
                         className="h-8 rounded-lg border border-black/[0.06] bg-[#F7F6F2] px-2.5 font-saveful-semibold text-xs text-gray-700 hover:bg-[#EFEDE6]"
                       >
                         Change access
+                      </button>
+                    ) : row.invitationId ? (
+                      <button
+                        type="button"
+                        disabled={resendingId != null}
+                        onClick={() => resend(row)}
+                        className={cn(
+                          "h-8 rounded-lg px-2.5 font-saveful-semibold text-xs disabled:opacity-60",
+                          row.invitationExpired
+                            ? "bg-saveful-green text-white hover:bg-saveful-green/90"
+                            : "border border-black/[0.06] bg-[#F7F6F2] text-gray-700 hover:bg-[#EFEDE6]",
+                        )}
+                      >
+                        {resendingId === row.id ? "Sending…" : "Resend invitation"}
                       </button>
                     ) : (
                       <span className="font-saveful text-xs text-gray-400">Awaiting activation</span>

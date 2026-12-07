@@ -57,7 +57,7 @@ import { useSession } from "@/lib/auth";
 import { CHART_TOOLTIP } from "@/lib/demo";
 import { PeriodFilter } from "@/components/filters/PeriodFilter";
 import { formatDisplayDate, periodLabel } from "@/lib/dates";
-import { calculateImpact, formatCount, formatKg, formatMoney } from "@/lib/impact";
+import { FOOD_VALUE_LABEL, calculateImpact, foodValueFootnote, formatCount, formatKg, formatMoney } from "@/lib/impact";
 import { PathwayDonut } from "@/components/admin/PathwayDonut";
 import type { PeriodKey, RecoveryPathway } from "@/types/enterprise";
 import { cn } from "@/lib/utils";
@@ -380,10 +380,11 @@ function OverviewTab({
             <ImpactRow label="Edible food recovered" value={formatKg(allTime.edibleKg)} />
             <ImpactRow label="Meals created" value={formatCount(allTime.meals)} />
             <ImpactRow label="Livestock feed" value={formatKg(allTime.livestockKg)} />
-            <ImpactRow label="Estimated food value" value={formatMoney(allTime.value)} />
+            <ImpactRow label={FOOD_VALUE_LABEL} value={formatMoney(allTime.value)} />
             <ImpactRow label="Total collections" value={formatCount(allTime.collections)} />
             <ImpactRow label="Since joined Saveful" value={formatDisplayDate(model.profile.joinedAt)} />
           </dl>
+          <p className="border-t border-gray-100 px-3.5 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
         </AdminSection>
         <AdminSection title="Collections over time">
           <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
@@ -544,9 +545,10 @@ function InsightsTab({
           <ImpactRow label="Edible food recovered" value={formatKg(edibleKg)} />
           <ImpactRow label="Meals created" value={formatCount(calculateImpact(edibleKg).mealsCreated)} />
           <ImpactRow label="Livestock feed" value={formatKg(kgFor("livestock"))} />
-          <ImpactRow label="Estimated food value" value={formatMoney(impact.foodValue)} />
+          <ImpactRow label={FOOD_VALUE_LABEL} value={formatMoney(impact.foodValue)} />
           <ImpactRow label="Collections" value={formatCount(rows.reduce((sum, item) => sum + item.collections, 0))} />
         </dl>
+          <p className="border-t border-gray-100 px-3.5 py-2 font-saveful text-[11px] text-gray-400">{foodValueFootnote()}</p>
       </AdminSection>
     </div>
   );

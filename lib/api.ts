@@ -338,6 +338,14 @@ export function inviteAdminEnterpriseUser(
   );
 }
 
+/** Platform admin: send a fresh link for a pending or expired Enterprise invitation. */
+export function resendAdminEnterpriseInvite(organisationId: string | number, invitationId: number) {
+  return apiFetch<{ message: string; expiresAt?: string }>(
+    `/admin/enterprise/${organisationId}/invites/${invitationId}/resend`,
+    { method: "POST", auth: true },
+  );
+}
+
 export function setAdminEnterpriseUserRole(
   organisationId: string | number,
   userId: number,
@@ -949,6 +957,7 @@ export type EnterpriseInviteRow = {
   role: string;
   roleLabel?: string;
   status: "INVITED" | string;
+  expired?: boolean;
   invitationSentAt?: string;
   expiresAt?: string;
   siteAdminForSiteId?: number | null;

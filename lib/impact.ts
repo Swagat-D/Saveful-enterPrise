@@ -51,6 +51,24 @@ export function formatMoney(value: number) {
   }).format(Math.round(value));
 }
 
+/** Money to the cent, e.g. the per-kg food value rate ($14.64). */
+export function formatMoneyExact(value: number) {
+  const org = getOrganization();
+  return new Intl.NumberFormat(organizationLocale(org), {
+    style: "currency",
+    currency: org.currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+/** Label for food value everywhere it is shown; the asterisk points to FOOD_VALUE_FOOTNOTE. */
+export const FOOD_VALUE_LABEL = "Estimated food value*";
+
+export function foodValueFootnote() {
+  return `*Based on average price of food per kg = ${formatMoneyExact(IMPACT.FOOD_VALUE_PER_KG)}`;
+}
+
 export function formatCount(value: number) {
   return Math.round(value).toLocaleString(organizationLocale());
 }
