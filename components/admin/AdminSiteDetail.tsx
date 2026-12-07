@@ -22,7 +22,7 @@ import { AdminSection, StatusPill, useAdminFilters } from "@/components/admin/Ad
 import { PortalPageShell, StatusBadge } from "@/components/ui/Portal";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { buildSiteDetail, getSite, orgTypeLabel, participationLabel, refreshEnterpriseUsers, refreshOrganisationListings, refreshSites, updateSiteStatus, useAdminVersion } from "@/lib/admin";
-import { inviteAdminSiteUser } from "@/lib/api";
+import { inviteAdminSiteUser, resendAdminEnterpriseInvite } from "@/lib/api";
 import { formatSiteAddress } from "@/lib/siteForm";
 import { useAdminAuditVersion } from "@/lib/adminAudit";
 import { useSession } from "@/lib/auth";
@@ -843,6 +843,30 @@ function AccessTab({ model }: { model: NonNullable<ReturnType<typeof buildSiteDe
   };
   const invited = rows.filter((row) => row.status === "Invited").length;
   const active = rows.filter((row) => row.status === "Active").length;
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [rowMessage, setRowMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  const resend = async (row: (typeof rows)[number]) => {
+    if (!row.invitationId || resendingId) return;
+    setNotice("");
+    setRowMessage(null);
+    setResendingId(row.id);
+    try {
+      await resendAdminEnterpriseInvite(model.org.id, row.invitationId);
+      setRowMessage({
+        tone: "ok",
+        text: `New invitation sent to ${row.email}. Any earlier link no longer works. Ask them to check spam if it has not arrived within a few minutes.`,
+      });
+      await refreshEnterpriseUsers().catch(() => undefined);
+    } catch (err) {
+      setRowMessage({
+        tone: "error",
+        text: err instanceof Error && err.message ? err.message : `Could not resend the invitation to ${row.email}.`,
+      });
+    } finally {
+      setResendingId(null);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -854,6 +878,11 @@ function AccessTab({ model }: { model: NonNullable<ReturnType<typeof buildSiteDe
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           {notice ? <p className="font-saveful text-sm text-saveful-green">{notice}</p> : null}
+          {rowMessage ? (
+            <p className={cn("font-saveful text-sm", rowMessage.tone === "ok" ? "text-saveful-green" : "text-red-600")}>
+              {rowMessage.text}
+            </p>
+          ) : null}
         </div>
         <button type="button" onClick={() => { setError(""); setOpen(true); }} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white">
           <Plus className="h-3.5 w-3.5" />
@@ -917,7 +946,8 @@ function AccessTab({ model }: { model: NonNullable<ReturnType<typeof buildSiteDe
                 <th className="pb-2 pr-4 font-saveful">User</th>
                 <th className="pb-2 pr-4 font-saveful">Role</th>
                 <th className="pb-2 pr-4 font-saveful">Scope</th>
-                <th className="pb-2 font-saveful">Status</th>
+                <th className="pb-2 pr-4 font-saveful">Status</th>
+                <th className="pb-2 text-right font-saveful">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -929,17 +959,40 @@ function AccessTab({ model }: { model: NonNullable<ReturnType<typeof buildSiteDe
                   </td>
                   <td className="py-2 pr-4 font-saveful text-sm text-gray-700">{row.role}</td>
                   <td className="py-2 pr-4 font-saveful text-sm text-gray-600">{row.scope}</td>
-                  <td className="py-2">
-                    <p className="font-saveful text-sm text-gray-800">{row.status}</p>
+                  <td className="py-2 pr-4">
+                    <p className="font-saveful text-sm text-gray-800">{row.invitationExpired ? "Expired" : row.status}</p>
                     <p className="font-saveful text-[11px] text-gray-400">
-                      {row.status === "Invited" ? "Invitation sent" : row.lastActiveAt ? formatLastActivity(row.lastActiveAt) : "—"}
+                      {row.status === "Invited"
+                        ? row.invitationExpiresAt
+                          ? `${row.invitationExpired ? "Link expired" : "Link expires"} ${formatDisplayDate(row.invitationExpiresAt.slice(0, 10))}`
+                          : "Invitation sent"
+                        : row.lastActiveAt
+                          ? formatLastActivity(row.lastActiveAt)
+                          : "—"}
                     </p>
+                  </td>
+                  <td className="py-2 text-right">
+                    {row.status === "Invited" && row.invitationId ? (
+                      <button
+                        type="button"
+                        disabled={resendingId != null}
+                        onClick={() => void resend(row)}
+                        className={cn(
+                          "h-8 whitespace-nowrap rounded-lg px-2.5 font-saveful-semibold text-xs disabled:opacity-60",
+                          row.invitationExpired
+                            ? "bg-saveful-green text-white hover:bg-saveful-green/90"
+                            : "border border-black/[0.06] bg-[#F7F6F2] text-gray-700 hover:bg-[#EFEDE6]",
+                        )}
+                      >
+                        {resendingId === row.id ? "Sending…" : "Resend invitation"}
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center font-saveful text-sm text-gray-500">
+                  <td colSpan={5} className="py-8 text-center font-saveful text-sm text-gray-500">
                     No users on this site.
                   </td>
                 </tr>
