@@ -703,8 +703,10 @@ function RowMenu({
         type="button"
         className="block w-full px-3 py-2 text-left font-saveful text-sm hover:bg-[#F7F6F2]"
         onClick={() => {
-          updateSiteStatus(site.id, site.siteStatus === "deactivated" ? "active" : "deactivated", actor);
           onOpenChange(false);
+          void updateSiteStatus(site.id, site.siteStatus === "deactivated" ? "active" : "deactivated", actor).catch(
+            (err: unknown) => window.alert(err instanceof Error ? err.message : "Could not change the site status."),
+          );
         }}
       >
         {site.siteStatus === "deactivated" ? "Reactivate site" : "Deactivate site"}

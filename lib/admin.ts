@@ -1,9 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { appendAdminAudit, listAdminAudit } from "@/lib/adminAudit";
+import { appendAdminAudit, listAdminAudit, refreshAdminAudit } from "@/lib/adminAudit";
 import { deriveState, stateName } from "@/lib/regions";
-import { ApiError, getAdminAppOrganisation, getEnterprise, listAdminAppActivity, listAdminAppUsers, listAdminNetworkUsers, listAdminSites, listAllOrganisationFoodListings, listEnterprises, provisionEnterprise, uploadEnterpriseLogo, type AdminApiSiteRow, type AdminAppActivityItem, type AdminAppCollectionRow, type AdminAppListingRow, type AdminAppOrganisation, type AdminAppSite, type AdminAppUser, type AdminNetworkInvite, type AdminNetworkUser, type ApiFoodListing, type EnterpriseDetail, type EnterpriseInviteRow, type EnterpriseListItem, type ProvisionEnterpriseInput } from "@/lib/api";
+import { ApiError, getAdminAppOrganisation, getEnterprise, listAdminAppActivity, listAdminAppUsers, listAdminNetworkUsers, listAdminSites, listAllOrganisationFoodListings, listEnterprises, provisionEnterprise, setAdminOrganisationSiteStatus, uploadEnterpriseLogo, type AdminApiSiteRow, type AdminAppActivityItem, type AdminAppCollectionRow, type AdminAppListingRow, type AdminAppOrganisation, type AdminAppSite, type AdminAppUser, type AdminNetworkInvite, type AdminNetworkUser, type ApiFoodListing, type EnterpriseDetail, type EnterpriseInviteRow, type EnterpriseListItem, type ProvisionEnterpriseInput } from "@/lib/api";
 import { inDateRange, liveToday, parsePeriodBounds, parsePeriodKey, periodRange, previousPeriodRange, rangeForFilters, writePeriodParams, type PeriodBounds } from "@/lib/dates";
 import { calculateImpact, formatKg } from "@/lib/impact";
 import { demoUsers } from "@/lib/demo";
@@ -1584,25 +1584,26 @@ export async function createOrganisation(
   };
 }
 
-export function createSite(
-  input: { orgId: string; name: string; address: string },
-  actor: { name: string; email: string },
-) {
-  return recordCreatedAdminSite(
-    {
-      id: `site-${Date.now()}`,
-      orgId: input.orgId,
-      name: input.name,
-      address: input.address,
-    },
-    actor,
-  );
+export function createSite(input: { orgId: string; name: string; address: string }) {
+  return recordCreatedAdminSite({
+    id: `site-${Date.now()}`,
+    orgId: input.orgId,
+    name: input.name,
+    address: input.address,
+  });
 }
 
-export function recordCreatedAdminSite(
-  input: { id: string; orgId: string; name: string; address: string; siteCode?: string },
-  actor: { name: string; email: string },
-) {
+/**
+ * Caches a site the admin form saved (created or edited). The backend audit log
+ * records site.created / site.updated, so nothing is logged here.
+ */
+export function recordCreatedAdminSite(input: {
+  id: string;
+  orgId: string;
+  name: string;
+  address: string;
+  siteCode?: string;
+}) {
   ensureLoaded();
   const org = getOrganisation(input.orgId);
   const name = input.name.trim();
@@ -1610,24 +1611,15 @@ export function recordCreatedAdminSite(
   const next = site(org.id, input.id, name, input.address.trim() || org.state, "Never activated", null, input.siteCode, new Date().toISOString());
   createdSites = [next, ...createdSites.filter((row) => row.id !== next.id)];
   persist();
-  appendAdminAudit({
-    actor: actor.name,
-    actorEmail: actor.email,
-    action: "Created site",
-    organisationId: org.id,
-    organisationName: org.name,
-    siteId: next.id,
-    siteName: name,
-    entityType: "site",
-    entity: name,
-    detail: "Saveful Admin added a site to this organisation.",
-    changes: [{ field: "Site", previous: "—", next: name }],
-  });
   emit();
   return next;
 }
 
-export function updateSiteStatus(
+/**
+ * Deactivates or reactivates a site. Backend sites are saved and audited there;
+ * demo sites exist only in this browser, so they keep a local status and note.
+ */
+export async function updateSiteStatus(
   siteId: string,
   status: SiteLifecycleStatus,
   actor: { name: string; email: string },
@@ -1636,6 +1628,14 @@ export function updateSiteStatus(
   const current = getSite(siteId);
   const org = current ? getOrganisation(current.orgId) : null;
   if (!current || !org) return null;
+  if (remoteSites.some((row) => row.id === siteId)) {
+    await setAdminOrganisationSiteStatus(current.orgId, Number(siteId), status !== "deactivated");
+    // A status saved in this browser earlier would hide the backend's.
+    delete siteOverlay[siteId];
+    persist();
+    await Promise.all([refreshSites(), refreshAdminAudit().catch(() => undefined)]);
+    return getSite(siteId);
+  }
   const previous = siteLifecycle(current);
   siteOverlay[siteId] = { ...siteOverlay[siteId], status };
   persist();

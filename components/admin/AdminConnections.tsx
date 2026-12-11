@@ -18,7 +18,7 @@ import { periodLabel, rangeForFilters } from "@/lib/dates";
 import { calculateImpact, formatCount, formatKg } from "@/lib/impact";
 import { cn } from "@/lib/utils";
 
-const STATUSES = [
+export const CONNECTION_STATUSES = [
   { id: "ACTIVE", label: "Active", help: "Accepted and running" },
   { id: "PENDING", label: "Awaiting reply", help: "Charity hasn't answered yet" },
   { id: "PAUSED", label: "Paused", help: "Temporarily on hold" },
@@ -27,6 +27,7 @@ const STATUSES = [
   { id: "EXPIRED", label: "Expired", help: "No reply in time" },
 ] as const;
 
+const STATUSES = CONNECTION_STATUSES;
 type StatusId = (typeof STATUSES)[number]["id"];
 type StatusFilter = "all" | StatusId;
 
@@ -41,7 +42,7 @@ const DATE_TIME = new Intl.DateTimeFormat("en-AU", {
   minute: "2-digit",
 });
 
-function formatDateTime(value: string | null) {
+export function formatDateTime(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : DATE_TIME.format(date);
@@ -291,7 +292,7 @@ export function AdminConnections() {
                               </div>
                             </td>
                             <td className="px-3 py-3">
-                              <StatusPill status={row.status} />
+                              <ConnectionStatusPill status={row.status} />
                             </td>
                             <td className="whitespace-nowrap px-3 py-3 font-saveful text-sm text-gray-700">
                               {formatDateTime(row.createdAt)}
@@ -407,7 +408,7 @@ function ImpactRow({ dot, label, detail, bucket }: { dot: string; label: string;
   );
 }
 
-function ReplyCell({ row }: { row: AdminConnectionRow }) {
+export function ReplyCell({ row }: { row: AdminConnectionRow }) {
   if (row.status === "PENDING") {
     return (
       <>
@@ -426,7 +427,7 @@ function ReplyCell({ row }: { row: AdminConnectionRow }) {
   );
 }
 
-function ConnectionDetail({ row, periodLower }: { row: AdminConnectionRow; periodLower: string }) {
+export function ConnectionDetail({ row, periodLower }: { row: AdminConnectionRow; periodLower: string }) {
   const days = row.days;
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -483,7 +484,7 @@ function DayLine({ label, value, strong }: { label: string; value: number; stron
   );
 }
 
-function PartyCell({ party, query }: { party: AdminConnectionRow["donor"]; query: string }) {
+export function PartyCell({ party, query }: { party: AdminConnectionRow["donor"]; query: string }) {
   return (
     <div className="min-w-0">
       <Link
@@ -536,7 +537,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+export function ConnectionStatusPill({ status }: { status: string }) {
   const meta = statusMeta(status);
   const live = status === "ACTIVE";
   return (

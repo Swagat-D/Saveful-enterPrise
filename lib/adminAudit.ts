@@ -39,6 +39,8 @@ export type AdminAuditEntry = {
   organisationName: string;
   siteId?: string;
   siteName?: string;
+  /** Sites a backend entry concerns besides its own entity (invites, group assignments). */
+  relatedSiteIds?: string[];
   entityType: AdminAuditEntityType;
   entity: string;
   entityId: string;
@@ -131,6 +133,7 @@ function normalize(raw: Partial<AdminAuditEntry>): AdminAuditEntry | null {
     organisationName: raw.organisationName ?? "Saveful",
     siteId: raw.siteId,
     siteName: raw.siteName,
+    relatedSiteIds: raw.relatedSiteIds,
     entityType,
     entity: raw.entity ?? "",
     entityId: raw.entityId ?? raw.siteId ?? raw.organisationId ?? raw.id,
@@ -204,6 +207,30 @@ function changesFromValues(previous: Record<string, unknown> | null | undefined,
   }));
 }
 
+/** Site ids carried in an entry's before/after values (siteId, siteIds, siteAdminForSiteId). */
+function siteIdsFromValues(...values: Array<Record<string, unknown> | null | undefined>): string[] {
+  const ids = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value))) ids.add(String(value));
+  };
+  for (const record of values) {
+    if (!record) continue;
+    add(record.siteId);
+    add(record.siteAdminForSiteId);
+    if (Array.isArray(record.siteIds)) record.siteIds.forEach(add);
+  }
+  return [...ids];
+}
+
+/** True when an audit entry is about this site: the site itself, or an invite/assignment naming it. */
+export function auditEntryConcernsSite(entry: AdminAuditEntry, siteId: string) {
+  return (
+    entry.siteId === siteId ||
+    (entry.entityType === "site" && entry.entityId === siteId) ||
+    Boolean(entry.relatedSiteIds?.includes(siteId))
+  );
+}
+
 function mapRemoteAudit(row: ApiAuditLogRow): AdminAuditEntry {
   return {
     id: `api-${row.id}`,
@@ -220,6 +247,7 @@ function mapRemoteAudit(row: ApiAuditLogRow): AdminAuditEntry {
     area: mapAuditArea(row.area),
     detail: row.summary,
     changes: changesFromValues(row.previousValue, row.newValue),
+    relatedSiteIds: siteIdsFromValues(row.previousValue, row.newValue),
   };
 }
 

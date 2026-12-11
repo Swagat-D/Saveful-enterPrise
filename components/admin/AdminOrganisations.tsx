@@ -548,7 +548,7 @@ export function AddOrganisationForm({
   const fields = (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {error ? (
-        <div className="rounded-lg border-l-4 border-red-500 bg-red-50 px-3 py-2 font-saveful text-sm text-red-700 sm:col-span-2">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-saveful text-sm text-red-700 sm:col-span-2">
           {error}
         </div>
       ) : null}

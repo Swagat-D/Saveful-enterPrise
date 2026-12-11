@@ -570,16 +570,13 @@ export function SiteForm({
       }
 
       if (isAdmin) {
-        recordCreatedAdminSite(
-          {
-            id: String(savedSiteId),
-            orgId: organisationId,
-            name: saved.site.siteName || values.siteName.trim(),
-            address: saved.site.address || values.place.address.trim(),
-            siteCode: saved.site.siteCode ?? undefined,
-          },
-          { name: user?.name ?? "Saveful Admin", email: user?.email ?? "" },
-        );
+        recordCreatedAdminSite({
+          id: String(savedSiteId),
+          orgId: organisationId,
+          name: saved.site.siteName || values.siteName.trim(),
+          address: saved.site.address || values.place.address.trim(),
+          siteCode: saved.site.siteCode ?? undefined,
+        });
         await refreshSites().catch(() => undefined);
         clearSiteFormDraft("admin", mode === "edit" ? String(savedSiteId) : undefined);
         router.push(`/admin/sites/${savedSiteId}${adminQuery}`);

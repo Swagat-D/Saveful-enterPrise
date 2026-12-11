@@ -316,6 +316,15 @@ export function updateAdminOrganisationSite(
   });
 }
 
+/** Deactivate or reactivate a site; people keep their access to it. */
+export function setAdminOrganisationSiteStatus(organisationId: string | number, siteId: number, isActive: boolean) {
+  return apiFetch<CreatedOrganisationSite>(`/admin/enterprise/${organisationId}/sites/${siteId}/status`, {
+    method: "PATCH",
+    auth: true,
+    body: JSON.stringify({ isActive }),
+  });
+}
+
 export function inviteAdminEnterpriseUser(
   organisationId: string | number,
   input: {

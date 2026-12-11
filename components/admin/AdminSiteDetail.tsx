@@ -235,11 +235,13 @@ export function AdminSiteDetail({ id }: { id: string }) {
                       type="button"
                       className="block w-full px-3 py-2 text-left font-saveful text-sm hover:bg-[#F7F6F2]"
                       onClick={() => {
-                        updateSiteStatus(site.id, directory.siteStatus === "deactivated" ? "active" : "deactivated", {
+                        setMenuOpen(false);
+                        void updateSiteStatus(site.id, directory.siteStatus === "deactivated" ? "active" : "deactivated", {
                           name: user?.name ?? "Saveful Admin",
                           email: user?.email ?? "",
-                        });
-                        setMenuOpen(false);
+                        }).catch((err: unknown) =>
+                          window.alert(err instanceof Error ? err.message : "Could not change the site status."),
+                        );
                       }}
                     >
                       {directory.siteStatus === "deactivated" ? "Reactivate site" : "Deactivate site"}
@@ -271,7 +273,14 @@ export function AdminSiteDetail({ id }: { id: string }) {
               <OverviewTab model={model} period={period} query={context} onViewActivity={() => setTab("activity")} />
             ) : null}
             {tab === "activity" ? (
-              <AdminSiteActivity siteName={site.name} listings={model.listings} collections={model.collections} />
+              <AdminSiteActivity
+                siteId={site.id}
+                orgId={model.org.id}
+                siteName={site.name}
+                query={query}
+                listings={model.listings}
+                collections={model.collections}
+              />
             ) : null}
             {tab === "insights" ? <InsightsTab siteId={site.id} query={query} /> : null}
             {tab === "access" ? <AccessTab model={model} /> : null}
