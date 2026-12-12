@@ -3,6 +3,22 @@ import { uploadListingPhotos } from '@/lib/consolidated/photos';
 import type {
   AuditEntry,
   ChangeRequest,
+  CharityOptions,
+  CharityRef,
+  CharitySummary,
+  CollectionOffer,
+  CollectorMode,
+  Invitation,
+  InvitationClosedReason,
+  InvitationStatus,
+  IneligibleReason,
+  OfferStage,
+  OpenToAllReason,
+  PreferredError,
+  PreferredErrorCode,
+  PreferredStatus,
+  UpdateCollectionInput,
+  UpdateCollectionResult,
   CollectionDashboard,
   CollectionListItem,
   CollectionPoint,
@@ -121,6 +137,159 @@ function point(value: unknown): CollectionPoint {
   };
 }
 
+// ─── Preferred charities (SPEC §9) ───────────────────────────────────────────
+
+/** An enum value the client knows, else the fallback (a newer backend may add values). */
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T;
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: null): T | null;
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T | null): T | null {
+  const text = value == null ? '' : String(value).toUpperCase();
+  return (allowed as readonly string[]).includes(text) ? (text as T) : fallback;
+}
+
+const COLLECTOR_MODES: readonly CollectorMode[] = ['ANY_NEARBY', 'PREFERRED_FIRST'];
+const PREFERRED_STATUSES: readonly PreferredStatus[] = ['WAITING', 'ACCEPTED', 'OPENED_TO_ALL'];
+const OPEN_TO_ALL_REASONS: readonly OpenToAllReason[] = ['LIST_BY_TIME', 'ALL_DECLINED', 'HOST_OFFERED', 'CHARITY_WITHDREW', 'NONE_ELIGIBLE'];
+const INVITATION_STATUSES: readonly InvitationStatus[] = ['PENDING', 'ACCEPTED', 'DECLINED', 'CLOSED', 'WITHDRAWN'];
+const CLOSED_REASONS: readonly InvitationClosedReason[] = [
+  'ANOTHER_ACCEPTED',
+  'OPENED_TO_ALL',
+  'REISSUED',
+  'REMOVED',
+  'SWITCHED_TO_ANY',
+  'INELIGIBLE',
+  'CANCELLED',
+];
+const OFFER_STAGES: readonly OfferStage[] = ['ANY_NEARBY', 'WAITING', 'ACCEPTED', 'EXCLUSIVE', 'OPENED_TO_ALL', 'CLAIMED', 'CLOSED'];
+const INELIGIBLE_REASONS: readonly IneligibleReason[] = ['OUT_OF_RANGE', 'INACTIVE', 'NOT_A_CHARITY', 'NOT_FOUND'];
+const PC_CODES: readonly PreferredErrorCode[] = [
+  'PC_TOO_MANY_CHARITIES',
+  'PC_DUPLICATE_CHARITY_ORG',
+  'PC_CHARITY_NOT_ELIGIBLE',
+  'PC_CHARITIES_REQUIRED',
+  'PC_LOCKED',
+  'PC_INVITATION_CLOSED',
+  'PC_NOT_YOUR_INVITATION',
+  'PC_NOT_YOUR_SITE',
+];
+
+function strOrNull(value: unknown): string | null {
+  return value == null || value === '' ? null : String(value);
+}
+
+function boolOrNull(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+function idList(value: unknown): number[] {
+  return Array.isArray(value) ? value.map((id) => num(id)).filter((id) => id > 0) : [];
+}
+
+function normalizeCharityRef(value: unknown): CharityRef | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const siteId = num(record.siteId ?? record.id);
+  if (!siteId) return null;
+  return {
+    siteId,
+    orgId: num(record.orgId),
+    name: str(record.name, 'Charity'),
+    suburb: strOrNull(record.suburb),
+    distanceKm: numOrNull(record.distanceKm),
+    acceptsChilledFood: boolOrNull(record.acceptsChilledFood),
+  };
+}
+
+function charityRefs(value: unknown): CharityRef[] {
+  // Absent from an older backend.
+  if (!Array.isArray(value)) return [];
+  return value.map(normalizeCharityRef).filter((ref): ref is CharityRef => ref != null);
+}
+
+function normalizeInvitation(value: unknown): Invitation {
+  const record = asRecord(value) ?? {};
+  return {
+    id: num(record.id),
+    charity: normalizeCharityRef(record.charity),
+    rank: num(record.rank, 1),
+    status: oneOf(record.status, INVITATION_STATUSES, 'PENDING'),
+    closedReason: oneOf(record.closedReason, CLOSED_REASONS, null),
+    respondedAt: strOrNull(record.respondedAt),
+  };
+}
+
+/** Absent from an older backend: the stage is read from the collection status. */
+function fallbackStage(status: string): OfferStage {
+  if (['CANCELLED', 'EXPIRED'].includes(status)) return 'CLOSED';
+  if (['CLAIMED', 'AWAITING_ITEM_CHECK', 'COMPLETED'].includes(status)) return 'CLAIMED';
+  return 'ANY_NEARBY';
+}
+
+function normalizeOffer(value: unknown, status: string): CollectionOffer {
+  const record = asRecord(value);
+  return {
+    stage: oneOf(record?.stage, OFFER_STAGES, fallbackStage(status)),
+    listByAt: strOrNull(record?.listByAt),
+    exclusiveUntil: strOrNull(record?.exclusiveUntil),
+    openedToAllAt: strOrNull(record?.openedToAllAt),
+    openedToAllReason: oneOf(record?.openedToAllReason, OPEN_TO_ALL_REASONS, null),
+  };
+}
+
+function normalizeCharitySummary(value: unknown): CharitySummary | null {
+  const record = asRecord(value);
+  // Absent from an older backend: the card shows no chip, as before.
+  if (!record) return null;
+  return {
+    stage: oneOf(record.stage, OFFER_STAGES, 'ANY_NEARBY'),
+    charityName: strOrNull(record.charityName),
+    asked: num(record.asked),
+    declined: num(record.declined),
+    pending: num(record.pending),
+  };
+}
+
+function normalizeCharityOptions(value: unknown): CharityOptions {
+  const record = asRecord(unwrapData(value)) ?? {};
+  return {
+    pointId: numOrNull(record.pointId),
+    eligibleCount: num(record.eligibleCount, charityRefs(record.collectedBefore).length + charityRefs(record.nearby).length),
+    collectedBefore: charityRefs(record.collectedBefore),
+    nearby: charityRefs(record.nearby),
+    selected: Array.isArray(record.selected)
+      ? record.selected.map((row) => {
+          const entry = asRecord(row) ?? {};
+          return {
+            siteId: num(entry.siteId),
+            eligible: Boolean(entry.eligible),
+            reason: oneOf(entry.reason, INELIGIBLE_REASONS, null),
+          };
+        })
+      : null,
+  };
+}
+
+/**
+ * A Preferred-charities error (`PC_*`, SPEC §9), or null for any other error.
+ * The backend sends `{ statusCode, error: code, message, siteIds?, reason?, listingId? }`.
+ */
+export function preferredError(error: unknown): PreferredError | null {
+  const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
+  const body = asRecord(response?.data);
+  if (!body) return null;
+  const code = oneOf(body.error ?? body.code, PC_CODES, null);
+  if (!code) return null;
+  const message = Array.isArray(body.message) ? body.message.map(String).join('. ') : strOrNull(body.message);
+  return {
+    code,
+    status: typeof response?.status === 'number' ? response.status : null,
+    message,
+    ...(Array.isArray(body.siteIds) ? { siteIds: idList(body.siteIds) } : {}),
+    ...(body.reason !== undefined ? { reason: strOrNull(body.reason) } : {}),
+    ...(body.listingId !== undefined ? { listingId: numOrNull(body.listingId) } : {}),
+  };
+}
+
 function normalizeGroup(value: unknown): ConsolidatedGroup {
   const record = asRecord(unwrapData(value)) ?? {};
   const host = asRecord(record.hostSite) ?? asRecord(record.host) ?? {};
@@ -184,6 +353,7 @@ function normalizeGroup(value: unknown): ConsolidatedGroup {
           status: str(next.status, 'SCHEDULED') as CollectionStatus,
         }
       : null,
+    preferredCharities: charityRefs(record.preferredCharities),
   };
 }
 
@@ -276,9 +446,16 @@ function normalizeDashboard(value: unknown): CollectionDashboard {
   const driver = asRecord(claim?.driverPickup);
   const permissions = asRecord(record.permissions);
   const contact = asRecord(record.contact);
+  const accepted = normalizeCharityRef(record.acceptedCharity);
+  const status = str(record.status, 'SCHEDULED');
   return {
     id: num(record.id),
-    status: str(record.status, 'SCHEDULED') as CollectionStatus,
+    status: status as CollectionStatus,
+    collectorMode: oneOf(record.collectorMode, COLLECTOR_MODES, 'ANY_NEARBY'),
+    preferredStatus: oneOf(record.preferredStatus, PREFERRED_STATUSES, null),
+    offer: normalizeOffer(record.offer, status),
+    invitations: asArray(record.invitations).map(normalizeInvitation).sort((a, b) => a.rank - b.rank),
+    acceptedCharity: accepted ? { ...accepted, phone: strOrNull(asRecord(record.acceptedCharity)?.phone) } : null,
     cancelReason: record.cancelReason == null ? null : str(record.cancelReason),
     method: str(record.method, 'SITE_DROP_OFF') as HandoverMethod,
     timezone: str(record.timezone, 'Australia/Melbourne'),
@@ -342,6 +519,8 @@ function normalizeDashboard(value: unknown): CollectionDashboard {
           charityName: claim.charityName == null ? null : str(claim.charityName),
           claimedAt: claim.claimedAt == null ? null : str(claim.claimedAt),
           status: claim.status == null ? null : str(claim.status),
+          charitySiteId: numOrNull(claim.charitySiteId),
+          charityPhone: strOrNull(claim.charityPhone),
           driverPickup: driver
             ? {
                 status: driver.status == null ? null : str(driver.status),
@@ -371,8 +550,6 @@ function normalizeDashboard(value: unknown): CollectionDashboard {
 
 function normalizeListItem(value: unknown): CollectionListItem {
   const record = asRecord(value) ?? {};
-  const dash = record.times ? null : null;
-  void dash;
   const times = asRecord(record.times) ?? record;
   const group = asRecord(record.group) ?? {};
   const pt = asRecord(record.point) ?? {};
@@ -408,6 +585,8 @@ function normalizeListItem(value: unknown): CollectionListItem {
         collectedAt: claim.collectedAt == null ? null : str(claim.collectedAt),
       };
     })(),
+    collectorMode: oneOf(record.collectorMode, COLLECTOR_MODES, 'ANY_NEARBY'),
+    charitySummary: normalizeCharitySummary(record.charitySummary),
   };
 }
 
@@ -440,6 +619,8 @@ function normalizeSchedule(value: unknown): ConsolidatedSchedule {
     participatingSiteIds: Array.isArray(nested.participatingSiteIds)
       ? nested.participatingSiteIds.map((id) => num(id))
       : [],
+    collectorMode: oneOf(nested.collectorMode, COLLECTOR_MODES, 'ANY_NEARBY'),
+    preferredCharities: charityRefs(nested.preferredCharities),
   };
 }
 
@@ -775,7 +956,7 @@ export const consolidatedService = {
   },
 
   async listCollections(params: {
-    tab?: 'upcoming' | 'active' | 'past';
+    tab?: 'overdue' | 'upcoming' | 'active' | 'past';
     groupId?: number;
     page?: number;
     limit?: number;
@@ -789,14 +970,42 @@ export const consolidatedService = {
     return normalizeDashboard(await get(`/consolidated/collections/${id}`));
   },
 
-  async updateCollection(id: number, payload: Record<string, unknown> & { times?: Partial<ScheduleTimes> }) {
+  async updateCollection(id: number, payload: UpdateCollectionInput): Promise<UpdateCollectionResult> {
     const { times, ...rest } = payload;
     const body: Record<string, unknown> = { ...rest, ...flattenTimes(times) };
     for (const key of Object.keys(body)) {
       if (body[key] === undefined) delete body[key];
     }
     const response = await api.patch(`/consolidated/collections/${id}`, body);
-    return unwrapData(response.data);
+    const record = asRecord(unwrapData(response.data)) ?? {};
+    // BR10: charities dropped as ineligible by a date/window/point change.
+    return { removedCharities: charityRefs(record.removedCharities) };
+  },
+
+  /** The picker (S2) and the BR12 / point-change re-check (`siteIds`). SPEC §9.1. */
+  async getCharityOptions(
+    groupId: number,
+    params: { pointId?: number | null; q?: string; siteIds?: number[] } = {},
+    signal?: AbortSignal,
+  ): Promise<CharityOptions> {
+    const query: Record<string, unknown> = {};
+    if (params.pointId) query.pointId = params.pointId;
+    if (params.q?.trim()) query.q = params.q.trim();
+    if (params.siteIds?.length) query.siteIds = params.siteIds.join(',');
+    const response = await api.get(`/consolidated/groups/${groupId}/charity-options`, { params: query, skipBillingHandler: true, signal });
+    return normalizeCharityOptions(response.data);
+  },
+
+  /** BR8, AC8: close the invitations and open it to every nearby charity. Returns the dashboard. */
+  async offerToEveryone(id: number): Promise<CollectionDashboard> {
+    const response = await api.post(`/consolidated/collections/${id}/offer-to-everyone`);
+    return normalizeDashboard(response.data);
+  },
+
+  /** X2: the host-only release of an exclusive listing. Returns the dashboard. */
+  async releaseToEveryone(id: number): Promise<CollectionDashboard> {
+    const response = await api.post(`/consolidated/collections/${id}/release`);
+    return normalizeDashboard(response.data);
   },
 
   async cancelCollection(id: number, reason: string) {

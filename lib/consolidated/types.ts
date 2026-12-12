@@ -38,6 +38,90 @@ export type RejectionReason =
   | 'CANNOT_STORE'
   | 'OTHER';
 
+// ─── Preferred charities (docs/preferred-charities/SPEC.md §5, §9) ─────────
+
+export type CollectorMode = 'ANY_NEARBY' | 'PREFERRED_FIRST';
+export type PreferredStatus = 'WAITING' | 'ACCEPTED' | 'OPENED_TO_ALL';
+export type OpenToAllReason = 'LIST_BY_TIME' | 'ALL_DECLINED' | 'HOST_OFFERED' | 'CHARITY_WITHDREW' | 'NONE_ELIGIBLE';
+export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CLOSED' | 'WITHDRAWN';
+export type InvitationClosedReason =
+  | 'ANOTHER_ACCEPTED'
+  | 'OPENED_TO_ALL'
+  | 'REISSUED'
+  | 'REMOVED'
+  | 'SWITCHED_TO_ANY'
+  | 'INELIGIBLE'
+  | 'CANCELLED';
+/** SPEC §6.2: the stage the API derives for the UI. */
+export type OfferStage = 'ANY_NEARBY' | 'WAITING' | 'ACCEPTED' | 'EXCLUSIVE' | 'OPENED_TO_ALL' | 'CLAIMED' | 'CLOSED';
+export type IneligibleReason = 'OUT_OF_RANGE' | 'INACTIVE' | 'NOT_A_CHARITY' | 'NOT_FOUND';
+
+export type CharityRef = {
+  siteId: number;
+  orgId: number;
+  name: string;
+  suburb: string | null;
+  /** null when the distance can't be measured (no collection point). */
+  distanceKm: number | null;
+  /** X9: null = the charity hasn't answered yet. */
+  acceptsChilledFood: boolean | null;
+};
+
+/** `GET /groups/:groupId/charity-options` (SPEC §9.1). */
+export type CharityOptions = {
+  pointId: number | null;
+  eligibleCount: number;
+  collectedBefore: CharityRef[];
+  nearby: CharityRef[];
+  /** Present only when `siteIds` was asked for (BR12 re-check). */
+  selected: { siteId: number; eligible: boolean; reason?: IneligibleReason | null }[] | null;
+};
+
+export type Invitation = {
+  id: number;
+  charity: CharityRef | null;
+  rank: number;
+  status: InvitationStatus;
+  closedReason: InvitationClosedReason | null;
+  respondedAt: string | null;
+};
+
+export type CollectionOffer = {
+  stage: OfferStage;
+  listByAt: string | null;
+  exclusiveUntil: string | null;
+  openedToAllAt: string | null;
+  openedToAllReason: OpenToAllReason | null;
+};
+
+/** S8 sub-line on a list card. */
+export type CharitySummary = {
+  stage: OfferStage;
+  charityName: string | null;
+  asked: number;
+  declined: number;
+  pending: number;
+};
+
+export type PreferredErrorCode =
+  | 'PC_TOO_MANY_CHARITIES'
+  | 'PC_DUPLICATE_CHARITY_ORG'
+  | 'PC_CHARITY_NOT_ELIGIBLE'
+  | 'PC_CHARITIES_REQUIRED'
+  | 'PC_LOCKED'
+  | 'PC_INVITATION_CLOSED'
+  | 'PC_NOT_YOUR_INVITATION'
+  | 'PC_NOT_YOUR_SITE';
+
+export type PreferredError = {
+  code: PreferredErrorCode;
+  status: number | null;
+  message: string | null;
+  siteIds?: number[];
+  reason?: string | null;
+  listingId?: number | null;
+};
+
 export type Declaration = { version: string; text: string };
 
 export type Declarations = {
@@ -106,6 +190,8 @@ export type ConsolidatedGroup = {
   acceptedSiteCount?: number;
   pendingSiteCount?: number;
   nextCollection?: { id: number; scheduledDate: string; status: CollectionStatus } | null;
+  /** BR12: the remembered preferred charities. Absent from an older backend → []. */
+  preferredCharities: CharityRef[];
 };
 
 export type OpenCollection = {
@@ -234,7 +320,18 @@ export type CollectionDashboard = {
     claimedAt?: string | null;
     status?: string | null;
     driverPickup?: { status?: string | null; driverName?: string | null } | null;
+    /** X5: the claiming charity's site and phone. Absent from an older backend. */
+    charitySiteId?: number | null;
+    charityPhone?: string | null;
   } | null;
+  /** Preferred charities (SPEC §9.4). Absent from an older backend → ANY_NEARBY / null / []. */
+  collectorMode: CollectorMode;
+  preferredStatus: PreferredStatus | null;
+  offer: CollectionOffer;
+  /** The current round only, by rank. */
+  invitations: Invitation[];
+  /** X5: with phone, only while ACCEPTED / EXCLUSIVE. */
+  acceptedCharity: (CharityRef & { phone: string | null }) | null;
   pendingMaterialChange?: { id: number; summary?: string | null } | null;
   permissions?: {
     canManage?: boolean;
@@ -263,6 +360,9 @@ export type CollectionListItem = {
   totals?: { submittedKg?: number | null; verifiedKg?: number | null };
   /** The charity collecting it, once claimed. Absent from an older backend. */
   claim?: { charityName: string | null; claimedAt: string | null; collectedAt: string | null } | null;
+  /** Preferred charities (SPEC §9.4). Absent from an older backend → ANY_NEARBY / null. */
+  collectorMode: CollectorMode;
+  charitySummary: CharitySummary | null;
 };
 
 export type ScheduleTimes = {
@@ -289,6 +389,10 @@ export type SchedulePayload = {
   instructions?: string;
   suitabilityNotes: string;
   participatingSiteIds?: number[];
+  /** SPEC §9.2. Omitted collectorMode = ANY_NEARBY on create, unchanged on edit. */
+  collectorMode?: CollectorMode;
+  preferredCharitySiteIds?: number[];
+  rememberForGroup?: boolean;
 };
 
 export type ConsolidatedSchedule = {
@@ -308,7 +412,26 @@ export type ConsolidatedSchedule = {
   instructions?: string | null;
   suitabilityNotes?: string;
   participatingSiteIds?: number[];
+  /** Absent from an older backend → ANY_NEARBY / []. */
+  collectorMode: CollectorMode;
+  preferredCharities: CharityRef[];
 };
+
+/** `PATCH /collections/:id` input (occurrence edit). */
+export type UpdateCollectionInput = {
+  collectionPointId?: number | null;
+  times?: Partial<ScheduleTimes>;
+  contactName?: string;
+  contactPhone?: string;
+  instructions?: string;
+  suitabilityNotes?: string;
+  participatingSiteIds?: number[];
+  collectorMode?: CollectorMode;
+  preferredCharitySiteIds?: number[];
+};
+
+/** BR10: charities dropped as ineligible by a date/window/point change. */
+export type UpdateCollectionResult = { removedCharities: CharityRef[] };
 
 export type EligibleSite = {
   id: number;

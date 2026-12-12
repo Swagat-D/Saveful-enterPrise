@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useConsolidatedAccess } from "@/lib/consolidated/hooks";
 import { consolidatedService } from "@/lib/consolidated/service";
 import type { CollectionListItem, ConsolidatedGroup } from "@/lib/consolidated/types";
+import { summaryChip } from "@/lib/consolidated/preferred";
 import { formatKg, formatWindowInZone, methodLabel, todayKey } from "@/lib/consolidated/utils";
 import { showErrorAlert } from "@/lib/ui/alerts";
 import { palette } from "@/lib/ui/palette";
@@ -17,6 +18,7 @@ import {
   HeaderAction,
   HeroHeader,
   Page,
+  Pill,
   ProgressBar,
   Segmented,
   SkeletonCard,
@@ -26,9 +28,11 @@ import {
 } from "@/components/consolidated/ui";
 import { bizPath } from "@/lib/businessPaths";
 
-type Tab = "upcoming" | "active" | "past";
+type Tab = "overdue" | "upcoming" | "active" | "past";
+const TABS: Tab[] = ["overdue", "active", "upcoming", "past"];
 
 const EMPTY: Record<Tab, { title: string; body: string }> = {
+  overdue: { title: "Nothing overdue", body: "Collections that need a charity or a pickup confirmation show here." },
   active: { title: "Nothing happening right now", body: "Collections appear here on the day sites can list food." },
   upcoming: { title: "No upcoming collections", body: "Schedule a one-off or recurring collection for your group." },
   past: { title: "No past collections yet", body: "Completed, cancelled and expired collections are kept here." },
@@ -48,7 +52,8 @@ function CollectionsInner() {
   const { canManage } = useConsolidatedAccess();
   const initialTab = params.get("tab");
   const initialGroup = Number(params.get("groupId"));
-  const [tab, setTab] = useState<Tab>(initialTab === "upcoming" || initialTab === "past" ? initialTab : "active");
+  // X4: Overdue · Active · Upcoming · Past, default Active.
+  const [tab, setTab] = useState<Tab>(TABS.includes(initialTab as Tab) ? (initialTab as Tab) : "active");
   const [groupId, setGroupId] = useState<number | null>(Number.isFinite(initialGroup) && initialGroup > 0 ? initialGroup : null);
   const [groups, setGroups] = useState<ConsolidatedGroup[]>([]);
   const [rows, setRows] = useState<CollectionListItem[]>([]);
@@ -95,9 +100,16 @@ function CollectionsInner() {
       />
       <Segmented<Tab>
         value={tab}
-        onChange={(value) => setTab(value)}
+        onChange={(value) => {
+          setTab(value);
+          // Keep ?tab= in step so a reload or a shared link opens the same tab.
+          const next = new URLSearchParams(params.toString());
+          next.set("tab", value);
+          router.replace(`?${next.toString()}`, { scroll: false });
+        }}
         options={[
-          { value: "active", label: "Today" },
+          { value: "overdue", label: "Overdue" },
+          { value: "active", label: "Active" },
           { value: "upcoming", label: "Upcoming" },
           { value: "past", label: "Past" },
         ]}
@@ -121,10 +133,10 @@ function CollectionsInner() {
 
       {!loading && rows.length === 0 ? (
         <EmptyState
-          icon={tab === "past" ? "archive-outline" : "calendar-outline"}
+          icon={tab === "past" ? "archive-outline" : tab === "overdue" ? "checkmark-circle-outline" : "calendar-outline"}
           title={EMPTY[tab].title}
           body={EMPTY[tab].body}
-          action={canManage && tab !== "past" ? <Button label="Schedule collection" variant="secondary" onPress={schedule} className="w-full" /> : null}
+          action={canManage && tab !== "past" && tab !== "overdue" ? <Button label="Schedule collection" variant="secondary" onPress={schedule} className="w-full" /> : null}
         />
       ) : null}
 
@@ -135,11 +147,18 @@ function CollectionsInner() {
   );
 }
 
+const CHIP_TONE = {
+  green: { color: palette.kale, background: cc.tintStrong },
+  orange: { color: cc.warnText, background: cc.warnBg },
+  grey: { color: palette.midgray, background: "#EFEDE7" },
+} as const;
+
 function CollectionCard({ row }: { row: CollectionListItem }) {
   const date = row.scheduledDate ? new Date(`${row.scheduledDate}T12:00:00Z`) : null;
   const isToday = row.scheduledDate === todayKey(row.timezone);
   const participating = row.counts?.participating ?? 0;
   const submitted = row.counts?.submitted ?? 0;
+  const chip = summaryChip(row.charitySummary, row.collectorMode);
   return (
     <Surface href={bizPath(`/business/collections/${row.id}`)} className="flex items-stretch gap-3.5">
       <div className="flex w-12 shrink-0 flex-col items-center justify-center">
@@ -173,6 +192,15 @@ function CollectionCard({ row }: { row: CollectionListItem }) {
             Pickup {formatWindowInZone(row.times.pickupStartAt, row.times.pickupEndAt, row.timezone)} · {methodLabel(row.method)}
           </T>
         </div>
+        {chip ? (
+          // AC11: who is collecting, per SPEC §7.5.
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Pill label={chip.label} color={CHIP_TONE[chip.tone].color} background={CHIP_TONE[chip.tone].background} icon="heart-outline" />
+            <T variant="meta" color={palette.stone} as="span">
+              {chip.sub}
+            </T>
+          </div>
+        ) : null}
         {participating ? (
           <div className="flex items-center gap-2.5">
             <div className="flex-1">

@@ -5,18 +5,21 @@ import { useParams, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { consolidatedService } from "@/lib/consolidated/service";
 import type { AuditEntry, ChangeRequest, CollectionDashboard, DashboardContribution } from "@/lib/consolidated/types";
+import { formatDistanceKm, invitationPill, openedToAllSentence, withdrawnCharityName } from "@/lib/consolidated/preferred";
+import { errorStatus } from "@/lib/s4bClient";
 import {
   exceptionLabel,
   formatDateInZone,
   formatInTimezone,
   formatKg,
   formatTimeInZone,
+  formatWindowInZone,
   methodLabel,
   pickupInLabel,
   toHHmm,
   zonedDateTimeToUtc,
 } from "@/lib/consolidated/utils";
-import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "@/lib/ui/alerts";
+import { showConfirmAlert, showErrorAlert, showInfoAlert, showSuccessAlert } from "@/lib/ui/alerts";
 import { palette } from "@/lib/ui/palette";
 import { Icon } from "@/components/consolidated/Icon";
 import { Modal } from "@/components/consolidated/Modal";
@@ -45,6 +48,8 @@ import {
 import { bizPath } from "@/lib/businessPaths";
 
 const POLL_STATUSES = ["OPEN", "SUBMISSIONS_CLOSED", "PUBLISHED", "CLAIMED"];
+/** Charities reply days ahead, while the collection is still SCHEDULED. */
+const POLL_STAGES = ["WAITING", "ACCEPTED", "EXCLUSIVE"];
 
 type MenuItem = { icon: string; label: string; danger?: boolean; onPress: () => void };
 
@@ -64,12 +69,14 @@ export default function CollectionDashboardPage() {
   const [reopen, setReopen] = useState(false);
   const [reopenTime, setReopenTime] = useState(() => toHHmm(new Date()));
   const statusRef = useRef<string | null>(null);
+  const stageRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const dashboard = await consolidatedService.getCollection(collectionId);
       setData(dashboard);
       statusRef.current = dashboard.status;
+      stageRef.current = dashboard.offer.stage;
       if (dashboard.permissions?.canManage) {
         const pending = await consolidatedService.listChangeRequests(collectionId).catch(() => [] as ChangeRequest[]);
         setChanges(pending.filter((row) => !row.status || row.status === "PENDING" || row.status === "PENDING_APPROVAL"));
@@ -86,7 +93,9 @@ export default function CollectionDashboardPage() {
     // Live while the collection is moving; paused while the tab is hidden.
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      if (statusRef.current && POLL_STATUSES.includes(statusRef.current)) void load();
+      if ((statusRef.current && POLL_STATUSES.includes(statusRef.current)) || (stageRef.current && POLL_STAGES.includes(stageRef.current))) {
+        void load();
+      }
     }, 30000);
     return () => clearInterval(timer);
   }, [load]);
@@ -291,6 +300,19 @@ export default function CollectionDashboardPage() {
               </>
             ) : null}
           </Surface>
+
+          {data.collectorMode === "PREFERRED_FIRST" ? (
+            <CharityStep
+              data={data}
+              canManage={canManage}
+              onUpdated={(next) => {
+                setData(next);
+                statusRef.current = next.status;
+                stageRef.current = next.offer.stage;
+              }}
+              onRefresh={load}
+            />
+          ) : null}
 
           <NextStep
             data={data}
@@ -586,7 +608,7 @@ function NextStep({
           title="Sites are listing food"
           body={`Listing closes at ${formatTimeInZone(data.times.submissionsCloseAt, tz)}. Then record what arrives and publish.`}
         >
-          {canManage ? <Button label="Close submissions now" variant="secondary" icon="lock-closed-outline" onPress={onClose} /> : null}
+          {canManage ? <Button label="Close submissions now" variant="secondary" icon="lock-closed-outline" onPress={onClose} className="sm:self-start" /> : null}
         </StepCard>
       );
     case "SUBMISSIONS_CLOSED":
@@ -614,12 +636,14 @@ function NextStep({
                   ))}
                 </div>
               ) : null}
-              <Button label="Review food & publish" icon="megaphone-outline" href={reviewHref} disabled={blockers.length > 0} />
+              <Button label="Review food & publish" icon="megaphone-outline" href={reviewHref} disabled={blockers.length > 0} className="sm:self-start" />
             </>
           ) : null}
         </StepCard>
       );
     case "PUBLISHED":
+      // X1: published exclusive to the accepted charity; CharityStep says so.
+      if (data.collectorMode === "PREFERRED_FIRST" && data.offer.stage === "EXCLUSIVE") return null;
       return (
         <StepCard
           icon="megaphone-outline"
@@ -646,6 +670,7 @@ function NextStep({
           ) : (
             <InfoRow icon="walk-outline" label="Collection" value="The charity is collecting in person" />
           )}
+          {data.collectorMode === "PREFERRED_FIRST" ? <ContactButtons phone={data.claim?.charityPhone} /> : null}
         </StepCard>
       );
     case "AWAITING_ITEM_CHECK":
@@ -680,6 +705,259 @@ function NextStep({
     default:
       return null;
   }
+}
+
+/** Re-render on a timer, for "from pickup start" checks. */
+function useNow(intervalMs = 30000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+const PILL_TONE = {
+  orange: { color: cc.warnText, background: cc.warnBg },
+  grey: { color: palette.midgray, background: "#EFEDE7" },
+  green: { color: palette.kale, background: cc.tintStrong },
+} as const;
+
+/** Call / Message the charity (X5). A button is hidden when there's no phone. */
+function ContactButtons({ phone }: { phone?: string | null }) {
+  if (!phone) return null;
+  const linkClass =
+    "inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg border bg-white px-4 font-saveful-semibold text-sm shadow-sm transition hover:bg-[#F6F5F1] sm:flex-none";
+  return (
+    <div className="flex gap-2">
+      <a href={`tel:${phone}`} className={linkClass} style={{ borderColor: "#D6D2C8", color: palette.primary }}>
+        <Icon name="call-outline" size={18} color={palette.primary} />
+        Call
+      </a>
+      <a href={`sms:${phone}`} className={linkClass} style={{ borderColor: "#D6D2C8", color: palette.primary }}>
+        <Icon name="chatbubble-outline" size={18} color={palette.primary} />
+        Message
+      </a>
+    </div>
+  );
+}
+
+/**
+ * Preferred charities on the dashboard (SPEC §7.4, screen S5). Release is host-only:
+ * nothing releases an exclusive listing on a timer (X2).
+ */
+function CharityStep({
+  data,
+  canManage,
+  onUpdated,
+  onRefresh,
+}: {
+  data: CollectionDashboard;
+  canManage: boolean;
+  onUpdated: (next: CollectionDashboard) => void;
+  onRefresh: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<"offer" | "release" | null>(null);
+  const lock = useRef(false);
+  const now = useNow();
+  const tz = data.timezone;
+  const { offer } = data;
+  const pickup = `Pickup ${formatWindowInZone(data.times.pickupStartAt, data.times.pickupEndAt, tz)}`;
+  const listByTime = formatTimeInZone(offer.listByAt ?? data.times.reopenedUntil ?? data.times.submissionsCloseAt, tz);
+  const charityName =
+    data.acceptedCharity?.name || data.invitations.find((row) => row.status === "ACCEPTED")?.charity?.name || "Your charity";
+
+  // Double-submit guarded; a 409 means someone (or the sweep) moved it on, so show the latest.
+  const run = async (kind: "offer" | "release", action: () => Promise<CollectionDashboard>, failure: string) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(kind);
+    try {
+      onUpdated(await action());
+    } catch (error) {
+      if (errorStatus(error) === 409) {
+        showInfoAlert("This collection has changed — showing the latest.");
+        await onRefresh();
+      } else {
+        showErrorAlert(error, failure);
+      }
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
+  };
+
+  const offerNow = () =>
+    showConfirmAlert({
+      title: "Offer to everyone now",
+      message: "Offer this collection to every nearby charity now? Your preferred charities' invitations will close.",
+      confirmLabel: "Offer to everyone",
+      onConfirm: () => run("offer", () => consolidatedService.offerToEveryone(data.id), "Could not offer to everyone"),
+    });
+
+  const release = () =>
+    showConfirmAlert({
+      title: "Release to everyone",
+      message: `Release this collection to every nearby charity? ${charityName} may already be on the way. Check with them first.`,
+      confirmLabel: "Release",
+      destructive: true,
+      onConfirm: () => run("release", () => consolidatedService.releaseToEveryone(data.id), "Could not release"),
+    });
+
+  const actionClass = "w-full sm:w-auto";
+  switch (offer.stage) {
+    case "WAITING": {
+      // Closed rows (removed, ineligible) are no longer asked; the rest show their reply.
+      const rows = data.invitations.filter((row) => row.status !== "CLOSED");
+      return (
+        <CharityCard icon="hourglass-outline" title="Waiting for a charity" sub={pickup} pill={{ label: "Waiting", tone: "orange" }}>
+          {rows.length ? (
+            <div className="flex flex-col divide-y overflow-hidden rounded-xl border" style={{ borderColor: cc.hairline }}>
+              {rows.map((row) => {
+                const pill = invitationPill(row.status);
+                return (
+                  <CharityRowView
+                    key={row.id}
+                    name={row.charity?.name || "Charity"}
+                    meta={[row.charity?.suburb, formatDistanceKm(row.charity?.distanceKm)].filter(Boolean).join(" · ") || null}
+                    right={pill ? <Pill label={pill.label} color={PILL_TONE[pill.tone].color} background={PILL_TONE[pill.tone].background} /> : null}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2">
+              <Icon name="time-outline" size={14} color={palette.kale} />
+              <T variant="meta" color={palette.midgray} className="min-w-0 flex-1">
+                At {listByTime} on the day, this opens to every nearby charity.
+              </T>
+            </div>
+            {canManage ? (
+              <Button
+                label="Offer to everyone now"
+                variant="secondary"
+                size="compact"
+                icon="megaphone-outline"
+                onPress={offerNow}
+                loading={busy === "offer"}
+                disabled={busy != null}
+                className={`${actionClass} shrink-0`}
+              />
+            ) : null}
+          </div>
+        </CharityCard>
+      );
+    }
+    case "ACCEPTED":
+      return (
+        <CharityCard icon="heart-outline" title={`${charityName} will collect`} sub={pickup} pill={{ label: "Accepted", tone: "green" }}>
+          <ContactButtons phone={data.acceptedCharity?.phone} />
+        </CharityCard>
+      );
+    case "EXCLUSIVE": {
+      const started = data.times.pickupStartAt ? Date.parse(data.times.pickupStartAt) <= now : false;
+      return (
+        <CharityCard
+          icon="heart-outline"
+          title={`${charityName} will collect`}
+          sub={pickup}
+          pill={started ? { label: "Not claimed yet", tone: "orange" } : { label: "Published to them", tone: "green" }}
+        >
+          <T variant="bodySmall" color={palette.midgray}>
+            {`Published to ${charityName}. Only they can see it until you release it.`}
+          </T>
+          {started ? <Notice tone="warn" title={`${charityName} hasn't claimed yet. Call them, or release it to every nearby charity.`} /> : null}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <ContactButtons phone={data.acceptedCharity?.phone} />
+            {canManage ? (
+              <Button
+                label="Release to everyone"
+                variant="secondary"
+                size="compact"
+                icon="megaphone-outline"
+                onPress={release}
+                loading={busy === "release"}
+                disabled={busy != null}
+                className={actionClass}
+              />
+            ) : null}
+          </div>
+        </CharityCard>
+      );
+    }
+    case "OPENED_TO_ALL":
+      return (
+        <Notice
+          tone="tint"
+          icon="megaphone-outline"
+          title={openedToAllSentence(offer.openedToAllReason, { listByTime, charityName: withdrawnCharityName(data.invitations) })}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+/** The preferred-charity card: white, so it reads apart from the green "what happens now" card. */
+function CharityCard({
+  icon,
+  title,
+  sub,
+  pill,
+  children,
+}: {
+  icon: string;
+  title: string;
+  sub: string;
+  pill: { label: string; tone: keyof typeof PILL_TONE };
+  children?: React.ReactNode;
+}) {
+  return (
+    <Surface className="flex flex-col gap-4">
+      <div className="flex items-start gap-3">
+        <IconBubble name={icon} />
+        <div className="min-w-0 flex-1">
+          <T variant="caption" color={palette.stone}>
+            Preferred charities
+          </T>
+          <T variant="subheading" className="mt-0.5">
+            {title}
+          </T>
+          <T variant="meta" color={palette.stone} className="mt-0.5">
+            {sub}
+          </T>
+        </div>
+        <Pill label={pill.label} color={PILL_TONE[pill.tone].color} background={PILL_TONE[pill.tone].background} dot />
+      </div>
+      {children}
+    </Surface>
+  );
+}
+
+function CharityRowView({ name, meta, right }: { name: string; meta: string | null; right?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 bg-white px-3.5 py-3" style={{ borderColor: cc.hairline }}>
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-saveful-bold text-sm"
+        style={{ backgroundColor: cc.tint, color: palette.kale }}
+        aria-hidden
+      >
+        {name.trim().charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <T variant="bodySmall" className="truncate font-saveful-semibold">
+          {name}
+        </T>
+        {meta ? (
+          <T variant="meta" color={palette.stone} className="truncate">
+            {meta}
+          </T>
+        ) : null}
+      </div>
+      {right}
+    </div>
+  );
 }
 
 function StepCard({ icon, title, body, children }: { icon: string; title: string; body?: string; children?: React.ReactNode }) {

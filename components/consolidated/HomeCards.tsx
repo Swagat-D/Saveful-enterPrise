@@ -114,6 +114,38 @@ const CLAIMED_STATUSES = ["CLAIMED", "AWAITING_ITEM_CHECK", "COMPLETED"];
 /** Completed collections stay in Updates for a week. */
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Preferred-charity events (SPEC §11: host Updates derive from `charitySummary`): who
+ * accepted, who can't make it, when it opened to everyone, and an unclaimed exclusive.
+ * null = nothing to tell the host about.
+ */
+function describePreferred(row: CollectionListItem, overdue: boolean): { title: string; sub: string | null; icon: string } | null {
+  const summary = row.charitySummary;
+  if (row.collectorMode !== "PREFERRED_FIRST" || !summary) return null;
+  switch (summary.stage) {
+    case "EXCLUSIVE":
+      // X2: the host is alerted from pickup start; overdue = pickup started, unclaimed.
+      if (overdue) {
+        return {
+          title: `${summary.charityName || "Your charity"} hasn't claimed yet`,
+          sub: "Call them, or release it to every nearby charity.",
+          icon: "alert-circle",
+        };
+      }
+      return { title: `${summary.charityName || "Your charity"} will collect`, sub: "Accepted", icon: "heart-outline" };
+    case "ACCEPTED":
+      return { title: `${summary.charityName || "Your charity"} will collect`, sub: "Accepted", icon: "heart-outline" };
+    case "WAITING":
+      return summary.declined > 0
+        ? { title: "Waiting for a preferred charity", sub: `${summary.asked} asked, ${summary.declined} can't make it`, icon: "hourglass-outline" }
+        : null;
+    case "OPENED_TO_ALL":
+      return { title: "Open to all nearby charities", sub: "No preferred charity accepted", icon: "megaphone-outline" };
+    default:
+      return null;
+  }
+}
+
 function describe(row: CollectionListItem): { title: string; icon: string } {
   const charity = row.claim?.charityName || "A charity";
   if (row.status === "COMPLETED") return { title: `Collected by ${charity}`, icon: "checkmark-circle-outline" };
@@ -128,26 +160,34 @@ function describe(row: CollectionListItem): { title: string; icon: string } {
 export function ConsolidatedUpdatesSection({ className, onCount }: { className?: string; onCount?: (count: number) => void }) {
   const { runs, loading } = useRunsConsolidatedCollections();
   useConsolidatedHomeRefresh();
-  const [rows, setRows] = useState<CollectionListItem[]>([]);
+  const [rows, setRows] = useState<{ row: CollectionListItem; overdue: boolean }[]>([]);
 
   useEffect(() => {
     if (!runs) return undefined;
     let cancelled = false;
+    const none = { items: [] as CollectionListItem[] };
     Promise.all([
-      consolidatedService.listCollections({ tab: "active", limit: 20 }).catch(() => ({ items: [] as CollectionListItem[] })),
-      consolidatedService.listCollections({ tab: "past", limit: 20 }).catch(() => ({ items: [] as CollectionListItem[] })),
-    ]).then(([active, past]) => {
+      consolidatedService.listCollections({ tab: "overdue", limit: 20 }).catch(() => none),
+      consolidatedService.listCollections({ tab: "active", limit: 20 }).catch(() => none),
+      // Charities reply days ahead, so preferred-charity news sits on upcoming dates too.
+      consolidatedService.listCollections({ tab: "upcoming", limit: 20 }).catch(() => none),
+      consolidatedService.listCollections({ tab: "past", limit: 20 }).catch(() => none),
+    ]).then(([overdue, active, upcoming, past]) => {
       if (cancelled) return;
       const now = Date.now();
       const seen = new Set<number>();
+      const overdueIds = new Set(overdue.items.map((row) => row.id));
       setRows(
-        [...active.items, ...past.items].filter((row) => {
-          if (seen.has(row.id) || !CLAIMED_STATUSES.includes(row.status)) return false;
-          seen.add(row.id);
-          if (row.status !== "COMPLETED") return true;
-          const at = Date.parse(row.claim?.collectedAt || row.times.pickupEndAt || row.scheduledDate);
-          return Number.isFinite(at) && now - at < RECENT_MS;
-        }),
+        [...overdue.items, ...active.items, ...upcoming.items, ...past.items]
+          .filter((row) => {
+            if (seen.has(row.id)) return false;
+            seen.add(row.id);
+            if (!CLAIMED_STATUSES.includes(row.status)) return describePreferred(row, overdueIds.has(row.id)) != null;
+            if (row.status !== "COMPLETED") return true;
+            const at = Date.parse(row.claim?.collectedAt || row.times.pickupEndAt || row.scheduledDate);
+            return Number.isFinite(at) && now - at < RECENT_MS;
+          })
+          .map((row) => ({ row, overdue: overdueIds.has(row.id) })),
       );
     });
     return () => {
@@ -165,8 +205,9 @@ export function ConsolidatedUpdatesSection({ className, onCount }: { className?:
   return (
     <section className={`flex flex-col gap-2.5 ${className ?? ""}`}>
       <T variant="h8">Shared collections</T>
-      {visible.map((row) => {
-        const { title, icon } = describe(row);
+      {visible.map(({ row, overdue }) => {
+        const preferred = CLAIMED_STATUSES.includes(row.status) ? null : describePreferred(row, overdue);
+        const { title, icon } = preferred ?? describe(row);
         const pickup = row.times.pickupStartAt ? `pickup ${formatTimeInZone(row.times.pickupStartAt, row.timezone)}` : null;
         return (
           <Link
@@ -182,7 +223,12 @@ export function ConsolidatedUpdatesSection({ className, onCount }: { className?:
                 {title}
               </T>
               <T variant="meta" color={palette.stone} clamp={1}>
-                {[row.group.name, formatDateInZone(row.scheduledDate || row.times.pickupStartAt, row.timezone), row.status === "CLAIMED" ? pickup : null]
+                {[
+                  preferred?.sub,
+                  row.group.name,
+                  formatDateInZone(row.scheduledDate || row.times.pickupStartAt, row.timezone),
+                  row.status === "CLAIMED" || preferred ? pickup : null,
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </T>

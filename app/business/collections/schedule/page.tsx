@@ -4,17 +4,31 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useBusinessSession } from "@/lib/businessAuth";
-import { consolidatedService } from "@/lib/consolidated/service";
-import type { CollectionPoint, ConsolidatedGroup, HandoverMethod, Recurrence, ScheduleTimes } from "@/lib/consolidated/types";
-import { formatDateKey, formatHHmmInZone, timeFieldLabel, todayKey, validateTimes } from "@/lib/consolidated/utils";
-import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "@/lib/ui/alerts";
+import { consolidatedService, preferredError } from "@/lib/consolidated/service";
+import type {
+  CharityRef,
+  CollectionOffer,
+  CollectionPoint,
+  CollectorMode,
+  ConsolidatedGroup,
+  HandoverMethod,
+  Recurrence,
+  ScheduleTimes,
+} from "@/lib/consolidated/types";
+import { PREFERRED_LATE_SAVE_MINUTES, preferredErrorMessage, removedNotice } from "@/lib/consolidated/preferred";
+import { formatDateInZone, formatDateKey, formatHHmmInZone, timeFieldLabel, todayKey, validateTimes, zonedDateTimeToUtc } from "@/lib/consolidated/utils";
+import { errorStatus } from "@/lib/s4bClient";
+import { showConfirmAlert, showErrorAlert, showInfoAlert, showSuccessAlert } from "@/lib/ui/alerts";
 import { palette } from "@/lib/ui/palette";
 import { Icon } from "@/components/consolidated/Icon";
 import { RecurrencePicker, SiteMultiSelect } from "@/components/consolidated/forms";
+import { CharityPicker } from "@/components/consolidated/CharityPicker";
 import { MethodSelector } from "@/components/consolidated/parts";
+import { WhoShouldCollect } from "@/components/consolidated/WhoShouldCollect";
 import { WhiteSelect } from "@/components/consolidated/PlacesSearchInput";
 import {
   ActionButton as Button,
+  Columns,
   Field,
   HeroHeader,
   IconBubble,
@@ -83,6 +97,34 @@ function ScheduleInner() {
   const [timeError, setTimeError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
+  // ─── Preferred charities (SPEC §7.1) ───────────────────────────────────────
+  const [collectorMode, setCollectorMode] = useState<CollectorMode>("ANY_NEARBY");
+  const [charities, setCharities] = useState<CharityRef[]>([]);
+  const [remember, setRemember] = useState(true);
+  const [compact, setCompact] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  /** null = not checked yet (or the check failed): Preferred stays available. */
+  const [eligibleCount, setEligibleCount] = useState<number | null>(null);
+  /** false on an older backend without the feature, or without BR13 permission: the section is hidden. */
+  const [preferredAvailable, setPreferredAvailable] = useState(true);
+  const [charityNotices, setCharityNotices] = useState<string[]>([]);
+  const [charityError, setCharityError] = useState<string | null>(null);
+  /** Occurrence edit: what the collection had when the form opened. */
+  const [offer, setOffer] = useState<CollectionOffer | null>(null);
+  const [acceptedName, setAcceptedName] = useState<string | null>(null);
+  const initialOccurrence = useRef<{ mode: CollectorMode; siteIds: string; pointId: number | null; pickupStart: string; pickupEnd: string } | null>(null);
+  const charitiesRef = useRef<CharityRef[]>([]);
+  useEffect(() => {
+    charitiesRef.current = charities;
+  }, [charities]);
+  const seededGroup = useRef<number | null>(null);
+  const checkedPoint = useRef<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
@@ -110,6 +152,10 @@ function ScheduleInner() {
           setInstructions(schedule.instructions || "");
           setSuitability(schedule.suitabilityNotes || "");
           setSiteIds(schedule.participatingSiteIds || []);
+          setCollectorMode(schedule.collectorMode);
+          setCharities(schedule.preferredCharities);
+          // The series' own list, not the group's remembered one.
+          seededGroup.current = schedule.groupId;
         }
         if (mode === "editOccurrence" && collectionId) {
           const collection = await consolidatedService.getCollection(collectionId);
@@ -131,6 +177,22 @@ function ScheduleInner() {
             pickupStart: formatHHmmInZone(collection.times.pickupStartAt, collection.timezone) || DEFAULT_TIMES.pickupStart,
             pickupEnd: formatHHmmInZone(collection.times.pickupEndAt, collection.timezone) || DEFAULT_TIMES.pickupEnd,
           });
+          // The current round's charities that are still in play (not closed), by rank.
+          const current = collection.invitations
+            .filter((row) => row.status !== "CLOSED" && row.charity)
+            .map((row) => row.charity as CharityRef);
+          setCollectorMode(collection.collectorMode);
+          setCharities(current);
+          setOffer(collection.offer);
+          setAcceptedName(collection.acceptedCharity?.name ?? collection.invitations.find((row) => row.status === "ACCEPTED")?.charity?.name ?? null);
+          seededGroup.current = collection.group.id;
+          initialOccurrence.current = {
+            mode: collection.collectorMode,
+            siteIds: current.map((row) => row.siteId).join(","),
+            pointId: collection.point.id,
+            pickupStart: formatHHmmInZone(collection.times.pickupStartAt, collection.timezone),
+            pickupEnd: formatHHmmInZone(collection.times.pickupEndAt, collection.timezone),
+          };
         }
       } catch (error) {
         showErrorAlert(error, "Could not load schedule");
@@ -192,6 +254,111 @@ function ScheduleInner() {
     if (sites.length) setSiteIds((current) => (current.length ? current : sites.map((site) => site.id)));
   }, [group, pointId, points, sites]);
 
+  // SPEC §6.4 / X6: when the preferred-charity settings can't change on this occurrence.
+  const listByIso = useMemo(() => {
+    const date = mode !== "editOccurrence" && recurrence === "CUSTOM_DATES" ? [...customDates].sort()[0] || startDate : startDate;
+    return date ? zonedDateTimeToUtc(date, times.submissionsClose, group?.timezone) : null;
+  }, [customDates, group?.timezone, mode, recurrence, startDate, times.submissionsClose]);
+  const listByPassed = listByIso ? Date.parse(listByIso) <= now : false;
+  const lockReason = useMemo(() => {
+    if (mode !== "editOccurrence" || !offer) return null;
+    switch (offer.stage) {
+      case "EXCLUSIVE":
+        return "This collection has been published, so its charities can't be changed.";
+      case "OPENED_TO_ALL":
+        return "This collection is open to all nearby charities, so its charities can't be changed.";
+      case "CLAIMED":
+        return "A charity has claimed this collection, so its charities can't be changed.";
+      case "CLOSED":
+        return "This collection has closed, so its charities can't be changed.";
+      case "ANY_NEARBY":
+        if (status && !["SCHEDULED", "OPEN", "SUBMISSIONS_CLOSED"].includes(status)) {
+          return "This collection has been published, so its charities can't be changed.";
+        }
+        // §6.4: switching to preferred needs a list-by time still ahead.
+        return listByPassed ? "Sites have already listed their food, so it's offered to every nearby charity." : null;
+      default:
+        return null;
+    }
+  }, [listByPassed, mode, offer, status]);
+  const lockRef = useRef<string | null>(null);
+  useEffect(() => {
+    lockRef.current = lockReason;
+  }, [lockReason]);
+
+  // BR1/BR12: on load and on every point change, ask which chosen charities still
+  // collect from this point, and whether any charity does.
+  useEffect(() => {
+    if (loading || !group || !pointId) return undefined;
+    const controller = new AbortController();
+    const seeding = mode === "create" && seededGroup.current !== group.id;
+    const source = seeding ? group.preferredCharities : charitiesRef.current;
+    const firstCheck = checkedPoint.current == null;
+    consolidatedService
+      .getCharityOptions(group.id, { pointId, siteIds: source.map((row) => row.siteId) }, controller.signal)
+      .then((options) => {
+        if (controller.signal.aborted) return;
+        checkedPoint.current = pointId;
+        setPreferredAvailable(true);
+        setEligibleCount(options.eligibleCount);
+        if (seeding) seededGroup.current = group.id;
+        // A locked occurrence, or the occurrence as it opened: the server owns its charities.
+        if (lockRef.current || (mode === "editOccurrence" && firstCheck)) return;
+
+        const pointName = points.find((row) => row.id === pointId)?.name || "this collection point";
+        const fresh = new Map([...options.collectedBefore, ...options.nearby].map((row) => [row.siteId, row]));
+        const eligible = options.selected ? new Set(options.selected.filter((row) => row.eligible).map((row) => row.siteId)) : null;
+        const keep = source.filter((row) => !eligible || eligible.has(row.siteId)).map((row) => fresh.get(row.siteId) ?? row);
+        const dropped = source.filter((row) => eligible && !eligible.has(row.siteId));
+        if (dropped.length) {
+          setCharityNotices((current) => [...new Set([...current, ...dropped.map((row) => removedNotice(row.name, pointName))])]);
+        }
+        setCharities(keep);
+
+        if (seeding) {
+          // §7.1.4: remembered charities pre-select Preferred, shown compact (S7). None left → the default.
+          const preferred = keep.length > 0 && options.eligibleCount > 0;
+          setCollectorMode(preferred ? "PREFERRED_FIRST" : "ANY_NEARBY");
+          setCompact(preferred);
+          return;
+        }
+        if (mode !== "editOccurrence" && (options.eligibleCount === 0 || (dropped.length && !keep.length))) {
+          // §7.1.10 / §7.1.9: nobody left to ask.
+          setCollectorMode("ANY_NEARBY");
+          setCompact(false);
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        // An older backend (404) or no schedule permission (403): no section, as before.
+        const code = errorStatus(error);
+        if (code === 404 || code === 403) setPreferredAvailable(false);
+        if (seeding) seededGroup.current = group.id;
+      });
+    return () => controller.abort();
+    // Re-run only when the group or point changes; the charities are read from the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, group, pointId]);
+
+  const preferredEditable = preferredAvailable && !lockReason;
+  const pointName = points.find((row) => row.id === pointId)?.name || "this collection point";
+  const noEligible =
+    eligibleCount === 0 && !(mode === "editOccurrence" && collectorMode === "PREFERRED_FIRST")
+      ? `No charities collect from ${pointName} yet, so this collection is offered to everyone nearby.`
+      : null;
+  const lateWarning =
+    collectorMode === "PREFERRED_FIRST" && listByIso && Date.parse(listByIso) - now < PREFERRED_LATE_SAVE_MINUTES * 60000
+      ? `Charities may not reply in time. If nobody accepts by ${to12(times.submissionsClose)}, it's offered to every nearby charity.`
+      : null;
+
+  const changeMode = (next: CollectorMode) => {
+    setCharityError(null);
+    setCompact(false);
+    setCollectorMode(next);
+    // §7.1.5 / AC2: nothing chosen yet → straight to the picker.
+    if (next === "PREFERRED_FIRST" && charities.length === 0) setPickerOpen(true);
+  };
+
   const payloadBase = useMemo(
     () => ({
       groupId: groupId || 0,
@@ -209,8 +376,16 @@ function ScheduleInner() {
       instructions: instructions.trim() || undefined,
       suitabilityNotes: suitability.trim(),
       participatingSiteIds: siteIds,
+      // SPEC §9.2. The list is sent only with Preferred; Any nearby keeps it in the form until saved (§7.1.7).
+      ...(preferredAvailable
+        ? {
+            collectorMode,
+            preferredCharitySiteIds: collectorMode === "PREFERRED_FIRST" ? charities.map((row) => row.siteId) : [],
+            rememberForGroup: remember,
+          }
+        : {}),
     }),
-    [contactName, contactPhone, customDates, daysOfWeek, endDate, groupId, instructions, method, opensDaysBefore, pointId, recurrence, siteIds, startDate, suitability, times],
+    [charities, collectorMode, contactName, contactPhone, customDates, daysOfWeek, endDate, groupId, instructions, method, opensDaysBefore, pointId, preferredAvailable, recurrence, remember, siteIds, startDate, suitability, times],
   );
 
   const submit = () => {
@@ -237,6 +412,19 @@ function ScheduleInner() {
       showErrorAlert("Add at least one date.", "Missing details");
       return;
     }
+    // §7.1.13: Preferred with nobody chosen sends no request.
+    if (preferredEditable && collectorMode === "PREFERRED_FIRST" && charities.length === 0) {
+      setCharityError("Choose at least one charity");
+      document.getElementById("who-should-collect")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const initial = initialOccurrence.current;
+    const preferredChanged =
+      initial != null &&
+      (collectorMode !== initial.mode || (collectorMode === "PREFERRED_FIRST" && charities.map((row) => row.siteId).join(",") !== initial.siteIds));
+    // BR10: a new pickup window or point asks the charities again.
+    const detailsChanged =
+      initial != null && (pointId !== initial.pointId || times.pickupStart !== initial.pickupStart || times.pickupEnd !== initial.pickupEnd);
 
     const send = async () => {
       if (lock.current) return;
@@ -250,16 +438,31 @@ function ScheduleInner() {
           return;
         }
         if (mode === "editOccurrence" && collectionId) {
-          await consolidatedService.updateCollection(collectionId, {
+          const result = await consolidatedService.updateCollection(collectionId, {
             collectionPointId: pointId,
             times,
             contactName: contactName.trim(),
             contactPhone: contactPhone.trim(),
             instructions: instructions.trim() || undefined,
             suitabilityNotes: suitability.trim(),
+            // The form lets the manager change sites for this date, so send them.
+            participatingSiteIds: siteIds,
+            // Sent only when changed, so a plain edit never touches the invitations (§6.4).
+            ...(preferredEditable && preferredChanged
+              ? {
+                  collectorMode,
+                  preferredCharitySiteIds: collectorMode === "PREFERRED_FIRST" ? charities.map((row) => row.siteId) : [],
+                }
+              : {}),
           });
+          const open = () => router.push(bizPath(`/business/collections/${collectionId}`));
+          if (result.removedCharities.length) {
+            // §7.1.12: charities dropped as ineligible by the change.
+            showInfoAlert(result.removedCharities.map((row) => removedNotice(row.name, pointName)).join("\n"), "Charities removed", open);
+            return;
+          }
           showSuccessAlert("This collection was updated.", "Saved");
-          router.push(bizPath(`/business/collections/${collectionId}`));
+          open();
           return;
         }
         const created = await consolidatedService.createSchedule(payloadBase);
@@ -284,7 +487,14 @@ function ScheduleInner() {
         if (soonest) router.replace(bizPath(`/business/collections/${soonest.id}`));
         else router.push(bizPath(`/business/collections/list?tab=upcoming&groupId=${groupId}`));
       } catch (error) {
-        showErrorAlert(error, "Could not save collection");
+        const pc = preferredError(error);
+        if (pc) {
+          const message = preferredErrorMessage(pc, charities);
+          if (pc.code !== "PC_LOCKED") setCharityError(message);
+          showErrorAlert(message, "Could not save collection");
+        } else {
+          showErrorAlert(error, "Could not save collection");
+        }
       } finally {
         lock.current = false;
         setSubmitting(false);
@@ -296,6 +506,16 @@ function ScheduleInner() {
         title: "Update this series?",
         message: "Changes apply to future collections that haven't closed yet.",
         confirmLabel: "Update series",
+        onConfirm: send,
+      });
+      return;
+    }
+    if (mode === "editOccurrence" && detailsChanged && offer?.stage === "ACCEPTED") {
+      // §7.1.12 BR10 warning.
+      showConfirmAlert({
+        title: "Ask your charities again?",
+        message: `${acceptedName || "Your charity"} said they'll collect. Changing the date, time or place will ask your charities again.`,
+        confirmLabel: "Save change",
         onConfirm: send,
       });
       return;
@@ -322,15 +542,71 @@ function ScheduleInner() {
   const selectedGroup = group ?? groups.find((item) => item.id === groupId);
 
   return (
-    <Page width="narrow">
+    <Page width="wide">
       <HeroHeader
         title={mode === "create" ? "Schedule collection" : mode === "editSeries" ? "Edit series" : "Edit this collection"}
-        subtitle={mode === "editSeries" ? "Changes apply to future collections that have not closed" : "Where, how and when the food comes together"}
+        subtitle={
+          mode === "create" || loading
+            ? "Where, how and when the food comes together"
+            : mode === "editSeries"
+              ? [selectedGroup?.name, `${RECURRENCE_LABEL[recurrence]} from ${formatDateInZone(startDate, null)}`].filter(Boolean).join(" · ")
+              : [formatDateInZone(startDate, null), selectedGroup?.name].filter(Boolean).join(" · ")
+        }
       />
+      {!loading && mode !== "create" ? (
+        // What an edit touches is the question managers ask first.
+        <Notice
+          tone="tint"
+          icon="information-circle"
+          title={mode === "editSeries" ? "Changes apply to future collections that haven't closed." : "Only this date changes."}
+          body={
+            mode === "editSeries"
+              ? "Collections already open, closed or published keep their current details."
+              : "Other dates in the series keep their details."
+          }
+        />
+      ) : null}
       {loading ? (
         <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin" color={palette.kale} />
       ) : (
-        <>
+        <Columns
+          aside={
+            <div className="hidden lg:flex lg:flex-col lg:gap-3">
+              <ScheduleSummary
+                title={mode === "create" ? "Summary" : "After saving"}
+                groupName={selectedGroup?.name || null}
+                pointName={points.find((row) => row.id === pointId)?.name || null}
+                method={method}
+                when={
+                  mode === "editOccurrence" || recurrence === "ONE_OFF"
+                    ? formatDateInZone(startDate, null)
+                    : `${RECURRENCE_LABEL[recurrence]} from ${formatDateInZone(recurrence === "CUSTOM_DATES" ? [...customDates].sort()[0] || startDate : startDate, null)}`
+                }
+                times={times}
+                collector={
+                  !preferredAvailable
+                    ? null
+                    : collectorMode === "PREFERRED_FIRST" && charities.length
+                      ? `Asked first: ${charities.map((row) => row.name).join(", ")}`
+                      : "Any nearby charity"
+                }
+                sites={`${siteIds.length} of ${sites.length} sites`}
+              />
+              <Button
+                label={mode === "create" ? "Save consolidated collection" : "Save changes"}
+                icon="checkmark"
+                onPress={submit}
+                loading={submitting}
+                className="w-full"
+              />
+              {mode !== "create" ? (
+                <T variant="meta" color={palette.stone} className="text-center">
+                  {mode === "editSeries" ? "Applies to future dates that haven't closed." : "Only this date changes."}
+                </T>
+              ) : null}
+            </div>
+          }
+        >
           <Section title="Collection group" caption="Which sites, and where their food comes together.">
             {mode === "create" && groups.length > 1 ? (
               <WhiteSelect
@@ -341,6 +617,14 @@ function ScheduleInner() {
                   setGroupId(id);
                   setPointId(null);
                   setSiteIds([]);
+                  // Another group: its own remembered charities apply.
+                  setCharities([]);
+                  setCollectorMode("ANY_NEARBY");
+                  setCompact(false);
+                  setCharityNotices([]);
+                  setCharityError(null);
+                  setEligibleCount(null);
+                  checkedPoint.current = null;
                 }}
               />
             ) : selectedGroup ? (
@@ -423,6 +707,26 @@ function ScheduleInner() {
             )}
           </Section>
 
+          {preferredAvailable && group ? (
+            <WhoShouldCollect
+              mode={collectorMode}
+              charities={charities}
+              remember={remember}
+              showRemember={mode !== "editOccurrence"}
+              listByLabel={to12(times.submissionsClose)}
+              compact={compact}
+              disabledReason={noEligible}
+              locked={lockReason}
+              error={charityError}
+              lateWarning={lateWarning}
+              notices={charityNotices}
+              onModeChange={changeMode}
+              onRememberChange={setRemember}
+              onExpand={() => setCompact(false)}
+              onOpenPicker={() => setPickerOpen(true)}
+            />
+          ) : null}
+
           <Section title="Participating sites" caption="Only sites that have accepted the group can take part.">
             <SiteMultiSelect
               options={sites.map((site) => ({ id: site.id, name: site.name }))}
@@ -482,12 +786,96 @@ function ScheduleInner() {
             </div>
           </Section>
 
-          <div className="flex justify-end border-t pt-4" style={{ borderColor: cc.hairline }}>
+          {/* On desktop the save button sits in the summary panel. */}
+          <div className="flex justify-end border-t pt-4 lg:hidden" style={{ borderColor: cc.hairline }}>
             <Button label={mode === "create" ? "Save consolidated collection" : "Save changes"} icon="checkmark" onPress={submit} loading={submitting} className="w-full sm:w-auto" />
           </div>
-        </>
+
+          {group ? (
+            <CharityPicker
+              visible={pickerOpen}
+              groupId={group.id}
+              pointId={pointId}
+              initial={charities}
+              onClose={() => {
+                setPickerOpen(false);
+                // Closed without choosing: back to the default rather than an empty Preferred.
+                if (collectorMode === "PREFERRED_FIRST" && charities.length === 0) setCollectorMode("ANY_NEARBY");
+              }}
+              onConfirm={(chosen) => {
+                setPickerOpen(false);
+                setCharityError(null);
+                setCharityNotices([]);
+                setCompact(false);
+                setCharities(chosen);
+                // "Use any nearby charity" reverts the form (§7.2.7).
+                setCollectorMode(chosen.length ? "PREFERRED_FIRST" : "ANY_NEARBY");
+              }}
+            />
+          ) : null}
+        </Columns>
       )}
     </Page>
+  );
+}
+
+const RECURRENCE_LABEL: Record<Recurrence, string> = {
+  ONE_OFF: "One-off",
+  DAILY: "Daily",
+  WEEKLY: "Weekly",
+  SELECTED_WEEKDAYS: "Selected weekdays",
+  CUSTOM_DATES: "Custom dates",
+};
+
+/** Desktop only: what will be saved, so the manager can check it without scrolling back up. */
+function ScheduleSummary({
+  title,
+  groupName,
+  pointName,
+  method,
+  when,
+  times,
+  collector,
+  sites,
+}: {
+  title: string;
+  groupName: string | null;
+  pointName: string | null;
+  method: HandoverMethod;
+  when: string;
+  times: ScheduleTimes;
+  collector: string | null;
+  sites: string;
+}) {
+  const internal = method === "INTERNAL_COLLECTION";
+  const rows: { icon: string; label: string; value: string }[] = [
+    { icon: "location-outline", label: "Where", value: [groupName, pointName].filter(Boolean).join(" · ") || "Choose a group" },
+    { icon: "calendar-outline", label: "When", value: when },
+    { icon: "create-outline", label: "Sites list food by", value: to12(times.submissionsClose) },
+    { icon: internal ? "walk-outline" : "archive-outline", label: internal ? "Collected from sites" : "Drop-off", value: `${to12(times.handoverStart)} – ${to12(times.handoverEnd)}` },
+    { icon: "car-outline", label: "Charity pickup", value: `${to12(times.pickupStart)} – ${to12(times.pickupEnd)}` },
+    ...(collector ? [{ icon: "heart-outline", label: "Who collects", value: collector }] : []),
+    { icon: "storefront-outline", label: "Participating", value: sites },
+  ];
+  return (
+    <Surface className="flex flex-col gap-3.5">
+      <T variant="h8">{title}</T>
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-start gap-3">
+          <span className="mt-0.5 w-5 shrink-0 text-center">
+            <Icon name={row.icon} size={16} color={palette.kale} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <T variant="meta" color={palette.stone}>
+              {row.label}
+            </T>
+            <T variant="bodySmall" className="break-words font-saveful-semibold">
+              {row.value}
+            </T>
+          </div>
+        </div>
+      ))}
+    </Surface>
   );
 }
 
