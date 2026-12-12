@@ -67,6 +67,24 @@ export function withdrawnCharityName(invitations: Invitation[]): string | null {
 }
 
 /** §7.5 S8 chip and sub-line (AC11). null = no chip (CLOSED, or an older backend). */
+/** Short line under "Open to all nearby charities" (S8 list, home cards). */
+export function openedToAllSub(reason: OpenToAllReason | null | undefined): string {
+  switch (reason) {
+    case 'HOST_OFFERED':
+      return 'You offered it to everyone';
+    case 'ALL_DECLINED':
+      return "Your preferred charities can't make it";
+    case 'CHARITY_WITHDREW':
+      return 'Your charity can no longer collect';
+    case 'NONE_ELIGIBLE':
+      return 'Your preferred charities can no longer collect';
+    case 'LIST_BY_TIME':
+      return 'No preferred charity accepted in time';
+    default:
+      return 'No preferred charity accepted';
+  }
+}
+
 export function summaryChip(
   summary: CharitySummary | null,
   collectorMode: CollectorMode,
@@ -91,7 +109,7 @@ export function summaryChip(
     case 'ANY_NEARBY':
       return { label: 'Any nearby charity', tone: 'grey', sub: 'No preferred charity chosen' };
     case 'OPENED_TO_ALL':
-      return { label: 'Any nearby charity', tone: 'grey', sub: 'No preferred charity accepted' };
+      return { label: 'Any nearby charity', tone: 'grey', sub: openedToAllSub(summary.openedToAllReason) };
     default:
       return null;
   }

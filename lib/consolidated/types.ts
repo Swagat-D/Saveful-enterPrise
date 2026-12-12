@@ -101,6 +101,8 @@ export type CharitySummary = {
   asked: number;
   declined: number;
   pending: number;
+  /** Why it opened to every nearby charity; only with stage OPENED_TO_ALL. Older backends omit it. */
+  openedToAllReason?: OpenToAllReason | null;
 };
 
 export type PreferredErrorCode =

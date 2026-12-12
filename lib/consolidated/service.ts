@@ -246,6 +246,7 @@ function normalizeCharitySummary(value: unknown): CharitySummary | null {
     asked: num(record.asked),
     declined: num(record.declined),
     pending: num(record.pending),
+    openedToAllReason: oneOf(record.openedToAllReason, OPEN_TO_ALL_REASONS, null),
   };
 }
 

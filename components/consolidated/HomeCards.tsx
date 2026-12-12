@@ -7,6 +7,7 @@ import { consolidatedService } from "@/lib/consolidated/service";
 import { useConsolidatedStore } from "@/lib/consolidated/store";
 import type { CollectionListItem } from "@/lib/consolidated/types";
 import { formatDateInZone, formatTimeInZone, todayKey } from "@/lib/consolidated/utils";
+import { openedToAllSub } from "@/lib/consolidated/preferred";
 import { palette } from "@/lib/ui/palette";
 import { Icon } from "@/components/consolidated/Icon";
 import { CollectionStatusBadge } from "@/components/consolidated/parts";
@@ -140,7 +141,7 @@ function describePreferred(row: CollectionListItem, overdue: boolean): { title: 
         ? { title: "Waiting for a preferred charity", sub: `${summary.asked} asked, ${summary.declined} can't make it`, icon: "hourglass-outline" }
         : null;
     case "OPENED_TO_ALL":
-      return { title: "Open to all nearby charities", sub: "No preferred charity accepted", icon: "megaphone-outline" };
+      return { title: "Open to all nearby charities", sub: openedToAllSub(summary.openedToAllReason), icon: "megaphone-outline" };
     default:
       return null;
   }
