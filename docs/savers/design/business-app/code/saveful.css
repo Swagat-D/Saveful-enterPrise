@@ -1,0 +1,8 @@
+@font-face{font-family:Saveful;font-weight:400;src:url(fonts/Saveful-Regular.otf) format('opentype')}
+@font-face{font-family:Saveful;font-weight:600;src:url(fonts/Saveful-SemiBold.otf) format('opentype')}
+@font-face{font-family:Saveful;font-weight:700;src:url(fonts/Saveful-Bold.otf) format('opentype')}
+
+/* Colour reference. The screens carry these values inline. */
+:root{--savers-deep-blue:#0060C7;--saveful-blue:#007EFF;--savers-mid-blue:#B3D5F9;--savers-blue-tint:#E6F2FF;--eggplant:#4B2176;--eggplant-tint:#F1EAF8;--green:#317248;--green-tint:#E3F3E8;--cream:#FDFFEA;--card:#FFFCFA;--ink:#1D1B20;--muted:#5E5966}
+body{margin:0;background:#EDEAF0;display:flex;justify-content:center}
+[hidden]{display:none!important}
