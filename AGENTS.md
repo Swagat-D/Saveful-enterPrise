@@ -15,6 +15,9 @@ React 19, Tailwind v4, recharts, xlsx, zustand. This repo is the UI; its API is 
 (`NEXT_PUBLIC_API_BASE_URL`). For Savers this repo is **frontend only**: all svforb endpoints are built by Basir.
 
 ## Current work: Saveful Savers (D01–D03, D05–D07, admin Savers menu, browser workflows)
+- **Branch: all Savers work goes on `feature/savers`** (never on `main`). One commit or more per milestone, message
+  `feat(savers): <milestone id> <title>`. Merge `main` into `feature/savers` regularly to stay current. `feature/savers`
+  is merged to `main` only after this repo's QA milestone passes and Basir approves (see `docs/savers/README.md`).
 - **You build screens and connect them (PF0–PF6).** All backend, including the portal-only svforb endpoints
   (PB1–PB3), is Basir's. Never write svforb code.
 - Start every session with `docs/savers/BASE_PROMPT.md`, then your milestone in `docs/savers/MILESTONES.md`.
