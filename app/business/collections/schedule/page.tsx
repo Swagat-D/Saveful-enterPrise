@@ -260,6 +260,22 @@ function ScheduleInner() {
     return date ? zonedDateTimeToUtc(date, times.submissionsClose, group?.timezone) : null;
   }, [customDates, group?.timezone, mode, recurrence, startDate, times.submissionsClose]);
   const listByPassed = listByIso ? Date.parse(listByIso) <= now : false;
+  // A new schedule's first collection must still be ahead of its list-by time: otherwise sites can't
+  // list food and preferred charities are never asked (the backend refuses it too).
+  const firstListByPassed = useMemo(() => {
+    if (mode !== "create") return false;
+    const first = recurrence === "CUSTOM_DATES" ? [...customDates].sort()[0] : startDate;
+    if (!first) return false;
+    if (recurrence === "WEEKLY" || recurrence === "SELECTED_WEEKDAYS") {
+      const isoDay = new Date(`${first}T00:00:00Z`).getUTCDay() || 7;
+      if (!daysOfWeek.includes(isoDay)) return false; // the first collection is a later day
+    }
+    const at = zonedDateTimeToUtc(first, times.submissionsClose, group?.timezone);
+    return at ? Date.parse(at) <= now : false;
+  }, [customDates, daysOfWeek, group?.timezone, mode, now, recurrence, startDate, times.submissionsClose]);
+  const listByPassedError = firstListByPassed
+    ? `The time sites must list food by (${to12(times.submissionsClose)}) has already passed. Choose a later time or date.`
+    : null;
   const lockReason = useMemo(() => {
     if (mode !== "editOccurrence" || !offer) return null;
     switch (offer.stage) {
@@ -347,7 +363,10 @@ function ScheduleInner() {
       ? `No charities collect from ${pointName} yet, so this collection is offered to everyone nearby.`
       : null;
   const lateWarning =
-    collectorMode === "PREFERRED_FIRST" && listByIso && Date.parse(listByIso) - now < PREFERRED_LATE_SAVE_MINUTES * 60000
+    collectorMode === "PREFERRED_FIRST" &&
+    !firstListByPassed &&
+    listByIso &&
+    Date.parse(listByIso) - now < PREFERRED_LATE_SAVE_MINUTES * 60000
       ? `Charities may not reply in time. If nobody accepts by ${to12(times.submissionsClose)}, it's offered to every nearby charity.`
       : null;
 
@@ -389,7 +408,7 @@ function ScheduleInner() {
   );
 
   const submit = () => {
-    const orderError = validateTimes(times);
+    const orderError = validateTimes(times) ?? listByPassedError;
     setTimeError(orderError);
     if (orderError) return;
     if (!groupId || !pointId) {
@@ -695,8 +714,8 @@ function ScheduleInner() {
               <TimeTile icon="car-outline" label="From" value={times.pickupStart} onChange={(v) => setTime("pickupStart", v)} />
               <TimeTile icon="car-outline" label="Until" value={times.pickupEnd} onChange={(v) => setTime("pickupEnd", v)} />
             </div>
-            {timeError ? (
-              <Notice tone="danger" title={timeError} />
+            {timeError || listByPassedError ? (
+              <Notice tone="danger" title={timeError ?? listByPassedError ?? ""} />
             ) : (
               <div className="flex items-start gap-2 rounded-xl p-3" style={{ backgroundColor: cc.tint }}>
                 <Icon name="time-outline" size={14} color={palette.kale} />
