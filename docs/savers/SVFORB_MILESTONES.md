@@ -22,7 +22,7 @@ Read before any milestone: `docs/savers/SPEC.md`, `ARCHITECTURE.md`, `CONTRACT.m
 | S6 | Internal API (HMAC), consumers, discovery, outbox → sv1 | §15, §27 | sv1 V1 | ✅ 2026-12-13 `d0827d1`: gate green, handoff `api/S6.md` |
 | S7 | Checkout, reservations, payments, order paid (foundation #4) | §17, §22 | sv1 V2, app B11 | ✅ 2026-12-13 `827ca98` (S7a), `6f7aa1c` (S7b): gate green, handoff `api/S7.md` |
 | S8 | Collections, codes, redemption, no-shows, payouts, realtime | §10, §21, §22 | app B11–B15 | ✅ 2026-12-13 `b2ba5d0` (S8a), `3e7f739` (S8b), `1a87a33` (S8c): gate green, handoff `api/S8.md` |
-| S9 | Cancellations, refunds, store closure, business charges, ledger, disputes | §22, §23 | app B10.1, B22 | ☐ |
+| S9 | Cancellations, refunds, store closure, business charges, ledger, disputes | §22, §23 | app B10.1, B22 | ✅ 2026-12-14 `31a87d3` (S9a), `88fd3bc` (S9b), `de8f891` (S9c): gate green, handoff `api/S9.md` |
 | S10 | Gifts, nominees, ratings, consumer order views, anonymise | §17.1, §19, §16 | sv1 V3 | ☐ |
 | S11 | Remaining food, Connect handoff, outcomes ledger (#6), MFC, issues, recalls | §11, §12, §23 | app B16, B23, B24 | ☐ |
 | S12 | Insights, payments reporting, CSV (B17–B23; D-only parts in PB1) | §13, §22 | app B17–B23, portal D01–D03 | ☐ |
@@ -397,9 +397,9 @@ Tasks
    `BusinessCharge` for business-caused fee share (R-PAY-04), ledger entries, outbox `savers.order.refunded`.
 3. `OrderCancellationService.cancel(orderId, { by: CONSUMER|BUSINESS|ADMIN, reason, actor, idempotencyKey })`
    (shared by consumer, closure, and admin in portal PB2). It emits socket `order.cancelled` and calls
-   `onRemainingChanged` when stock is released. Also add `ListingsService.remove(id, reason, actor)` (→ WITHDRAWN;
+   `onRemainingChanged` when stock is released. Also add `ListingsService.remove(id, reason, actor)` (→ REMOVED per SPEC;
    open paid orders cancelled with `by: ADMIN`), used by portal PB2. Consumer cancel (internal): preview (eligibility + exact cutoff time in site tz) and cancel (R-ORD-20/21) → status
-   CANCELLED_BY_CONSUMER, release stock back to listing **only if listing still LIVE/PAUSED and before window end**,
+   CANCELLED_BY_CONSUMER, release stock back to listing **only if listing still LIVE/PAUSED/SOLD_OUT (SOLD_OUT becomes LIVE again) and before window end**,
    full refund, Saveful absorbs fee, outbox `savers.order.cancelled`, business push `SAVERS_ORDER_CANCELLED`.
 4. Store closure (CONTRACT B.4): preview + close-today (R-CLS-01) in one transaction, refunds after commit via queue
    (idempotent per order), fees → BusinessCharge, purchasers notified, R-PERM-04, reasons required.
