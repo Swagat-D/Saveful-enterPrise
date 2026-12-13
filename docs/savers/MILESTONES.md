@@ -102,6 +102,10 @@ payments; Sort on sites) synced to the URL query string so links are shareable.
   By site table with All sites total row; **Download Excel**.
 - **Listings / Customers / Food donated**: tables from `/savers/listings`, `/savers/insights/customers`,
   `/savers/insights/donations` (customer data aggregate only).
+- **Make Food Count: Savers line** (svforb S11b, R-MFC-03; `api/S11.md`): on the existing MFC impact page
+  (`app/business/food-count/impact`), when `GET /mfc/insights` returns `savers` (not null), add a "Saveful Savers"
+  panel: food saved (sold + donated), donated, discarded, no-shows (count), by site; same filters. Never add it to the
+  MFC Recorded / Recovered figures; read it in `lib/mfc/service.ts` `normalizeInsights` as an optional field.
 - **Statements** (on Sales & payouts): monthly list from `GET /savers/statements` (CONTRACT B.11) with a CSV download per row.
 - Every tab: loading skeleton, empty state, error with retry, `SAVERS_NOT_ACTIVATED` → activation CTA (PF2),
   `SAVERS_MODULE_OFF` → explanation.
