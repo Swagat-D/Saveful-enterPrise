@@ -19,9 +19,9 @@ Read before any milestone: `docs/savers/SPEC.md`, `ARCHITECTURE.md`, `CONTRACT.m
 | S3 | Product & stock record, My Products, taxonomy (foundation #3) | §8, §35 | app B04–B05 | ✅ 2026-12-13 `3a7fb51`: gate green, handoff `api/S3.md` |
 | S4 | Payment provider abstraction, Stripe Connect, activation B00, business saved method (#7) | §4.4, §22, §35 | S5, app B00 | ✅ 2026-12-13 `1a5b95f`: gate green, handoff `api/S4.md` |
 | S5 | Listings: create, validate, publish, lifecycle, manage (B05–B10) | §7, §9 | app B03–B10 | ✅ 2026-12-13 `90fb210`: gate green, handoff `api/S5.md` |
-| S6 | Internal API (HMAC), consumers, discovery, outbox → sv1 | §15, §27 | sv1 V1 | ☐ |
-| S7 | Checkout, reservations, payments, order paid (foundation #4) | §17, §22 | sv1 V2, app B11 | ☐ |
-| S8 | Collections, codes, redemption, no-shows, payouts, realtime | §10, §21, §22 | app B11–B15 | ☐ |
+| S6 | Internal API (HMAC), consumers, discovery, outbox → sv1 | §15, §27 | sv1 V1 | ✅ 2026-12-13 `d0827d1`: gate green, handoff `api/S6.md` |
+| S7 | Checkout, reservations, payments, order paid (foundation #4) | §17, §22 | sv1 V2, app B11 | ✅ 2026-12-13 `827ca98` (S7a), `6f7aa1c` (S7b): gate green, handoff `api/S7.md` |
+| S8 | Collections, codes, redemption, no-shows, payouts, realtime | §10, §21, §22 | app B11–B15 | ✅ 2026-12-13 `b2ba5d0` (S8a), `3e7f739` (S8b), `1a87a33` (S8c): gate green, handoff `api/S8.md` |
 | S9 | Cancellations, refunds, store closure, business charges, ledger, disputes | §22, §23 | app B10.1, B22 | ☐ |
 | S10 | Gifts, nominees, ratings, consumer order views, anonymise | §17.1, §19, §16 | sv1 V3 | ☐ |
 | S11 | Remaining food, Connect handoff, outcomes ledger (#6), MFC, issues, recalls | §11, §12, §23 | app B16, B23, B24 | ☐ |
@@ -344,8 +344,9 @@ SPEC §8.2, §8.3, §8.4 (no-show), §8.5 (payout), R-COL-01..11, R-ORD-30/31, R
 B13, B14, B15; consumer C10/C11 via internal API.
 
 Tasks
-0. Prisma (moved here because S8 writes them first): `FoodOutcome`, `Payout` (`orderId` unique, `kind
-   TRANSFER|REVERSAL`, `status PROCESSING|PAID|FAILED`, `amountMinor`, `providerTransferId`, `attempts`),
+0. Prisma (moved here because S8 writes them first): `FoodOutcome`, `Payout` (`kind PAYOUT|REVERSAL`,
+   `status PENDING|PROCESSING|PAID|FAILED`, one `PAYOUT` per order (partial unique on `orderId`), `amountMinor`,
+   `idempotencyKey` and `providerTransferId` unique, `attempts`; ARCHITECTURE/SPEC model, corrected 2026-12-13),
    `LedgerEntry`, `ConsumerFlag`. S9 and S11 only add columns to them.
 1. Business endpoints (CONTRACT B.5): collections view (site tz day boundaries; just collected = last 30 min),
    preparation summary, verify-code (site-scoped, attempts counter in Redis per `site:{id}` 5/10 min → lock 15 min,
