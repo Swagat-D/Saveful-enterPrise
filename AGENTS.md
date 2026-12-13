@@ -12,17 +12,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Saveful for Business web portal (Business, Enterprise, Site workspace and Platform Admin): Next.js 16.3.1 App Router,
 React 19, Tailwind v4, recharts, xlsx, zustand. This repo is the UI; its API is svforb via `lib/api.ts` `apiFetch`
-(`NEXT_PUBLIC_API_BASE_URL`). For Savers the same engineer also builds the portal's svforb endpoints (below).
+(`NEXT_PUBLIC_API_BASE_URL`). For Savers this repo is **frontend only**: all svforb endpoints are built by Basir.
 
 ## Current work: Saveful Savers (D01–D03, D05–D07, admin Savers menu, browser workflows)
-- **You own backend + frontend** (like saveful-india-web): the portal's endpoints inside `~/Documents/saveful/svforb`
-  (PB0–PB3) **and** the portal UI here (PF0–PF6). Build each feature API first, then screen.
-- Start every session with `docs/savers/BASE_PROMPT.md`, then your milestone in `docs/savers/MILESTONES.md`. That
-  file is the complete spec for both halves (svforb working rules, foundation services you use, order of work).
-- Check whether Basir's foundations (svforb S0–S15) are done in `docs/savers/SVFORB_MILESTONES.md`. If one is
-  missing, build the UI against MSW mocks and tell Basir; never build a foundation yourself.
-- When working in svforb, follow svforb's `AGENTS.md` too: **never** run migrations, seeds or scripts against
-  anything but local Docker / test DB; PB tasks add no tables (ask Basir if you think one is needed).
+- **You build screens and connect them (PF0–PF6).** All backend, including the portal-only svforb endpoints
+  (PB1–PB3), is Basir's. Never write svforb code.
+- Start every session with `docs/savers/BASE_PROMPT.md`, then your milestone in `docs/savers/MILESTONES.md`.
+- Before connecting a screen, read Basir's **API handoff** for it: `docs/savers/api/<milestone>.md` (endpoints,
+  examples, errors → what to show), Swagger at `http://localhost:3000/api/docs` when svforb runs locally, and the
+  fixtures in `docs/savers/contracts/fixtures/`. How it works: `docs/savers/API_HANDOFF.md`.
+- No handoff yet? Build against MSW mocks from `CONTRACT.md`, then swap to the fixtures. Backend progress:
+  `docs/savers/SVFORB_MILESTONES.md`. Missing or unclear field → ask Basir; never work around it in the browser.
 - APIs: `docs/savers/CONTRACT.md` §B (business), §E (admin), §I (error codes). Never invent fields.
 - **Design:** `docs/savers/DESIGN.md` + `docs/savers/design/desktop/` (`png/D0x-*.png`, then `code/D0x-*.html` in a
   browser for exact copy). Colour guide `docs/savers/design/colour-guide.png`. Portal green stays `#2D5F4F`; Savers
@@ -36,11 +36,6 @@ npm run lint
 npx tsc --noEmit
 npm test            # after PF0 adds vitest
 npm run build
-
-# svforb (for PB tasks, run in ~/Documents/saveful/svforb)
-docker compose up -d postgres-test redis
-npx tsc --noEmit && npm run lint      # lint runs eslint --fix: review its diff
-npm test && npm run test:savers:int
 ```
 
 ## Rules
