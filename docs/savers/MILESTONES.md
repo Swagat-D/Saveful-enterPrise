@@ -83,6 +83,7 @@ Each line starts when the backend handoff it needs exists (or earlier against CO
 | PF4 | Platform admin: Saveful Savers menu (7 tabs) | D05 + admin tabs | PB2, S11, S6 | ☐ |
 | PF5 | Platform admin: org Plan & modules tab | D06 | PB3, S16 | ☐ |
 | PF6 | QA, accessibility, release | all | S15 | ☐ |
+| PF7 | Business billing: pay per site (opt-in), plan picker hidden under module billing | Plans page | S16 | ☐ (built 14 Dec 2026, needs a signed-in check) |
 
 Tick ☐ → ✅ with a one-line note in the **master** file, then run `scripts/sync-docs.sh`.
 
@@ -200,3 +201,37 @@ Sell More agreement (monthly fee, credited against commission, commission %, onb
 - `docs/savers/QA.md` portal section walked on Chrome + Safari at 1280 and 1440 widths; keyboard navigation of tabs,
   tables and modals; focus trap in drawers; status pills have text, not colour only.
 - `npm run build` clean; flag `NEXT_PUBLIC_SAVERS_ENABLED` documented in DEPLOYMENT; svforb `PORTAL_ORIGIN` set.
+
+---
+
+## PF7: Business billing: pay per site (svforb S16)
+> Added 14 Dec 2026 in this repo's copy. **Port to the master `savers-milestones/milestones/3-saveful-enterprise.md`,
+> then run `sync-docs.sh`**, or the next sync removes it.
+
+**Why:** api/S16 lists "Billing → Switch to pay per site (app + portal)". Decision (product owner, 14 Dec 2026): the
+business app does not handle payments, so this lives on the website only (Saveful-Business BA11 only routes the
+billing pushes).
+
+Tasks (built in `lib/moduleBilling.ts`, `components/business/ModuleBillingPanel.tsx`, `app/business/plans/page.tsx`)
+1. Behind `NEXT_PUBLIC_SAVERS_ENABLED` ("1" or "true"); svforb 404s these routes while its own flag is off.
+2. **On a plan** (`entitlements.billingModel` PLAN or absent), Super Admin, entitled: "Pay per site" card →
+   `POST /billing/modules/switch { confirm: false }` → now vs per-site monthly (API values), table of sites (name,
+   billing code, modules from `priceKey`, monthly or "Price not set"), "Prices exclude GST". Switch disabled while
+   `complete: false`. Confirm dialog → `{ confirm: true }` → api/S16 message "From {startsOn} you'll be billed per
+   site…", refetch entitlements.
+3. Errors: 409 `SAVERS_MODULE_BILLING_UNAVAILABLE` by `details.reason` (TRIALING, PAST_DUE, NOT_CARD_BILLED,
+   PRICES_INCOMPLETE, CURRENCY_MISMATCH, NO_SUBSCRIPTION, NOT_ACTIVE); `SAVERS_ALREADY_MODULE_BILLING` → refetch;
+   403 / `SAVERS_VIEW_ONLY` → "Only your organisation's Super Admin…".
+4. **Billed per site** (`billingModel` MODULES): "You pay per site" note; plan cards, enterprise card, trust pills
+   and the billing-cycle toggle hidden; any plan route's 409 `MODULE_BILLING_ACTIVE` → "You're billed per site, so
+   plans can't be changed here." Manage billing (Stripe portal) stays for card updates.
+5. Failed payments: the existing "Payment due · Update your card" status on PAST_DUE stays; the S16 email links to
+   Stripe's hosted invoice.
+
+Not in PF7 (other milestones): D07 module switches with `chargedNowMinor` / `offFrom` "Keep it" (PF3); admin billing
+code, admin opt-in, past-due list (PF5).
+
+Accept when (after PF0 adds vitest): tests for each reason message, the MODULES state hiding the plan picker, the
+switch disabled on `complete: false`; manual: on the test org (Stripe test mode) preview → switch → plan page shows
+"You pay per site"; a trialing org sees "Available once your free trial ends."
+
