@@ -695,7 +695,13 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     const code = body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string"
       ? (body as { error: string }).error
       : undefined;
-    throw new ApiError(messageFromBody(body, `Request failed (${response.status})`), response.status, code);
+    throw new ApiError(
+      messageFromBody(body, `Request failed (${response.status})`),
+      response.status,
+      code,
+      // The whole error body (Savers errors carry `code` and `details` here), as businessFetch does.
+      body && typeof body === "object" ? (body as Record<string, unknown>) : undefined,
+    );
   }
   return body as T;
 }

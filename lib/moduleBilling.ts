@@ -12,9 +12,7 @@ import { businessFetch } from "@/lib/businessApi";
  * Saveful Savers (and so S16) is behind `NEXT_PUBLIC_SAVERS_ENABLED`; svforb answers 404 on these routes while its
  * own flag is off. "1" or "true" (both are used in the env files).
  */
-export const SAVERS_ENABLED = ["1", "true"].includes(
-  String(process.env.NEXT_PUBLIC_SAVERS_ENABLED ?? "").trim().toLowerCase(),
-);
+export { SAVERS_ENABLED } from "@/lib/saversFlag";
 
 export type BillingModel = "PLAN" | "MODULES";
 

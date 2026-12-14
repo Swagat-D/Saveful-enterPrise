@@ -23,3 +23,20 @@ export const palette = {
   warning: "#F99C46",
   danger: "#DB2C00",
 } as const;
+
+/**
+ * Saveful Savers palette (docs/savers/DESIGN.md §1–§2), for chart `color` props and inline styles. Savers blue for the
+ * menu icon, tabs, section markers and Savers figures; ribbon blue only for chart bars (never behind small text);
+ * green for donations and collected orders; orange tint for "Processing"; red for refunded / failed.
+ * Mirrors `--color-savers-*` in app/globals.css and `savers` in tailwind.config.ts.
+ */
+export const saversPalette = {
+  blue: "#0060C7",
+  ribbon: "#007EFF",
+  blueMid: "#B3D5F9",
+  blueTint: "#E6F2FF",
+  green: "#317248",
+  greenTint: "#E3F3E8",
+  orangeTint: "#FFEBD6",
+  red: "#B3261E",
+} as const;

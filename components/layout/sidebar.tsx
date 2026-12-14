@@ -14,6 +14,7 @@ interface Links {
   onClick?: () => void;
   children?: Links[];
   dividerBefore?: boolean;
+  badge?: "NEW";
 }
 
 interface SidebarContextProps {
@@ -361,6 +362,7 @@ export const SidebarLink = ({
           >
             {link.label}
           </motion.span>
+          {link.badge && (!animate || expanded) ? <NavBadge label={link.badge} /> : null}
         </Link>
       )}
 
@@ -423,3 +425,15 @@ export const SidebarLink = ({
     </div>
   );
 };
+
+/** Small "NEW" pill after a menu label (Saveful Savers, docs/savers/DESIGN.md: Savers blue). */
+function NavBadge({ label }: { label: string }) {
+  return (
+    <span
+      className="ml-auto shrink-0 rounded-md bg-savers-blue px-1.5 py-0.5 font-saveful-semibold text-[10px] leading-none tracking-wide text-white"
+      data-testid="nav-badge"
+    >
+      {label}
+    </span>
+  );
+}

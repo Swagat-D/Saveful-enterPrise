@@ -22,6 +22,7 @@ import {
   ScrollText,
   Settings,
   Shield,
+  ShoppingBag,
   Smartphone,
   Stethoscope,
   Store,
@@ -32,20 +33,26 @@ import {
 import { adminFiltersToQuery, lastAdminFilters } from "@/lib/admin";
 import type { SessionUser } from "@/lib/auth";
 import { roleHas } from "@/lib/permissions";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { SidebarLink } from "@/types/sidebar";
 
 const iconClass = "h-5 w-5 shrink-0 text-saveful-green";
 const childIconClass = "h-4 w-4 shrink-0 text-saveful-green";
+/** Savers keeps its own colour in the menu (DESIGN §1: Savers blue for the menu icon). */
+const saversIconClass = "h-5 w-5 shrink-0 text-savers-blue";
 
 /**
  * An Enterprise site admin's navigation: the same sections as the Saveful app,
  * in the /site workspace. Other Enterprise roles keep the portal navigation.
  */
-export const getSiteWorkspaceLinks = (): SidebarLink[] => {
+export const getSiteWorkspaceLinks = (savers = SAVERS_ENABLED): SidebarLink[] => {
   const cls = "h-[18px] w-[18px] shrink-0";
   return [
     { label: "Home", href: "/site/home", icon: <Home className={cls} /> },
     { label: "Listings", href: "/site/listings", icon: <Store className={cls} /> },
+    ...(savers
+      ? [{ label: "Saveful Savers", href: "/site/savers", icon: <ShoppingBag className={`${cls} text-savers-blue`} />, badge: "NEW" as const }]
+      : []),
     { label: "Insights", href: "/site/insights", icon: <ChartColumn className={cls} /> },
     { label: "Updates", href: "/site/updates", icon: <Bell className={cls} /> },
     { label: "Make Food Count", href: "/site/food-count", icon: <ClipboardList className={cls} /> },
@@ -54,8 +61,11 @@ export const getSiteWorkspaceLinks = (): SidebarLink[] => {
   ];
 };
 
-export const getEnterpriseSidebarLinks = (user: SessionUser | null = null): SidebarLink[] => {
-  if (user?.portal === "enterprise" && user.enterpriseRole === "site_admin") return getSiteWorkspaceLinks();
+export const getEnterpriseSidebarLinks = (
+  user: SessionUser | null = null,
+  savers = SAVERS_ENABLED,
+): SidebarLink[] => {
+  if (user?.portal === "enterprise" && user.enterpriseRole === "site_admin") return getSiteWorkspaceLinks(savers);
   const links: SidebarLink[] = [];
   if (roleHas(user, "viewDashboard")) {
     links.push({
@@ -83,6 +93,15 @@ export const getEnterpriseSidebarLinks = (user: SessionUser | null = null): Side
       label: "Activity",
       href: "/activity",
       icon: <Activity className={iconClass} />,
+    });
+  }
+  // Saveful Savers (PF0, D01: just above Insights & Reports), behind NEXT_PUBLIC_SAVERS_ENABLED.
+  if (savers && roleHas(user, "viewInsights")) {
+    links.push({
+      label: "Saveful Savers",
+      href: "/savers",
+      icon: <ShoppingBag className={saversIconClass} />,
+      badge: "NEW",
     });
   }
   if (roleHas(user, "viewInsights")) {
@@ -134,9 +153,9 @@ export const getEnterpriseSidebarLinks = (user: SessionUser | null = null): Side
   return links;
 };
 
-export const getAdminSidebarLinks = (): SidebarLink[] => {
+export const getAdminSidebarLinks = (savers = SAVERS_ENABLED): SidebarLink[] => {
   const query = adminFiltersToQuery(lastAdminFilters());
-  return [
+  const links: SidebarLink[] = [
     { label: "Dashboard", href: `/admin/dashboard${query}`, icon: <Home className={iconClass} /> },
     { label: "Organisations", href: `/admin/organisations${query}`, icon: <Building2 className={iconClass} /> },
     { label: "Sites", href: `/admin/sites${query}`, icon: <Store className={iconClass} /> },
@@ -158,4 +177,15 @@ export const getAdminSidebarLinks = (): SidebarLink[] => {
     { label: "Platform Notifications & Rules", href: `/admin/notifications${query}`, icon: <Bell className={iconClass} /> },
     { label: "Platform Audit Log", href: `/admin/audit${query}`, icon: <FileSearch className={iconClass} /> },
   ];
+  // Saveful Savers (PF0): after Connections, behind NEXT_PUBLIC_SAVERS_ENABLED. Its tabs keep their own filters.
+  if (savers) {
+    const at = links.findIndex((link) => link.href.startsWith("/admin/connections")) + 1;
+    links.splice(at, 0, {
+      label: "Saveful Savers",
+      href: "/admin/savers",
+      icon: <ShoppingBag className={saversIconClass} />,
+      badge: "NEW",
+    });
+  }
+  return links;
 };
