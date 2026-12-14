@@ -2,6 +2,30 @@
 
 # Saveful-enterPrise portal: Saveful Savers milestones (frontend)
 
+> ## Live API — svforb is done and deployed (2026-12-14)
+> All Saveful Savers backend in svforb (S0–S16, PB1–PB3) is built, tested and **live in Stripe test mode**.
+> Build straight against it — you do not need to run svforb locally.
+>
+> | What | Where |
+> |---|---|
+> | API base URL | `https://s4b.saveful.app/api/v1` |
+> | Swagger (try calls in the browser, "Authorize" with your JWT) | `https://s4b.saveful.app/api/docs` |
+> | OpenAPI JSON (Postman import, type generation) | `https://s4b.saveful.app/api/docs/openapi.json` |
+> | Per-endpoint handoff notes (request, response, errors → what the screen shows) | `docs/savers/api/<milestone>.md` |
+> | Response fixtures for mocks/tests | `docs/savers/contracts/fixtures/` |
+> | Field contract and error codes | `docs/savers/CONTRACT.md` (§I error codes) |
+>
+> **Rules while testing:** this is the production server and database with Stripe in **test mode** (no real money).
+> Use only the test organisation and logins Basir gives you; never create data in a real customer's organisation.
+> Stripe test card `4242 4242 4242 4242` (any future date, any CVC); decline card `4000 0000 0000 9995`;
+> payout onboarding test bank BSB `110000`, account `000123456`. Found an API bug? Send Basir the request, the
+> response body and the time.
+>
+> **Env for this repo** (`.env.local`, already filled in on Basir's machine; ask him for the file):
+> `NEXT_PUBLIC_API_BASE_URL=https://s4b.saveful.app/api/v1` · `NEXT_PUBLIC_SAVERS_ENABLED=true` ·
+> `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…` (Stripe test publishable key, from Basir; same Stripe account as svforb).
+> This portal's origin `https://enterprise.saveful.app` is svforb's `PORTAL_ORIGIN` (Stripe onboarding returns here).
+
 **Owner:** portal frontend engineer. **Repo:** `Saveful-enterPrise` (`~/Documents/saveful/Saveful-enterPrise`,
 Next.js 16.3.1 App Router, React 19, Tailwind v4, recharts, xlsx, jspdf, zustand; talks to svforb through
 `lib/api.ts` `apiFetch`). Milestones **PF0–PF6**: build the screens and connect them to the APIs.
