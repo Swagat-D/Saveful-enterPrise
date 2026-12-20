@@ -1118,6 +1118,8 @@ export type AdminAppListingRow = {
   bestBefore?: string | null;
   food?: string;
   foodItems?: Array<{ name: string; totalQtyKg?: number }>;
+  /** The listing's own claims, including a shared collection's per-site allocations. */
+  foodClaims?: Array<{ id: number; status: string; collectedAt?: string | null; qtyKg?: number }>;
 };
 
 export type AdminAppCollectionRow = {
