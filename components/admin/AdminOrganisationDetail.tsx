@@ -32,6 +32,8 @@ import { AdminOrganisationStructure } from "@/components/admin/AdminOrganisation
 import { AdminOrgUsers } from "@/components/admin/AdminOrgUsers";
 import { listingPillStatus } from "@/components/admin/AdminRecordPanels";
 import { AdminOrgExportDialog } from "@/components/admin/AdminOrgExport";
+import { AdminPlanModules } from "@/components/savers/AdminPlanModules";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import {
@@ -238,6 +240,7 @@ export function AdminOrganisationDetail({ id }: { id: string }) {
             {tab === "sites" ? <AdminOrgSitesTable orgId={org.id} query={orgQuery} period={period} /> : null}
             {tab === "structure" ? <AdminOrganisationStructure organisationId={org.id} query={orgQuery} /> : null}
             {tab === "users" ? <AdminOrgUsers orgId={org.id} orgName={org.name} users={model.users} /> : null}
+            {tab === "modules" && SAVERS_ENABLED ? <AdminPlanModules orgId={org.id} /> : null}
             {tab === "listings" ? (
               <RecordTable
                 columns={["Listing", "Food", "Site", "Status"]}

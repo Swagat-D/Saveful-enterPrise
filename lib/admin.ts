@@ -12,6 +12,7 @@ import { activityStatus, formatLastActivity, isActivated } from "@/lib/networkRu
 import { foodInsights, organisationInsights } from "@/lib/insights";
 import { foodCategoryFor, impactOverTime, PATHWAY_LABEL } from "@/lib/networkQuery";
 import { isSiteAdminRole } from "@/lib/enterpriseRole";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { activityForSite } from "@/lib/siteWorkspace";
 import { formatCollectionHours } from "@/lib/siteForm";
 import { foodRecoveredKg, lookupLabel } from "@/lib/sitesDirectory";
@@ -285,11 +286,13 @@ export type AdminOrgProfile = {
   logoUrl?: string | null;
 };
 
-export const ORG_DETAIL_TABS = [
+const ALL_ORG_DETAIL_TABS = [
   { id: "overview", label: "Overview" },
   { id: "sites", label: "Sites" },
   { id: "structure", label: "Structure" },
   { id: "users", label: "Users" },
+  // PF5 (D06): Saveful Savers only, hidden while NEXT_PUBLIC_SAVERS_ENABLED is off.
+  { id: "modules", label: "Plan & modules" },
   { id: "listings", label: "Listings" },
   { id: "collections", label: "Collections" },
   { id: "insights", label: "Insights" },
@@ -297,7 +300,11 @@ export const ORG_DETAIL_TABS = [
   { id: "audit", label: "Support & Audit" },
 ] as const;
 
-export type OrgDetailTab = (typeof ORG_DETAIL_TABS)[number]["id"];
+export type OrgDetailTab = (typeof ALL_ORG_DETAIL_TABS)[number]["id"];
+
+export const ORG_DETAIL_TABS: readonly { id: OrgDetailTab; label: string }[] = ALL_ORG_DETAIL_TABS.filter(
+  (item) => item.id !== "modules" || SAVERS_ENABLED,
+);
 
 type Overlay = Partial<Pick<AdminOrganisation, "type" | "roles" | "status" | "plan">>;
 
