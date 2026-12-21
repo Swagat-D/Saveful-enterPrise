@@ -50,6 +50,21 @@ function kindLabel(kind: AdminStructureKind) {
   return "Cluster";
 }
 
+const SITE_FILTER_KEY: Record<AdminStructureKind, string> = {
+  groups: "group",
+  territories: "territory",
+  clusters: "cluster",
+};
+
+function sitesHref(query: string, kind: AdminStructureKind, unitId: number) {
+  const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+  params.delete("tab");
+  params.delete("page");
+  for (const key of Object.values(SITE_FILTER_KEY)) params.delete(key);
+  params.set(SITE_FILTER_KEY[kind], String(unitId));
+  return `/admin/sites?${params.toString()}`;
+}
+
 function structureError(err: unknown, fallback: string) {
   if (err instanceof ApiError) return err.message || fallback;
   return err instanceof Error ? err.message : fallback;
@@ -178,7 +193,12 @@ export function AdminOrganisationStructure({
                 {filtered.map((unit) => (
                   <tr key={unit.id} className="border-t border-gray-100">
                     <td className="px-4 py-3">
-                      <p className="font-saveful-semibold text-sm text-gray-900">{unit.name}</p>
+                      <Link
+                        href={sitesHref(query, kind, unit.id)}
+                        className="font-saveful-semibold text-sm text-gray-900 hover:text-saveful-green hover:underline"
+                      >
+                        {unit.name}
+                      </Link>
                       {unit.description ? (
                         <p className="mt-0.5 max-w-md truncate font-saveful text-xs text-gray-500">{unit.description}</p>
                       ) : null}
@@ -186,8 +206,9 @@ export function AdminOrganisationStructure({
                     <td className="px-3 py-3 font-saveful text-sm text-gray-600">{unit.code || "—"}</td>
                     <td className="px-3 py-3">
                       <Link
-                        href={`/admin/sites${query}`}
+                        href={sitesHref(query, kind, unit.id)}
                         className="font-saveful-semibold text-sm text-saveful-green hover:underline"
+                        aria-label={`View ${unit.siteCount ?? 0} ${(unit.siteCount ?? 0) === 1 ? "site" : "sites"} in ${unit.name}`}
                       >
                         {unit.siteCount ?? 0}
                       </Link>
