@@ -27,6 +27,8 @@ import { formatKg } from "@/lib/mfc/summary";
 import { FOOD_SOURCES, type InsightsPayload, type InsightsSourceRow } from "@/lib/mfc/types";
 import { palette } from "@/lib/ui/palette";
 import { bizPath } from "@/lib/businessPaths";
+import { SaversMfcPanel } from "@/components/savers/SaversMfcPanel";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 
 type ViewKey = FoodImpactViewKey;
 
@@ -122,6 +124,11 @@ export function FoodImpactView({ initialView, embedded = false }: { initialView?
             connectLocked ? <ModuleUpsellNotice module="CONNECT" canManage={Boolean(user?.isSuperAdmin)} /> : <RedistributedView insights={insights} />
           ) : null}
         </>
+      ) : null}
+
+      {/* Saveful Savers line (PF1, S11b): its own panel, never part of the MFC figures above. */}
+      {!showSkeleton && view === "overview" && SAVERS_ENABLED && insights?.savers ? (
+        <SaversMfcPanel savers={insights.savers} />
       ) : null}
     </>
   );

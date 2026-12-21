@@ -32,6 +32,12 @@ export type SaversWorkspaceValue = {
   setReadOnly: (value: boolean) => void;
   /** `${basePath}${path}` */
   href: (path?: string) => string;
+  /** PF1: the organisation has more than one site (D03 Sites tab). The server stays the authority (403 SAVERS_MULTI_SITE_ONLY). */
+  multiSite: boolean;
+  /** PF1: enterprise organisation (Group / Cluster / Territory filters, R-RPT-14). */
+  enterprise: boolean;
+  /** PF1: the browser workflows (List food, Collections…) exist under `basePath`. False on the enterprise `/savers` dashboard. */
+  workflows: boolean;
 };
 
 const SaversWorkspaceContext = createContext<SaversWorkspaceValue | null>(null);
@@ -50,6 +56,9 @@ export function SaversWorkspaceProvider({
   orgName,
   headOffice,
   allowedSiteIds,
+  multiSite,
+  enterprise = false,
+  workflows = true,
   children,
 }: {
   basePath: string;
@@ -58,6 +67,10 @@ export function SaversWorkspaceProvider({
   headOffice: boolean;
   /** null = every participating site (head office, single-site business). */
   allowedSiteIds: SiteId[] | null;
+  /** Defaults to "more than one participating site". */
+  multiSite?: boolean;
+  enterprise?: boolean;
+  workflows?: boolean;
   children: ReactNode;
 }) {
   const [activation, setActivation] = useState<SaversActivation | null>(null);
@@ -129,8 +142,27 @@ export function SaversWorkspaceProvider({
       readOnly,
       setReadOnly,
       href: (path = "") => `${basePath}${path}`,
+      multiSite: multiSite ?? sites.length > 1,
+      enterprise,
+      workflows,
     }),
-    [basePath, orgId, orgName, headOffice, activation, loading, error, refresh, sites, currentSiteId, setSite, readOnly],
+    [
+      basePath,
+      orgId,
+      orgName,
+      headOffice,
+      activation,
+      loading,
+      error,
+      refresh,
+      sites,
+      currentSiteId,
+      setSite,
+      readOnly,
+      multiSite,
+      enterprise,
+      workflows,
+    ],
   );
 
   return <SaversWorkspaceContext.Provider value={value}>{children}</SaversWorkspaceContext.Provider>;

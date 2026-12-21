@@ -32,6 +32,7 @@ export function SaversBusinessLayout({ children }: { children: ReactNode }) {
       orgName={user.organization ?? ""}
       headOffice={headOffice}
       allowedSiteIds={allowed}
+      multiSite={!siteOnly && user.orgType !== "BUSINESS_SINGLE"}
     >
       {children}
     </SaversWorkspaceProvider>

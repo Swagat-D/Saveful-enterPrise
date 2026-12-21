@@ -1,0 +1,306 @@
+/**
+ * PF1 Savers dashboard (D01–D03) over MSW with the E16 / PB1 fixtures: each tab renders the fixture, filters update
+ * the URL and refetch, enterprise-only filters, single-site hides Sites, Excel = table, CSV endpoints with filters.
+ */
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import overviewFx from "@/docs/savers/contracts/fixtures/business/insights-overview-prior.json";
+import outcomesFx from "@/docs/savers/contracts/fixtures/business/insights-outcomes.json";
+import activityFx from "@/docs/savers/contracts/fixtures/business/insights-sales-activity.json";
+import typesFx from "@/docs/savers/contracts/fixtures/business/insights-types.json";
+import topFx from "@/docs/savers/contracts/fixtures/business/insights-top-sellers.json";
+import attentionFx from "@/docs/savers/contracts/fixtures/business/insights-needs-attention.json";
+import sitesFx from "@/docs/savers/contracts/fixtures/business/insights-sites.json";
+import customersFx from "@/docs/savers/contracts/fixtures/business/insights-customers.json";
+import donationsFx from "@/docs/savers/contracts/fixtures/business/insights-donations.json";
+import paymentsFx from "@/docs/savers/contracts/fixtures/business/payments.json";
+import statementsFx from "@/docs/savers/contracts/fixtures/business/statements.json";
+import listingsFx from "@/docs/savers/contracts/fixtures/business/listings-list.json";
+import { SaversDashboard } from "@/components/savers/dashboard/SaversDashboard";
+import { siteCells } from "@/components/savers/dashboard/SitesTab";
+import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
+import { browserToday, periodRange, DEFAULT_FILTERS } from "@/lib/savers/dashboard";
+import { replaceStructure } from "@/lib/orgStructure";
+import { downloadSaversCsv } from "@/lib/saversCsv";
+import { downloadSaversExcel } from "@/lib/saversExcel";
+import { API, server } from "@/test/msw/server";
+import { apiError, renderSavers, type RenderSaversOptions } from "@/test/savers/harness";
+import { resetNav, router, setSearch } from "@/test/savers/navMock";
+
+vi.mock("next/navigation", () => import("@/test/savers/navMock"));
+vi.mock("@/lib/saversCsv", async (original) => ({
+  ...(await original<typeof import("@/lib/saversCsv")>()),
+  downloadSaversCsv: vi.fn(async () => "file.csv"),
+}));
+vi.mock("@/lib/saversExcel", async (original) => ({
+  ...(await original<typeof import("@/lib/saversExcel")>()),
+  downloadSaversExcel: vi.fn(),
+}));
+
+const C = DASHBOARD_COPY;
+const requests: URL[] = [];
+const lastRequest = (path: string) => [...requests].reverse().find((url) => url.pathname.endsWith(path));
+
+function dashboardHandlers() {
+  const record = (body: object) => ({ request }: { request: Request }) => {
+    requests.push(new URL(request.url));
+    return HttpResponse.json(body as Record<string, unknown>);
+  };
+  server.use(
+    http.get(`${API}/savers/insights/overview`, record(overviewFx.response200)),
+    http.get(`${API}/savers/insights/outcomes`, record(outcomesFx.response200)),
+    http.get(`${API}/savers/insights/sales-activity`, ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return HttpResponse.json(url.searchParams.get("view") === "WINDOW" ? activityFx.response200Window : activityFx.response200Day);
+    }),
+    http.get(`${API}/savers/insights/types`, record(typesFx.response200)),
+    http.get(`${API}/savers/insights/top-sellers`, record(topFx.response200)),
+    http.get(`${API}/savers/insights/needs-attention`, record(attentionFx.response200)),
+    http.get(`${API}/savers/insights/sites`, record(sitesFx.response200)),
+    http.get(`${API}/savers/insights/customers`, record(customersFx.response200)),
+    http.get(`${API}/savers/insights/donations`, record(donationsFx.response200)),
+    http.get(`${API}/savers/payments`, record(paymentsFx.response200)),
+    http.get(`${API}/savers/statements`, record(statementsFx.response200)),
+    http.get(`${API}/savers/listings`, record(listingsFx.response200Active)),
+  );
+}
+
+function renderDashboard(slug?: string, options: RenderSaversOptions = {}) {
+  const view = renderSavers(<SaversDashboard slug={slug} />, { multiSite: true, ...options });
+  dashboardHandlers();
+  return view;
+}
+
+beforeEach(() => {
+  resetNav();
+  requests.length = 0;
+  vi.mocked(downloadSaversCsv).mockClear();
+  vi.mocked(downloadSaversExcel).mockClear();
+  replaceStructure({ group: [], territory: [], cluster: [] });
+});
+
+const range = (q = "") => periodRange({ ...DEFAULT_FILTERS, ...(q ? { period: q as "7" } : {}) }, browserToday());
+
+describe("D01 Overview", () => {
+  it("renders the fixture figures, the delta vs prior and Needs attention links", async () => {
+    renderDashboard();
+    expect(await screen.findByText("$480")).toBeInTheDocument();
+    // 48000 − prior 20000, from the API values (PB1 handoff).
+    expect(screen.getByText("+$280 vs prior 30 days ↗")).toBeInTheDocument();
+    expect(screen.getByText("$368")).toBeInTheDocument();
+    expect(screen.getByText("80% of 100 listed")).toBeInTheDocument();
+    expect(screen.getByText("40% repeat")).toBeInTheDocument();
+    expect(screen.getByText("+14 kg donated after")).toBeInTheDocument();
+    expect(await screen.findByText(C.overview.outcomes.soldToCustomers)).toBeInTheDocument();
+    expect(screen.getByText("3 kg")).toBeInTheDocument(); // Recorded (MFC)
+    expect(await screen.findByText(topFx.response200.rows[0].name)).toBeInTheDocument();
+    const failed = (await screen.findByText(C.overview.attention.failedPayouts)).closest("a");
+    expect(failed).toHaveAttribute("href", "/business/savers/payments?status=FAILED");
+    expect(screen.getByText(C.overview.attention.awaitingCollectionNow).closest("a")).toHaveAttribute(
+      "href",
+      "/business/savers/collections",
+    );
+    expect(lastRequest("/insights/overview")?.searchParams.get("prior")).toBe("true");
+    expect(lastRequest("/top-sellers")?.searchParams.has("kind")).toBe(false);
+  });
+
+  it("filters update the URL, and a new URL refetches with the new period", async () => {
+    renderDashboard();
+    await screen.findByText("$480");
+    fireEvent.change(screen.getByLabelText(C.filters.period), { target: { value: "7" } });
+    expect(router.replace).toHaveBeenCalledWith("/business/savers/overview?period=7", { scroll: false });
+    fireEvent.change(screen.getByLabelText(C.filters.site), { target: { value: "2" } });
+    expect(router.replace).toHaveBeenLastCalledWith("/business/savers/overview?site=2", { scroll: false });
+
+    requests.length = 0;
+    setSearch("period=7&site=2&kind=BAG");
+    renderDashboard();
+    await waitFor(() => expect(lastRequest("/insights/overview")).toBeTruthy());
+    const q = lastRequest("/insights/overview")!.searchParams;
+    expect(q.get("from")).toBe(range("7").from);
+    expect(q.get("siteId")).toBe("2");
+    expect(q.get("kind")).toBe("BAG");
+  });
+
+  it("Group / Cluster / Territory show only for enterprise organisations and send the ids", async () => {
+    const unit = (id: string, name: string) => ({ id, name, code: name, description: "", status: "active" as const });
+    replaceStructure({ group: [unit("5", "North")], territory: [unit("9", "Victoria")], cluster: [unit("7", "CBD")] });
+
+    const plain = renderDashboard();
+    await screen.findByText("$480");
+    expect(screen.queryByLabelText(C.filters.group)).toBeNull();
+    plain.unmount();
+
+    renderDashboard(undefined, { basePath: "/savers", enterprise: true, workflows: false });
+    await screen.findByText("$480");
+    fireEvent.change(screen.getByLabelText(C.filters.group), { target: { value: "5" } });
+    expect(router.replace).toHaveBeenLastCalledWith("/savers/overview?group=5", { scroll: false });
+    // No workflow pages on the enterprise dashboard: no List food, plain Needs attention rows.
+    expect(screen.queryByText(C.listFood)).toBeNull();
+    expect(screen.getByText(C.overview.attention.awaitingCollectionNow).closest("a")).toBeNull();
+
+    requests.length = 0;
+    setSearch("group=5&cluster=7&territory=9");
+    renderDashboard(undefined, { basePath: "/savers", enterprise: true, workflows: false });
+    await waitFor(() => expect(lastRequest("/insights/overview")).toBeTruthy());
+    const q = lastRequest("/insights/overview")!.searchParams;
+    expect([q.get("groupId"), q.get("clusterId"), q.get("territoryId")]).toEqual(["5", "7", "9"]);
+  });
+
+  it("Export CSV calls the overview export with the filters", async () => {
+    setSearch("period=7&category=BAKERY");
+    renderDashboard();
+    await screen.findByText("$480");
+    fireEvent.click(screen.getByRole("button", { name: C.exportCsv }));
+    const r = range("7");
+    await waitFor(() =>
+      expect(downloadSaversCsv).toHaveBeenCalledWith(
+        `/savers/insights/overview/export.csv?siteId=all&from=${r.from}&to=${r.to}&categoryKey=BAKERY`,
+        `saveful-savers-overview-${r.from}-${r.to}.csv`,
+      ),
+    );
+  });
+
+  it("single-site organisations don't get the Sites tab", async () => {
+    renderDashboard(undefined, { multiSite: false, allowedSiteIds: [1] });
+    await screen.findByText("$480");
+    const tabs = screen.getByRole("tablist", { name: C.tabsLabel });
+    expect(within(tabs).queryByRole("tab", { name: C.tabs.sites })).toBeNull();
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(5);
+    // Own site only: always sent, no Site filter.
+    expect(screen.queryByLabelText(C.filters.site)).toBeNull();
+    await waitFor(() => expect(lastRequest("/insights/overview")?.searchParams.get("siteId")).toBe("1"));
+  });
+
+  it("SAVERS_NOT_ACTIVATED → set-up link; SAVERS_MODULE_OFF → explanation", async () => {
+    renderDashboard();
+    server.use(http.get(`${API}/savers/insights/overview`, () => apiError(409, "SAVERS_NOT_ACTIVATED")));
+    expect(await screen.findByText(C.states.notActivated)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: C.states.setUp })).toHaveAttribute("href", "/business/savers/activation");
+  });
+
+  it("SAVERS_MODULE_OFF shows the explanation", async () => {
+    renderDashboard("customers");
+    server.use(http.get(`${API}/savers/insights/customers`, () => apiError(403, "SAVERS_MODULE_OFF")));
+    expect(await screen.findByText(C.states.moduleOff)).toBeInTheDocument();
+  });
+});
+
+describe("D02 Sales & payouts", () => {
+  it("renders totals, the donation banner, payment rows, the breakdown and statements", async () => {
+    renderDashboard("payments");
+    const p = paymentsFx.response200;
+    expect(await screen.findByText(C.payments.commission("20%"))).toBeInTheDocument();
+    expect(screen.getByText("−$8")).toBeInTheDocument(); // commission 800
+    expect(
+      screen.getByText(C.payments.donation("$0.80", p.donationRecipientName, "10%")),
+    ).toBeInTheDocument();
+    for (const row of p.rows) expect(screen.getByText(row.reference)).toBeInTheDocument();
+    expect(screen.getAllByText(C.payments.status.ADJUSTED).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText(p.rows[0].reference));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(C.payments.breakdownTitle(p.rows[0].reference))).toBeInTheDocument();
+    expect(within(dialog).getByText("−$12.00")).toBeInTheDocument(); // adjustments −1200
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    const s = statementsFx.response200.rows[0];
+    const downloads = await screen.findAllByRole("button", { name: C.payments.download });
+    fireEvent.click(downloads[0]);
+    await waitFor(() =>
+      expect(downloadSaversCsv).toHaveBeenCalledWith(
+        `/savers/statements/${s.id}/export.csv`,
+        `saveful-savers-statement-${s.period}-${s.currency}.csv`,
+      ),
+    );
+  });
+
+  it("status filter and paging go in the URL; the CSV export sends status and no page", async () => {
+    setSearch("status=FAILED&page=2");
+    renderDashboard("payments");
+    await screen.findByText(paymentsFx.response200.rows[0].reference);
+    const q = lastRequest("/savers/payments")!.searchParams;
+    expect(q.get("status")).toBe("FAILED");
+    expect(q.get("page")).toBe("2");
+    expect(q.has("kind")).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(C.filters.status), { target: { value: "PAID" } });
+    expect(router.replace).toHaveBeenLastCalledWith("/business/savers/payments?status=PAID", { scroll: false });
+
+    fireEvent.click(screen.getByRole("button", { name: C.exportCsv }));
+    const r = range();
+    await waitFor(() =>
+      expect(downloadSaversCsv).toHaveBeenCalledWith(
+        `/savers/payments/export.csv?siteId=all&from=${r.from}&to=${r.to}&status=FAILED`,
+        `saveful-savers-payments-${r.from}-${r.to}.csv`,
+      ),
+    );
+  });
+});
+
+describe("D03 Sites", () => {
+  it("renders summary, the table with the All sites row, and Excel has the same rows", async () => {
+    renderDashboard("sites");
+    const s = sitesFx.response200;
+    expect(
+      await screen.findByText((text) => text.startsWith(C.sites.summary(s.summary.sitesSold, s.rows.length, s.summary.sitesDonated))),
+    ).toBeInTheDocument();
+    const table = screen.getByTestId("sites-table");
+    await within(table).findByText(C.sites.allSites);
+    const domRows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((tr) => within(tr).getAllByRole("cell").map((td) => td.textContent));
+    expect(domRows.slice(0, s.rows.length)).toEqual(s.rows.map((row) => siteCells(row, "AUD")));
+
+    fireEvent.click(screen.getByRole("button", { name: C.sites.downloadExcel }));
+    const [, sheets] = vi.mocked(downloadSaversExcel).mock.calls[0];
+    expect(sheets[0].rows).toEqual(domRows);
+    expect(sheets[0].header).toEqual(
+      within(table).getAllByRole("columnheader").map((th) => th.textContent),
+    );
+  });
+
+  it("sort goes in the URL and is sent", async () => {
+    setSearch("sort=SELL_THROUGH");
+    renderDashboard("sites");
+    await waitFor(() => expect(lastRequest("/insights/sites")?.searchParams.get("sort")).toBe("SELL_THROUGH"));
+  });
+
+  it("SAVERS_MULTI_SITE_ONLY shows the multi-site message", async () => {
+    renderDashboard("sites");
+    server.use(http.get(`${API}/savers/insights/sites`, () => apiError(403, "SAVERS_MULTI_SITE_ONLY")));
+    expect(await screen.findByText(/more than one site/)).toBeInTheDocument();
+  });
+});
+
+describe("Listings, Customers, Food donated", () => {
+  it("Listings: windows, top sellers and the listings table", async () => {
+    renderDashboard("listing-sales");
+    expect(await screen.findByText(C.listings.soldByWindow)).toBeInTheDocument();
+    const table = await screen.findByTestId("listings-table");
+    expect(within(table).getByText(listingsFx.response200Active.rows[0].name)).toBeInTheDocument();
+    expect(lastRequest("/savers/listings")?.searchParams.get("tab")).toBe("ACTIVE");
+  });
+
+  it("Customers: aggregate figures only", async () => {
+    renderDashboard("customers");
+    const c = customersFx.response200;
+    expect(await screen.findByText(C.customers.ofBuyers(`${c.firstTime.pct}%`))).toBeInTheDocument();
+    expect(screen.getByText("$8.00")).toBeInTheDocument();
+    expect(screen.getByText(C.customers.privacy)).toBeInTheDocument();
+  });
+
+  it("Food donated: totals and rows with the category label", async () => {
+    renderDashboard("food-donated");
+    const table = await screen.findByTestId("donations-table");
+    for (const row of donationsFx.response200.rows) expect(within(table).getByText(row.recipientName)).toBeInTheDocument();
+    expect(screen.getByText("14 kg")).toBeInTheDocument();
+  });
+
+  it("an unknown tab is not found", () => {
+    expect(() => renderSavers(<SaversDashboard slug="nope" />)).toThrow("notFound");
+  });
+});

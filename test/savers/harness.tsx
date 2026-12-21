@@ -32,15 +32,28 @@ export function installDefaultHandlers() {
   );
 }
 
-export function renderSavers(ui: ReactElement, options: { allowedSiteIds?: number[] | null; headOffice?: boolean } = {}) {
+export type RenderSaversOptions = {
+  allowedSiteIds?: number[] | null;
+  headOffice?: boolean;
+  /** PF1 dashboard workspaces. */
+  basePath?: string;
+  multiSite?: boolean;
+  enterprise?: boolean;
+  workflows?: boolean;
+};
+
+export function renderSavers(ui: ReactElement, options: RenderSaversOptions = {}) {
   installDefaultHandlers();
   return render(
     <SaversWorkspaceProvider
-      basePath="/business/savers"
+      basePath={options.basePath ?? "/business/savers"}
       orgId={1}
       orgName="Savers QA"
       headOffice={options.headOffice ?? true}
       allowedSiteIds={options.allowedSiteIds ?? null}
+      multiSite={options.multiSite}
+      enterprise={options.enterprise}
+      workflows={options.workflows}
     >
       {ui}
     </SaversWorkspaceProvider>,
