@@ -12,11 +12,11 @@ import orderDetail from "@/docs/savers/contracts/fixtures/admin/order-detail.jso
 import outboxReplay from "@/docs/savers/contracts/fixtures/admin/outbox-replay.json";
 import overview from "@/docs/savers/contracts/fixtures/admin/overview.json";
 import recall from "@/docs/savers/contracts/fixtures/admin/recall.json";
+import type { ConfiguredMarket } from "@/components/savers/admin/marketKit";
 import type {
   AdminBusinessRow,
   AdminIssueRow,
   AdminListingRow,
-  AdminMarket,
   AdminMarketRow,
   AdminOrderDetail,
   AdminOutboxItem,
@@ -70,7 +70,8 @@ export const OPEN_ISSUE: AdminIssueRow = {
   proposedAt: null,
 };
 
-export const MARKET = market.response200 as AdminMarket;
+/** A market with settings in effect (the fixture always has `current`). */
+export const MARKET = market.response200 as ConfiguredMarket;
 export const MARKET_ROW: AdminMarketRow = {
   code: MARKET.code,
   name: MARKET.name,

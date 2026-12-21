@@ -14,9 +14,11 @@ import { ADMIN_COMMERCIAL as X, D05 } from "@/components/savers/admin/copy";
 import {
   changedSettings,
   describeChanges,
+  isConfigured,
   minEffectiveDate,
   statusLabel,
   useMarkets,
+  type ConfiguredMarket,
 } from "@/components/savers/admin/marketKit";
 import {
   AdminTable,
@@ -67,10 +69,12 @@ export function CommercialSettingsTab() {
   if (!entries) return <SaversLoading rows={4} />;
 
   const selected =
-    entries.find((entry) => entry.row.code === picked && entry.market) ??
-    entries.find((entry) => entry.market && entry.row.status === "LIVE") ??
-    entries.find((entry) => entry.market) ??
+    entries.find((entry) => entry.row.code === picked && isConfigured(entry.market)) ??
+    entries.find((entry) => isConfigured(entry.market) && entry.row.status === "LIVE") ??
+    entries.find((entry) => isConfigured(entry.market)) ??
     null;
+  // A market without a settings version yet (current: null) is listed but has nothing to edit.
+  const selectedMarket = selected && isConfigured(selected.market) ? selected.market : null;
 
   return (
     <div className="space-y-3">
@@ -90,7 +94,7 @@ export function CommercialSettingsTab() {
                 return (
                   <tr key={row.code} className={cn(active && "bg-[#F7F6F2]")}>
                     <Td strong>
-                      {market ? (
+                      {isConfigured(market) ? (
                         <button
                           type="button"
                           onClick={() => setPicked(row.code)}
@@ -105,9 +109,9 @@ export function CommercialSettingsTab() {
                       )}
                     </Td>
                     <Td>{row.currency}</Td>
-                    <Td>{market ? percent(market.current.commissionBps / 100) : D05.none}</Td>
+                    <Td>{market?.current ? percent(market.current.commissionBps / 100) : D05.none}</Td>
                     <Td>
-                      {market && market.current.donationEnabled
+                      {market?.current?.donationEnabled
                         ? percent(market.current.donationShareBps / 100)
                         : D05.none}
                     </Td>
@@ -123,10 +127,10 @@ export function CommercialSettingsTab() {
             )}
           </AdminTable>
         </AdminSection>
-        {selected?.market ? (
+        {selectedMarket ? (
           <MarketEditor
-            key={`${selected.market.code}-${selected.market.current.versionId}`}
-            market={selected.market}
+            key={`${selectedMarket.code}-${selectedMarket.current.versionId}`}
+            market={selectedMarket}
             onSaved={(market, message) => {
               replaceMarket(market);
               setSaves((n) => n + 1);
@@ -135,7 +139,7 @@ export function CommercialSettingsTab() {
           />
         ) : null}
       </div>
-      {selected?.market ? <ChangeHistory key={`${selected.market.code}-${saves}`} market={selected.market} /> : null}
+      {selectedMarket ? <ChangeHistory key={`${selectedMarket.code}-${saves}`} market={selectedMarket} /> : null}
     </div>
   );
 }
@@ -144,7 +148,7 @@ function MarketEditor({
   market,
   onSaved,
 }: {
-  market: AdminMarket;
+  market: ConfiguredMarket;
   onSaved: (market: AdminMarket, message: string) => void;
 }) {
   const current = market.current;

@@ -10,9 +10,22 @@ import { useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMERCIAL, D05 } from "@/components/savers/admin/copy";
 import { getMarket, listMarkets } from "@/lib/saversApi";
 import { formatMoney, localDateInZone, percent, shiftLocalDate } from "@/lib/saversFormat";
-import type { AdminMarket, AdminMarketRow, MarketHistoryRow, MarketSettings } from "@/lib/saversTypes";
+import type {
+  AdminMarket,
+  AdminMarketRow,
+  MarketHistoryRow,
+  MarketSettingVersion,
+  MarketSettings,
+} from "@/lib/saversTypes";
 
 export type MarketEntry = { row: AdminMarketRow; market: AdminMarket | null };
+
+/** A market with a settings version in effect: the only kind the editors can change (a new market has `current: null`). */
+export type ConfiguredMarket = AdminMarket & { current: MarketSettingVersion };
+
+export function isConfigured(market: AdminMarket | null | undefined): market is ConfiguredMarket {
+  return Boolean(market?.current);
+}
 
 /** Markets list plus each market's detail (the list has no rates; see the PF4 report question). */
 export function useMarkets() {

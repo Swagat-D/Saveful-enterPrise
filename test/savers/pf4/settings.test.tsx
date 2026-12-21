@@ -55,6 +55,36 @@ function handlers(onSave?: (body: Record<string, unknown>) => void) {
   );
 }
 
+/** The real GET /admin/savers/markets/:code for a market with no settings version yet: 200 with `current: null`. */
+function notSetUpHandlers() {
+  handlers();
+  server.use(
+    http.get(`${API}/admin/savers/markets/IN`, () =>
+      HttpResponse.json({ ...MARKET, code: "IN", name: "India", currency: "INR", status: "NOT_SET_UP", current: null, scheduled: [] }),
+    ),
+  );
+}
+
+describe("markets without settings (current: null)", () => {
+  it("D05 lists the market with no rates and no editor link, and still edits the live market", async () => {
+    notSetUpHandlers();
+    render(<CommercialSettingsTab />);
+    const table = await screen.findByRole("table", { name: D05.markets });
+    await within(table).findByRole("button", { name: ADMIN_COMMERCIAL.editMarket("Australia") });
+    const india = within(table).getByText("India").closest("tr")!;
+    expect(within(india).queryByRole("button")).toBeNull();
+    expect(within(india).getAllByText(D05.none).length).toBe(2);
+    expect(await screen.findByTestId("d05-example")).toBeInTheDocument();
+  });
+
+  it("Market settings only offers markets that have settings", async () => {
+    notSetUpHandlers();
+    render(<MarketSettingsTab />);
+    const select = (await screen.findByLabelText(M.market)) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Australia"]);
+  });
+});
+
 describe("D05 Commercial settings", () => {
   it("renders the markets table, the example line from the API preview and the change history", async () => {
     handlers();

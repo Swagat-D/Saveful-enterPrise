@@ -1223,7 +1223,8 @@ export type AdminMarket = {
   taxRateBps: number;
   timezone: TimeZone;
   status: string;
-  current: MarketSettingVersion;
+  /** Null while the market has no settings version yet (list row `currentVersionId: null`). */
+  current: MarketSettingVersion | null;
   scheduled: MarketSettingVersion[];
   preview: MarketPreview;
 };

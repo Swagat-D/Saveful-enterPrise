@@ -12,7 +12,7 @@ import { AdminSection, FilterSelect } from "@/components/admin/AdminChrome";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, SaversError, SaversLoading, SaversNotice, inputClass, useFlash } from "@/components/savers/ui";
 import { ADMIN_COMMERCIAL, ADMIN_MARKET_SETTINGS as C, D05 } from "@/components/savers/admin/copy";
-import { changedSettings, minEffectiveDate, useMarkets } from "@/components/savers/admin/marketKit";
+import { changedSettings, isConfigured, minEffectiveDate, useMarkets, type ConfiguredMarket } from "@/components/savers/admin/marketKit";
 import {
   REASON_MAX,
   adminDate,
@@ -38,12 +38,13 @@ export function MarketSettingsTab() {
 
   if (error) return <SaversError message={adminErrorMessage(error)} onRetry={reload} />;
   if (!entries) return <SaversLoading rows={4} />;
-  const available = entries.filter((entry) => entry.market);
+  // Markets without a settings version yet (current: null) have nothing to edit here.
+  const available = entries.filter((entry) => isConfigured(entry.market));
   const selected =
     available.find((entry) => entry.row.code === picked) ??
     available.find((entry) => entry.row.status === "LIVE") ??
     available[0];
-  const market = selected?.market ?? null;
+  const market = selected && isConfigured(selected.market) ? selected.market : null;
 
   const onSaved: Saved = (fresh, message) => {
     if (fresh) replaceMarket(fresh);
@@ -224,7 +225,7 @@ function optional<T>(text: string, parse: (t: string) => T | null, message: stri
   return { value, error: value === null ? message : null, ok: value !== null };
 }
 
-function TimersForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function TimersForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const [cutoff, setCutoff] = useState(String(c.cancellationCutoffMinutes));
   const [grace, setGrace] = useState(String(c.noShowGraceMinutes));
@@ -250,7 +251,7 @@ function TimersForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }
   );
 }
 
-function LimitsForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function LimitsForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const [enabled, setEnabled] = useState(c.purchaseLimitsEnabled);
   const [max, setMax] = useState(c.defaultMaxPerCustomer === null ? "" : String(c.defaultMaxPerCustomer));
@@ -287,7 +288,7 @@ function LimitsForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }
   );
 }
 
-function FlagsForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function FlagsForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const [noShow, setNoShow] = useState(String(c.noShowFlagThreshold));
   const [issue, setIssue] = useState(String(c.issueFlagThreshold));
@@ -310,7 +311,7 @@ function FlagsForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved })
   );
 }
 
-function FeeForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function FeeForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const [bps, setBps] = useState(bpsToPercentText(c.estimatedFeeBps));
   const [fixed, setFixed] = useState(minorToAmountText(c.estimatedFeeFixedMinor));
@@ -341,7 +342,7 @@ function FeeForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
   );
 }
 
-function DateRulesForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function DateRulesForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const initial = typeof c.dateRules.noTimeUseByMeans === "string" ? c.dateRules.noTimeUseByMeans : "";
   const [time, setTime] = useState(initial);
@@ -354,7 +355,7 @@ function DateRulesForm({ market, onSaved }: { market: AdminMarket; onSaved: Save
   );
 }
 
-function AllergensForm({ market, onSaved }: { market: AdminMarket; onSaved: Saved }) {
+function AllergensForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved }) {
   const c = market.current;
   const [rows, setRows] = useState<TaxonomyOption[]>(() => c.allergenLabels.map((a) => ({ ...a })));
   const cleaned = rows.map((r) => ({ key: r.key.trim(), label: r.label.trim() }));
