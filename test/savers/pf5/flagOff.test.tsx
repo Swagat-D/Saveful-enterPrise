@@ -2,7 +2,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/saversFlag", () => ({ SAVERS_ENABLED: false, isSaversEnabled: () => false }));
+vi.mock("@/lib/saversFlag", () => ({ SAVERS_ENABLED: false, SAVERS_ADMIN_ONLY: false, SAVERS_MODE: "off", isSaversEnabled: () => false }));
 vi.mock("next/navigation", () => import("@/test/savers/navMock"));
 
 describe("D06 with the Savers flag off", () => {

@@ -33,7 +33,7 @@ import { AdminOrgUsers } from "@/components/admin/AdminOrgUsers";
 import { listingPillStatus } from "@/components/admin/AdminRecordPanels";
 import { AdminOrgExportDialog } from "@/components/admin/AdminOrgExport";
 import { AdminPlanModulesPage } from "@/components/savers/AdminPlanModules";
-import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SAVERS_ADMIN_ONLY, SAVERS_ENABLED } from "@/lib/saversFlag";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import {
@@ -123,7 +123,8 @@ export function AdminOrganisationDetail({ id }: { id: string }) {
   const Icon = orgIcon(org.type);
 
   // D06: this tab has its own header card (Cancel / Save changes) and tab row. Every other tab keeps the page below.
-  if (tab === "modules" && SAVERS_ENABLED) {
+  // In the admin-only Savers preview it opens by URL only (this page is already platform-admin only).
+  if (tab === "modules" && (SAVERS_ENABLED || SAVERS_ADMIN_ONLY)) {
     return (
       <AdminPlanModulesPage
         orgId={org.id}

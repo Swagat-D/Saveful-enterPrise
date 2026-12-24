@@ -6,11 +6,12 @@
  * - Errors are `ApiError`; branch on `saversErrorCode(err)` (the body's `code`, CONTRACT §I), never on the message.
  * - Money/stock-changing POSTs take an `idempotencyKey`: create one per user action with `createIdempotencyKey()` and
  *   pass the same key again when retrying that action.
- * - Nothing is called while `NEXT_PUBLIC_SAVERS_ENABLED` is off (`SaversDisabledError`).
+ * - Nothing is called while `NEXT_PUBLIC_SAVERS_ENABLED` is off, or in its admin-only preview for anyone but a
+ *   platform admin (`SaversDisabledError`).
  * - CSV exports: build the path with the `*ExportPath` helpers and download with `lib/saversCsv.ts`.
  */
 import { ApiError, apiFetch } from "@/lib/api";
-import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { saversCallsAllowed } from "@/lib/saversAccess";
 import type {
   ActivateRequest,
   ActivationSitesRequest,
@@ -188,7 +189,7 @@ export function toQueryString(query?: object): string {
 }
 
 function assertEnabled() {
-  if (!SAVERS_ENABLED) throw new SaversDisabledError();
+  if (!saversCallsAllowed()) throw new SaversDisabledError();
 }
 
 function keyHeader(idempotencyKey?: string): HeadersInit | undefined {
