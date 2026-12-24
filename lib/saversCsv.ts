@@ -4,7 +4,7 @@
  * response's `Content-Disposition`, else the fallback. Build paths with the `*ExportPath` helpers in saversApi.ts.
  */
 import { API_BASE_URL, ApiError, getAccessToken } from "@/lib/api";
-import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { saversCallsAllowed } from "@/lib/saversAccess";
 import { SaversDisabledError } from "@/lib/saversApi";
 
 /** `attachment; filename="savers-payments.csv"` (or RFC 5987 `filename*=UTF-8''…`) → the file name, else null. */
@@ -40,7 +40,7 @@ export function saveBlob(blob: Blob, filename: string) {
  * Throws `ApiError` (with the error body as `details`, so `saversErrorCode` works) when the server refuses.
  */
 export async function downloadSaversCsv(path: string, fallbackName: string): Promise<string> {
-  if (!SAVERS_ENABLED) throw new SaversDisabledError();
+  if (!saversCallsAllowed()) throw new SaversDisabledError();
   const headers = new Headers({ Accept: "text/csv" });
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);

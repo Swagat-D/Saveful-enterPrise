@@ -12,7 +12,7 @@ import { activityStatus, formatLastActivity, isActivated } from "@/lib/networkRu
 import { foodInsights, organisationInsights } from "@/lib/insights";
 import { foodCategoryFor, impactOverTime, PATHWAY_LABEL } from "@/lib/networkQuery";
 import { isSiteAdminRole } from "@/lib/enterpriseRole";
-import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SAVERS_ADMIN_ONLY, SAVERS_ENABLED } from "@/lib/saversFlag";
 import { activityForSite } from "@/lib/siteWorkspace";
 import { formatCollectionHours } from "@/lib/siteForm";
 import { foodRecoveredKg, lookupLabel } from "@/lib/sitesDirectory";
@@ -1942,6 +1942,8 @@ export function planLabel(plan: OrgPlanId) {
 }
 
 export function parseOrgDetailTab(value: string | null): OrgDetailTab {
+  // Admin-only Savers preview: `?tab=modules` opens by URL although the tab row does not show it (no link to it).
+  if (value === "modules" && SAVERS_ADMIN_ONLY) return "modules";
   return ORG_DETAIL_TABS.some((item) => item.id === value) ? (value as OrgDetailTab) : "overview";
 }
 

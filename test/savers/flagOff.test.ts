@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/saversFlag", () => ({ SAVERS_ENABLED: false, isSaversEnabled: () => false }));
+vi.mock("@/lib/saversFlag", () => ({ SAVERS_ENABLED: false, SAVERS_ADMIN_ONLY: false, SAVERS_MODE: "off", isSaversEnabled: () => false }));
 
 describe("with NEXT_PUBLIC_SAVERS_ENABLED off", () => {
   it("never calls a Savers endpoint", async () => {
