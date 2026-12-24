@@ -2,7 +2,8 @@
 
 /** PF4 Listings: search every business's listings and remove one with a reason (CONTRACT §E PB2). */
 import { useCallback, useState } from "react";
-import { AdminSection, FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import { Checkbox, SaversError, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMON, ADMIN_LISTINGS as C } from "@/components/savers/admin/copy";
 import {
@@ -84,7 +85,7 @@ export function ListingsTab() {
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
-        <AdminSection title={C.section}>
+        <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
             head={[C.colListing, C.colBusiness, C.colSite, C.colStatus, C.colWindow, C.colSold, C.colRemaining, C.colPrice, C.colActions]}
@@ -139,7 +140,7 @@ export function ListingsTab() {
               }}
             />
           ) : null}
-        </AdminSection>
+        </DeskSection>
       )}
       {target ? (
         <RemoveDialog

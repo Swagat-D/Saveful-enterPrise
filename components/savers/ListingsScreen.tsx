@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UnderlineTabs } from "@/components/business/kit";
+import { RepeatListingsToConfirm } from "@/components/savers/ConfirmRepeatListing";
 import { useSiteSettings, useTaxonomy } from "@/components/savers/hooks";
 import { SaversNav } from "@/components/savers/SaversNav";
 import { useSaversWorkspace } from "@/components/savers/SaversWorkspace";
@@ -106,6 +107,7 @@ export function ListingsScreen() {
       }
     >
       <SaversNav />
+      <RepeatListingsToConfirm siteId={site?.siteId} timeZone={timeZone} />
       <UnderlineTabs
         tabs={LISTING_TABS.map((t) => ({ key: t.tab, label: t.label }))}
         value={tab}

@@ -7,7 +7,7 @@
  */
 import { useCallback, useState } from "react";
 import { ChevronLeft } from "lucide-react";
-import { AdminSection } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import {
   Checkbox,
   Field,
@@ -117,7 +117,7 @@ export function OrdersTab() {
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
-        <AdminSection title={C.section}>
+        <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
             head={[C.colReference, C.colBusiness, C.colSite, C.colStatus, C.colGross, C.colRefunded, C.colCreated, ""]}
@@ -150,7 +150,7 @@ export function OrdersTab() {
               ))
             )}
           </AdminTable>
-        </AdminSection>
+        </DeskSection>
       )}
     </div>
   );
@@ -220,7 +220,7 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
       {back}
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
       {notice ? <SaversNotice tone="warning" title={notice} /> : null}
-      <AdminSection
+      <DeskSection
         title={C.detail(order.reference)}
         action={
           <div className="flex gap-2">
@@ -249,9 +249,9 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
           {order.collectedAt ? <Fact label={C.collectedAt} value={adminDateTime(order.collectedAt)} /> : null}
           {order.noShowAt ? <Fact label={C.noShowAt} value={adminDateTime(order.noShowAt)} /> : null}
         </dl>
-      </AdminSection>
+      </DeskSection>
 
-      <AdminSection title={C.lines}>
+      <DeskSection title={C.lines}>
         <AdminTable label={C.lines} head={[C.colItem, C.colKind, C.colQty, C.colUnit, C.colRef]}>
           {order.lines.map((line, index) => (
             <tr key={`${line.name}-${index}`}>
@@ -263,9 +263,9 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
             </tr>
           ))}
         </AdminTable>
-      </AdminSection>
+      </DeskSection>
 
-      <AdminSection title={C.refunds}>
+      <DeskSection title={C.refunds}>
         <AdminTable label={C.refunds} head={[C.colAmount, C.colStatus, C.colReason, C.colBusinessCaused, C.colWhen]}>
           {order.refunds.length === 0 ? (
             <EmptyRow span={5}>{C.noRefunds}</EmptyRow>
@@ -281,9 +281,9 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
             ))
           )}
         </AdminTable>
-      </AdminSection>
+      </DeskSection>
 
-      <AdminSection title={C.timeline}>
+      <DeskSection title={C.timeline}>
         <AdminTable label={C.timeline} head={[C.colWhen, C.colEvent, C.colActor, C.colDetails]}>
           {order.timeline.map((event, index) => (
             <tr key={`${event.type}-${event.at}-${index}`}>
@@ -294,9 +294,9 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
             </tr>
           ))}
         </AdminTable>
-      </AdminSection>
+      </DeskSection>
 
-      <AdminSection title={C.outbox}>
+      <DeskSection title={C.outbox}>
         <AdminTable label={C.outbox} head={[C.colEventId, C.colType, C.colStatus, C.colAttempts, C.colLastError, ""]}>
           {order.outbox.length === 0 ? (
             <EmptyRow span={6}>{C.noOutbox}</EmptyRow>
@@ -321,7 +321,7 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
             ))
           )}
         </AdminTable>
-      </AdminSection>
+      </DeskSection>
 
       {dialog === "cancel" ? (
         <CancelDialog order={order} onClose={() => setDialog(null)} onDone={(next) => done(next, C.cancelled)} />

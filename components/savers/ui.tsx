@@ -142,9 +142,9 @@ export function SaversNotice({
   );
 }
 
-export function SaversError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function SaversError({ message, onRetry, className }: { message: string; onRetry?: () => void; className?: string }) {
   return (
-    <div className={cn(surface, "flex flex-col items-center gap-3 px-6 py-10 text-center")} role="alert">
+    <div className={cn(surface, "flex flex-col items-center gap-3 px-6 py-10 text-center", className)} role="alert">
       <AlertTriangle className="h-6 w-6 text-savers-red" aria-hidden />
       <p className="max-w-md font-saveful text-sm text-[#4F4E4A]">{message}</p>
       {onRetry ? (
@@ -157,9 +157,9 @@ export function SaversError({ message, onRetry }: { message: string; onRetry?: (
   );
 }
 
-export function SaversLoading({ rows = 3 }: { rows?: number }) {
+export function SaversLoading({ rows = 3, className }: { rows?: number; className?: string }) {
   return (
-    <div className={cn(surface, "flex flex-col gap-4 p-5")} aria-busy="true" aria-live="polite">
+    <div className={cn(surface, "flex flex-col gap-4 p-5", className)} aria-busy="true" aria-live="polite">
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="space-y-2">
           <span className="block h-3.5 w-2/5 animate-pulse rounded bg-[#F1F0EB]" />

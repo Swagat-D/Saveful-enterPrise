@@ -8,7 +8,8 @@
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { Plus, X as XIcon } from "lucide-react";
-import { AdminSection, FilterSelect } from "@/components/admin/AdminChrome";
+import { FilterSelect } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, SaversError, SaversLoading, SaversNotice, inputClass, useFlash } from "@/components/savers/ui";
 import { ADMIN_COMMERCIAL, ADMIN_MARKET_SETTINGS as C, D05 } from "@/components/savers/admin/copy";
@@ -124,7 +125,7 @@ function GroupCard({
 
   return (
     <section aria-label={title}>
-      <AdminSection title={title}>
+      <DeskSection title={title}>
         <form
           className="flex flex-col gap-3 p-3.5"
           onSubmit={(event) => {
@@ -170,7 +171,7 @@ function GroupCard({
             </Button>
           </div>
         </form>
-      </AdminSection>
+      </DeskSection>
     </section>
   );
 }

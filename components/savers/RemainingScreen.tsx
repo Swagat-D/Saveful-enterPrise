@@ -3,7 +3,7 @@
 /**
  * B16 Remaining food in the browser (PF2 task 3; CONTRACT B.3 remaining / donate / close). Copy from
  * B16-Remaining-Food.html; the donate and close forms have no design and use lib/savers/copy.ts.
- * - List again → /list?relist=<id> (one relist call publishes there).
+ * - List again → /list?relist=<id>[&noShow=1] (one relist call publishes there).
  * - Donate now → `POST …/donate`; if Saveful Connect is off for the site the existing upsell shows.
  * - No Longer Available → outcome → `POST …/close`.
  * No-show units join only with the tick "I have checked it is still available and safe".
@@ -175,7 +175,10 @@ export function RemainingScreen({ listingId }: { listingId: string }) {
     setSheet("donate");
   };
 
-  const relistHref = ws.href(`/list?relist=${encodeURIComponent(listing.id)}`);
+  // The tick travels with the link: List food counts the no-show units and sends `noShowUnitsConfirmed` only then.
+  const relistHref = ws.href(
+    `/list?relist=${encodeURIComponent(listing.id)}${noShowConfirmed && remaining.noShowUnits > 0 ? "&noShow=1" : ""}`,
+  );
   const relistOk = canWrite && remaining.eligibleForRelist && available > 0;
 
   return (

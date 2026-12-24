@@ -52,6 +52,12 @@ export function formatMoney(minor: number, currency: string, locale = "en-AU"): 
   return format.format(minor / 10 ** digits);
 }
 
+/** What `formatMoney` puts before an amount in that currency ("$" for AUD, "NZD", "GBP"), as an input prefix. */
+export function currencySymbol(currency: string, locale = "en-AU"): string {
+  const parts = moneyFormat(currency.toUpperCase(), locale).formatToParts(0);
+  return parts.find((part) => part.type === "currency")?.value ?? currency;
+}
+
 const percentFormat = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 1 });
 
 /** An API percentage (whole number, or 1 decimal) as text: 93 → "93%". */

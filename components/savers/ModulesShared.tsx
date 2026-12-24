@@ -5,6 +5,7 @@
  * site" table. Fees are the API's (`sites[].monthlyFeeMinor`, `monthlyFeeMinor`); switches show unsaved changes.
  */
 import type { ReactNode } from "react";
+import { deskTd, deskTh } from "@/components/savers/deskKit";
 import type { ExcelSheet } from "@/lib/saversExcel";
 import { formatMoneyShort } from "@/lib/saversFormat";
 import type { ModuleKey, ModulesSite, SaversModules } from "@/lib/saversTypes";
@@ -84,13 +85,13 @@ export function OrgSwitchRow({
     { module: "MFC", label: MODULES_TABLE.orgMfc },
   ];
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-[#F7F6F2] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="font-saveful-semibold text-sm text-gray-900">{MODULES_TABLE.wholeOrg}</p>
-      <div className="flex flex-wrap items-center gap-4">
+    <div className="flex flex-col gap-3 rounded-[10px] border border-[#E6E2DA] bg-[#F7F5F0] px-3 py-[9px] sm:flex-row sm:items-center sm:justify-between">
+      <p className="font-saveful-semibold text-[12.5px] leading-[1.3] text-[#1D1B20]">{MODULES_TABLE.wholeOrg}</p>
+      <div className="flex flex-wrap items-center gap-2">
         {items.map((item) => {
           const on = orgValue(data, draft, item.module);
           return (
-            <span key={item.module} className="inline-flex items-center gap-2 font-saveful text-sm text-gray-600">
+            <span key={item.module} className="inline-flex items-center gap-2 font-saveful text-[11.5px] leading-[1.3] text-[#77727A]">
               {item.label}
               {canEdit ? (
                 <ModuleSwitch
@@ -133,36 +134,41 @@ export function ModulesBySiteTable({
   extraColumn?: ExtraColumn;
   siteNote?: (site: ModulesSite) => ReactNode;
 }) {
-  const th = "px-2 py-2 font-saveful-semibold text-[10px] uppercase tracking-[0.1em] text-gray-500";
-  const td = "border-t border-gray-100 px-2 py-2 font-saveful text-sm text-gray-900";
+  // Design widths (30/17/17/18/18); the extra column takes its share from the site name.
+  const widths = extraColumn ? ["18%", "14%", "17%", "17%", "17%", "17%"] : ["30%", "17%", "17%", "18%", "18%"];
   const { total, note } = totalText(data);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse">
+      <table className="w-full min-w-[640px] table-fixed border-collapse">
+        <colgroup>
+          {widths.map((width, index) => (
+            <col key={index} style={{ width }} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
-            <th className={cn(th, "text-left")}>{MODULES_TABLE.site}</th>
-            {extraColumn ? <th className={cn(th, "text-left")}>{extraColumn.header}</th> : null}
+            <th className={deskTh("left")}>{MODULES_TABLE.site}</th>
+            {extraColumn ? <th className={deskTh("left")}>{extraColumn.header}</th> : null}
             {SITE_MODULES.map((module) => (
-              <th key={module} className={cn(th, "text-center")}>
+              <th key={module} className={deskTh("center")}>
                 {MODULE_LABEL[module]}
               </th>
             ))}
-            <th className={cn(th, "text-right")}>{MODULES_TABLE.monthly}</th>
+            <th className={deskTh("right")}>{MODULES_TABLE.monthly}</th>
           </tr>
         </thead>
         <tbody>
           {data.sites.map((site) => (
             <tr key={site.siteId} data-testid="modules-row">
-              <td className={cn(td, "text-left")}>
+              <td className={deskTd("left")}>
                 <span className="font-saveful-semibold text-saveful-green">{site.name}</span>
                 {siteNote ? siteNote(site) : null}
               </td>
-              {extraColumn ? <td className={cn(td, "text-left")}>{extraColumn.render(site)}</td> : null}
+              {extraColumn ? <td className={deskTd("left")}>{extraColumn.render(site)}</td> : null}
               {SITE_MODULES.map((module) => {
                 const on = siteValue(site, draft, module);
                 return (
-                  <td key={module} className={cn(td, "text-center")}>
+                  <td key={module} className={deskTd("center")}>
                     {canEdit ? (
                       <ModuleSwitch
                         checked={on}
@@ -175,20 +181,20 @@ export function ModulesBySiteTable({
                   </td>
                 );
               })}
-              <td className={cn(td, "text-right")}>{feeText(site.monthlyFeeMinor, data.currency)}</td>
+              <td className={deskTd("right")}>{feeText(site.monthlyFeeMinor, data.currency)}</td>
             </tr>
           ))}
           <tr data-testid="modules-row">
-            <td className={cn(td, "font-saveful-bold text-saveful-green")}>{MODULES_TABLE.allSites(data.sites.length)}</td>
-            {extraColumn ? <td className={td} /> : null}
+            <td className={cn(deskTd(), "font-saveful-bold text-saveful-green")}>{MODULES_TABLE.allSites(data.sites.length)}</td>
+            {extraColumn ? <td className={deskTd()} /> : null}
             {SITE_MODULES.map((module) => (
-              <td key={module} className={cn(td, "text-center font-saveful-bold")}>
+              <td key={module} className={cn(deskTd("center"), "font-saveful-bold")}>
                 {MODULES_TABLE.on(countOn(data, draft, module))}
               </td>
             ))}
-            <td className={cn(td, "text-right font-saveful-bold")}>
+            <td className={cn(deskTd("right"), "font-saveful-bold")}>
               {total}
-              {note ? <span className="block font-saveful text-[11px] font-normal text-gray-500">{note}</span> : null}
+              {note ? <span className="block font-saveful text-[10.5px] font-normal text-[#77727A]">{note}</span> : null}
             </td>
           </tr>
         </tbody>

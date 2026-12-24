@@ -5,7 +5,8 @@
  * (CONTRACT §E PB2, S11c). Flags show `consumerRef` only; nothing else about the consumer.
  */
 import { useCallback, useState } from "react";
-import { AdminSection, FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, SaversError, SaversNotice, inputClass, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMON, ADMIN_ISSUES as C } from "@/components/savers/admin/copy";
@@ -98,7 +99,7 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
     setData((prev) => (prev ? { ...prev, rows: prev.rows.map((r) => (r.id === row.id ? row : r)) } : prev));
 
   return (
-    <AdminSection
+    <DeskSection
       title={C.issues}
       action={
         <div className="w-48">
@@ -224,7 +225,7 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
           }}
         />
       ) : null}
-    </AdminSection>
+    </DeskSection>
   );
 }
 
@@ -405,7 +406,7 @@ function FlagsSection({ onFlash }: { onFlash: (message: string) => void }) {
   useLoadEffect(load);
 
   return (
-    <AdminSection
+    <DeskSection
       title={C.flags}
       action={
         <div className="w-40">
@@ -489,7 +490,7 @@ function FlagsSection({ onFlash }: { onFlash: (message: string) => void }) {
           }}
         />
       ) : null}
-    </AdminSection>
+    </DeskSection>
   );
 }
 

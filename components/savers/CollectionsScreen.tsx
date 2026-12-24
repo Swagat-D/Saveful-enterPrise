@@ -56,7 +56,8 @@ export const B11 = {
   orders: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
   paid: "Paid",
   prep: "Preparation Summary",
-  prepLine: (orders: number, items: number) => `${orders} orders, ${items} items to prepare`,
+  prepLine: (orders: number, items: number) =>
+    `${orders} ${orders === 1 ? "order" : "orders"}, ${items} ${items === 1 ? "item" : "items"} to prepare`,
   after: "After the window",
   afterLine: "Late arrivals and no-shows",
   enterCode: "Customer can’t swipe? Enter code",

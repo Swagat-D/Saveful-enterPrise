@@ -46,6 +46,8 @@ export const B24 = {
 };
 
 const PAGE_SIZE = 20;
+/** Resolved issues shown under the open ones (B24). */
+const RECENT_RESOLVED = 3;
 // Dates show in the browser's zone: issues carry no site timezone.
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
@@ -56,6 +58,7 @@ export function IssuesScreen() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paginated<SaversIssue> | null>(null);
   const [openTotal, setOpenTotal] = useState<number | null>(null);
+  const [recent, setRecent] = useState<SaversIssue[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [forbidden, setForbidden] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
@@ -79,6 +82,15 @@ export function IssuesScreen() {
   }, [siteId, tab, page]);
 
   useLoadEffect(load);
+
+  const loadRecent = useCallback(async () => {
+    if (siteId == null) return;
+    setRecent([]);
+    // Extra to the open issues: if it fails, the list above still works and reports its own errors.
+    const res = await listIssues({ status: "RESOLVED", siteId, page: 1, pageSize: RECENT_RESOLVED }).catch(() => null);
+    setRecent((res?.rows ?? []).filter((issue) => issue.status === "RESOLVED"));
+  }, [siteId]);
+  useLoadEffect(loadRecent);
 
   const replace = (issue: SaversIssue) =>
     setData((prev) => (prev ? { ...prev, rows: prev.rows.map((r) => (r.id === issue.id ? issue : r)) } : prev));
@@ -137,24 +149,7 @@ export function IssuesScreen() {
               ))}
             </div>
           ) : (
-            <SaversSection title={B24.recentlyResolved} flush>
-              <ul className="divide-y divide-[#EFEDE7]">
-                {data.rows.map((issue) => (
-                  <li key={issue.id} className="flex items-center gap-3 px-5 py-3.5">
-                    <span className="font-saveful-bold text-sm text-savers-blue">{issue.orderShortRef}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-saveful-semibold text-[15px] text-[#1A1A1B]">
-                        {saversCopy.issues.reasons[issue.reason] ?? issue.reason}
-                      </span>
-                      <span className="block font-saveful text-sm text-[#6B6A65]">
-                        {B24.reported(formatInZone(issue.reportedAt, localZone(), "date"))}
-                      </span>
-                    </span>
-                    <StatusPill tone="done">{B24.resolved}</StatusPill>
-                  </li>
-                ))}
-              </ul>
-            </SaversSection>
+            <ResolvedIssues issues={data.rows} />
           )}
           {data && data.pagination.totalPages > 1 ? (
             <div className="flex items-center justify-end gap-2">
@@ -175,9 +170,33 @@ export function IssuesScreen() {
               </Button>
             </div>
           ) : null}
+          {tab === "OPEN" && data && recent.length > 0 ? <ResolvedIssues issues={recent} /> : null}
         </>
       )}
     </SaversPage>
+  );
+}
+
+function ResolvedIssues({ issues }: { issues: SaversIssue[] }) {
+  return (
+    <SaversSection title={B24.recentlyResolved} flush>
+      <ul className="divide-y divide-[#EFEDE7]">
+        {issues.map((issue) => (
+          <li key={issue.id} className="flex items-center gap-3 px-5 py-3.5">
+            <span className="font-saveful-bold text-sm text-savers-blue">{issue.orderShortRef}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-saveful-semibold text-[15px] text-[#1A1A1B]">
+                {saversCopy.issues.reasons[issue.reason] ?? issue.reason}
+              </span>
+              <span className="block font-saveful text-sm text-[#6B6A65]">
+                {B24.reported(formatInZone(issue.reportedAt, localZone(), "date"))}
+              </span>
+            </span>
+            <StatusPill tone="done">{B24.resolved}</StatusPill>
+          </li>
+        ))}
+      </ul>
+    </SaversSection>
   );
 }
 

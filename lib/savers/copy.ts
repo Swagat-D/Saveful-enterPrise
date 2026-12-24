@@ -203,6 +203,8 @@ export const saversCopy = {
     useByTime: 'Use-by time',
     /** [DRAFT] client checks that mirror server codes (BA3 task 2). */
     priceRequired: 'Enter a price',
+    /** [design B05C] shows the rest of the allergens. */
+    moreAllergens: 'More',
     saverBelowReference: 'The Saver price must be lower than the normal price.',
     windowOrder: 'The collection window must end after it starts.',
     /** [DRAFT] server codes on publish/create without approved copy. */
@@ -255,6 +257,8 @@ export const saversCopy = {
     withdrawConfirm: 'Withdraw',
     cancel: 'Cancel',
     saved: 'Changes saved.',
+    /** [DRAFT] "Available quantity" left empty. */
+    quantityRequired: 'Enter how many are available. Use 0 if there are none left.',
     /** B10 unit words for "Remove the N remaining items." (design uses items; bags for Saver Bags). */
     unit: (kind: 'BAG' | 'ITEM', n: number) => (kind === 'BAG' ? (n === 1 ? 'bag' : 'bags') : n === 1 ? 'item' : 'items'),
   },

@@ -5,26 +5,36 @@
  * recipient, applies from, reason), the $10 example line from the API `preview`, and change history linking to the
  * Platform Audit Log. Text is verbatim from D05; amounts are API values (no money maths here).
  */
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AdminSection } from "@/components/admin/AdminChrome";
-import { Button } from "@/components/ui/button";
-import { SaversError, SaversLoading, SaversNotice, StatusPill, useFlash, useLoadEffect } from "@/components/savers/ui";
+import {
+  DeskButton,
+  DeskPill,
+  DeskSection,
+  DeskTable,
+  deskBox,
+  deskInput,
+  deskLabel,
+  deskSectionLink,
+  deskSuffix,
+  deskTd,
+} from "@/components/savers/deskKit";
+import { SaversError, SaversLoading, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMERCIAL as X, D05 } from "@/components/savers/admin/copy";
 import {
   changedSettings,
   describeChanges,
   isConfigured,
   minEffectiveDate,
+  settingsInEffectOn,
   statusLabel,
   useMarkets,
   type ConfiguredMarket,
+  type MarketEntry,
 } from "@/components/savers/admin/marketKit";
 import {
-  AdminTable,
   EmptyRow,
   REASON_MAX,
-  Td,
   adminDate,
   adminErrorMessage,
   bpsToPercentText,
@@ -32,22 +42,19 @@ import {
   parsePercentToBps,
 } from "@/components/savers/admin/shared";
 import { getMarket, getMarketHistory, saveMarketSettings } from "@/lib/saversApi";
-import { formatLocalDate, formatMoney, percent } from "@/lib/saversFormat";
-import type { AdminMarket, MarketHistoryRow, MarketPreview } from "@/lib/saversTypes";
+import { formatLocalDate, formatMoney, localDateInZone, percent } from "@/lib/saversFormat";
+import type { AdminMarket, MarketHistoryRow, MarketPreview, MarketSettings } from "@/lib/saversTypes";
 import { cn } from "@/lib/utils";
-
-const labelClass = "font-saveful-semibold text-[10px] tracking-[0.11em] text-gray-500";
-const boxClass =
-  "flex h-9 items-center gap-1 rounded-lg border border-[#CFC9BF] bg-white px-2.5 focus-within:border-saveful-green";
-const bareInput = "h-full min-w-0 flex-1 bg-transparent font-saveful-semibold text-sm text-gray-900 outline-none";
 
 /** D05 "A $10.00 Saver Bag at these rates" + example line, from the API preview. */
 export function ExampleLine({ preview, currency }: { preview: MarketPreview; currency: string }) {
   const m = (minor: number) => formatMoney(minor, currency);
   return (
-    <div className="rounded-[9px] bg-savers-blue-tint px-3 py-2.5" data-testid="d05-example">
-      <p className="font-saveful-bold text-[13px] text-savers-blue">{D05.exampleTitle(m(preview.grossMinor))}</p>
-      <p className="font-saveful text-xs text-gray-900">
+    <div className="flex flex-col gap-[3px] rounded-[9px] bg-savers-blue-tint px-3 py-2.5" data-testid="d05-example">
+      <p className="font-saveful-bold text-[12.5px] leading-[1.3] text-savers-blue">
+        {D05.exampleTitle(m(preview.grossMinor))}
+      </p>
+      <p className="font-saveful text-[11.5px] leading-[1.3] text-[#1D1B20]">
         {D05.exampleLine(
           m(preview.estimatedFeeMinor),
           m(preview.businessMinor),
@@ -79,54 +86,62 @@ export function CommercialSettingsTab() {
   return (
     <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
-      <div className="grid gap-3 lg:grid-cols-[1fr_1.15fr]">
-        <AdminSection title={D05.markets}>
-          <AdminTable
-            label={D05.markets}
-            head={[D05.colMarket, D05.colCurrency, D05.colCommission, D05.colDonatedShare, D05.colStatus]}
-          >
-            {entries.length === 0 ? (
-              <EmptyRow span={5}>–</EmptyRow>
-            ) : (
-              entries.map(({ row, market }) => {
-                const status = statusLabel(row.status);
-                const active = selected?.row.code === row.code;
-                return (
-                  <tr key={row.code} className={cn(active && "bg-[#F7F6F2]")}>
-                    <Td strong>
-                      {isConfigured(market) ? (
-                        <button
-                          type="button"
-                          onClick={() => setPicked(row.code)}
-                          aria-pressed={active}
-                          aria-label={X.editMarket(row.name)}
-                          className="text-left hover:underline"
-                        >
-                          {row.name}
-                        </button>
-                      ) : (
-                        row.name
-                      )}
-                    </Td>
-                    <Td>{row.currency}</Td>
-                    <Td>{market?.current ? percent(market.current.commissionBps / 100) : D05.none}</Td>
-                    <Td>
-                      {market?.current?.donationEnabled
-                        ? percent(market.current.donationShareBps / 100)
-                        : D05.none}
-                    </Td>
-                    <Td>
-                      <StatusPill tone={status.tone}>{status.text}</StatusPill>
-                      {row.scheduledChanges > 0 ? (
-                        <span className="mt-1 block text-[11px] text-gray-500">{X.scheduled(row.scheduledChanges)}</span>
-                      ) : null}
-                    </Td>
-                  </tr>
-                );
-              })
-            )}
-          </AdminTable>
-        </AdminSection>
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <DeskSection title={D05.markets}>
+          <div className="px-3.5 py-3">
+            <DeskTable
+              label={D05.markets}
+              head={[
+                { label: D05.colMarket, width: "27%" },
+                { label: D05.colCurrency, width: "15%", align: "right" },
+                { label: D05.colCommission, width: "17%", align: "right" },
+                { label: D05.colDonatedShare, width: "20%", align: "right" },
+                { label: D05.colStatus, width: "21%", align: "right" },
+              ]}
+            >
+              {entries.length === 0 ? (
+                <EmptyRow span={5}>–</EmptyRow>
+              ) : (
+                entries.map(({ row, market }) => {
+                  const status = statusLabel(row.status);
+                  const active = selected?.row.code === row.code;
+                  return (
+                    <tr key={row.code} className={cn(active && "bg-[#F7F5F0]")}>
+                      <td className={cn(deskTd(), "break-words font-saveful-semibold text-saveful-green")}>
+                        {isConfigured(market) ? (
+                          <button
+                            type="button"
+                            onClick={() => setPicked(row.code)}
+                            aria-pressed={active}
+                            aria-label={X.editMarket(row.name)}
+                            className="text-left hover:underline"
+                          >
+                            {row.name}
+                          </button>
+                        ) : (
+                          row.name
+                        )}
+                      </td>
+                      <td className={deskTd("right")}>{row.currency}</td>
+                      <td className={deskTd("right")}>
+                        {market?.current ? percent(market.current.commissionBps / 100) : D05.none}
+                      </td>
+                      <td className={deskTd("right")}>
+                        {market?.current?.donationEnabled ? percent(market.current.donationShareBps / 100) : D05.none}
+                      </td>
+                      <td className={deskTd("right")}>
+                        <DeskPill tone={status.tone}>{status.text}</DeskPill>
+                        {row.scheduledChanges > 0 ? (
+                          <span className="mt-1 block text-[10.5px] text-[#77727A]">{X.scheduled(row.scheduledChanges)}</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </DeskTable>
+          </div>
+        </DeskSection>
         {selectedMarket ? (
           <MarketEditor
             key={`${selectedMarket.code}-${selectedMarket.current.versionId}`}
@@ -139,10 +154,25 @@ export function CommercialSettingsTab() {
           />
         ) : null}
       </div>
-      {selectedMarket ? <ChangeHistory key={`${selectedMarket.code}-${saves}`} market={selectedMarket} /> : null}
+      <ChangeHistory key={saves} entries={entries} />
     </div>
   );
 }
+
+function EditorField({ label, error, note, children }: { label: string; error?: string | null; note?: string | null; children: ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-[5px]">
+      <span className={deskLabel}>{label}</span>
+      <span className={deskBox}>{children}</span>
+      {error ? <span className="font-saveful text-[11px] text-savers-red">{error}</span> : null}
+      {note && !error ? <span className="font-saveful text-[11px] text-[#77727A]">{note}</span> : null}
+    </label>
+  );
+}
+
+/** What the admin typed. Fields left alone follow the settings in effect on the chosen date. */
+type Edits = { donationEnabled?: boolean; commission?: string; share?: string; recipient?: string };
+type ExampleRates = Pick<MarketSettings, "commissionBps" | "donationEnabled" | "donationShareBps">;
 
 function MarketEditor({
   market,
@@ -151,16 +181,20 @@ function MarketEditor({
   market: ConfiguredMarket;
   onSaved: (market: AdminMarket, message: string) => void;
 }) {
-  const current = market.current;
-  const [donationEnabled, setDonationEnabled] = useState(current.donationEnabled);
-  const [commission, setCommission] = useState(bpsToPercentText(current.commissionBps));
-  const [share, setShare] = useState(bpsToPercentText(current.donationShareBps));
-  const [recipient, setRecipient] = useState(current.donationRecipientName ?? "");
+  const [edits, setEdits] = useState<Edits>({});
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedPreview, setSavedPreview] = useState<MarketPreview | null>(null);
+  /** The preview returned by the last save, with the rates it was worked out for. */
+  const [saved, setSaved] = useState<{ preview: MarketPreview; rates: ExampleRates } | null>(null);
+
+  const base = settingsInEffectOn(market, effectiveFrom);
+  const donationEnabled = edits.donationEnabled ?? base.donationEnabled;
+  const commission = edits.commission ?? bpsToPercentText(base.commissionBps);
+  const share = edits.share ?? bpsToPercentText(base.donationShareBps);
+  const recipient = edits.recipient ?? base.donationRecipientName ?? "";
+  const edit = (patch: Edits) => setEdits((current) => ({ ...current, ...patch }));
 
   const minDate = minEffectiveDate(market.timezone);
   const commissionBps = parsePercentToBps(commission);
@@ -169,7 +203,7 @@ function MarketEditor({
   const recipientMissing = donationEnabled && !recipientName;
   const valid = commissionBps !== null && shareBps !== null && !recipientMissing;
   const patch = valid
-    ? changedSettings(current, {
+    ? changedSettings(base, {
         commissionBps,
         donationEnabled,
         donationShareBps: shareBps,
@@ -180,14 +214,18 @@ function MarketEditor({
   const dateOk = Boolean(effectiveFrom) && effectiveFrom >= minDate;
   const ready = valid && dirty && dateOk && isReasonValid(reason) && !busy;
 
+  const exampleRates: ExampleRates = saved?.rates ?? market.current;
+  const exampleDiffers =
+    commissionBps !== exampleRates.commissionBps ||
+    donationEnabled !== exampleRates.donationEnabled ||
+    shareBps !== exampleRates.donationShareBps;
+
   const reset = () => {
-    setDonationEnabled(current.donationEnabled);
-    setCommission(bpsToPercentText(current.commissionBps));
-    setShare(bpsToPercentText(current.donationShareBps));
-    setRecipient(current.donationRecipientName ?? "");
+    setEdits({});
     setEffectiveFrom("");
     setReason("");
     setError(null);
+    setSaved(null);
   };
 
   const save = async () => {
@@ -196,23 +234,22 @@ function MarketEditor({
     setError(null);
     try {
       const result = await saveMarketSettings(market.code, { ...patch, effectiveFrom, reason: reason.trim() });
-      setSavedPreview(result.preview);
       const fresh = await getMarket(market.code).catch(() => null);
-      onSaved(fresh ?? market, X.saved(formatLocalDate(effectiveFrom)));
-      setBusy(false);
+      setSaved({ preview: result.preview, rates: result.version });
+      setEdits({});
       setReason("");
+      onSaved(fresh ?? { ...market, scheduled: [...market.scheduled, result.version] }, X.saved(formatLocalDate(effectiveFrom)));
     } catch (err) {
       setError(adminErrorMessage(err));
+    } finally {
       setBusy(false);
     }
   };
 
-  const preview = savedPreview ?? market.preview;
-
   return (
-    <AdminSection title={market.name.toUpperCase()}>
+    <DeskSection title={market.name.toUpperCase()}>
       <form
-        className="flex flex-col gap-3 p-3.5"
+        className="flex flex-col gap-3 px-3.5 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -224,10 +261,10 @@ function MarketEditor({
             role="switch"
             aria-checked={donationEnabled}
             aria-label={D05.donateToggle}
-            onClick={() => setDonationEnabled((on) => !on)}
+            onClick={() => edit({ donationEnabled: !donationEnabled })}
             className={cn(
               "relative inline-flex h-5 w-[34px] shrink-0 rounded-full transition",
-              donationEnabled ? "bg-saveful-green" : "bg-gray-300",
+              donationEnabled ? "bg-saveful-green" : "bg-[#D8D3CB]",
             )}
           >
             <span
@@ -237,110 +274,119 @@ function MarketEditor({
               )}
             />
           </button>
-          <span className="flex-1 font-saveful-semibold text-[13px] text-gray-900">{D05.donateToggle}</span>
+          <span className="flex-1 font-saveful-semibold text-[12.5px] leading-[1.3] text-[#1D1B20]">{D05.donateToggle}</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5">
-            <span className={labelClass}>{D05.commission}</span>
-            <span className={boxClass}>
-              <input
-                className={bareInput}
-                inputMode="decimal"
-                value={commission}
-                aria-invalid={commissionBps === null}
-                onChange={(event) => setCommission(event.target.value)}
-              />
-              <span className="font-saveful text-xs text-gray-500">{D05.commissionSuffix}</span>
-            </span>
-            {commissionBps === null ? <span className="text-xs text-savers-red">{X.invalidPercent}</span> : null}
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={labelClass}>{D05.donatedShare}</span>
-            <span className={boxClass}>
-              <input
-                className={bareInput}
-                inputMode="decimal"
-                value={share}
-                aria-invalid={shareBps === null}
-                onChange={(event) => setShare(event.target.value)}
-              />
-              <span className="font-saveful text-xs text-gray-500">{D05.donatedShareSuffix}</span>
-            </span>
-            {shareBps === null ? <span className="text-xs text-savers-red">{X.invalidPercent}</span> : null}
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={labelClass}>{D05.recipient}</span>
-            <span className={boxClass}>
-              <input className={bareInput} value={recipient} onChange={(event) => setRecipient(event.target.value)} />
-            </span>
-            {recipientMissing ? <span className="text-xs text-savers-red">{X.recipientRequired}</span> : null}
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={labelClass}>{D05.appliesFrom}</span>
-            <span className={boxClass}>
-              <input
-                type="date"
-                className={bareInput}
-                min={minDate}
-                value={effectiveFrom}
-                onChange={(event) => setEffectiveFrom(event.target.value)}
-              />
-            </span>
-            {effectiveFrom && !dateOk ? <span className="text-xs text-savers-red">{X.pickDate}</span> : null}
-          </label>
-        </div>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelClass}>{D05.reason}</span>
-          <span className={boxClass}>
+          <EditorField label={D05.commission} error={commissionBps === null ? X.invalidPercent : null}>
             <input
-              className={bareInput}
-              value={reason}
-              maxLength={REASON_MAX}
-              onChange={(event) => setReason(event.target.value)}
+              className={deskInput}
+              inputMode="decimal"
+              value={commission}
+              aria-invalid={commissionBps === null}
+              onChange={(event) => edit({ commission: event.target.value })}
             />
-          </span>
-        </label>
-        <ExampleLine preview={preview} currency={market.currency} />
-        {dirty && !savedPreview ? <p className="font-saveful text-xs text-gray-500">{X.exampleIsCurrent}</p> : null}
+            <span className={deskSuffix}>{D05.commissionSuffix}</span>
+          </EditorField>
+          <EditorField label={D05.donatedShare} error={shareBps === null ? X.invalidPercent : null}>
+            <input
+              className={deskInput}
+              inputMode="decimal"
+              value={share}
+              aria-invalid={shareBps === null}
+              onChange={(event) => edit({ share: event.target.value })}
+            />
+            <span className={deskSuffix}>{D05.donatedShareSuffix}</span>
+          </EditorField>
+          <EditorField label={D05.recipient} error={recipientMissing ? X.recipientRequired : null}>
+            <input
+              className={deskInput}
+              value={recipient}
+              aria-invalid={recipientMissing}
+              onChange={(event) => edit({ recipient: event.target.value })}
+            />
+          </EditorField>
+          <EditorField
+            label={D05.appliesFrom}
+            error={effectiveFrom && !dateOk ? X.pickDate : null}
+            note={
+              base === market.current
+                ? null
+                : X.includesScheduled(formatLocalDate(localDateInZone(new Date(base.effectiveFrom), market.timezone)))
+            }
+          >
+            <input
+              type="date"
+              className={deskInput}
+              min={minDate}
+              value={effectiveFrom}
+              onChange={(event) => setEffectiveFrom(event.target.value)}
+            />
+          </EditorField>
+        </div>
+        <EditorField label={D05.reason}>
+          <input
+            className={deskInput}
+            value={reason}
+            maxLength={REASON_MAX}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </EditorField>
+        <div className="flex flex-col gap-1.5">
+          <ExampleLine preview={saved?.preview ?? market.preview} currency={market.currency} />
+          {exampleDiffers ? (
+            <p className="font-saveful text-[11.5px] text-[#77727A]">{saved ? X.exampleIsSaved : X.exampleIsCurrent}</p>
+          ) : null}
+        </div>
         {error ? (
           <p role="alert" className="font-saveful text-sm text-savers-red">
             {error}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex-1 font-saveful text-xs text-gray-500">{D05.appliesNote}</span>
-          <Button type="button" variant="secondary" onClick={reset} disabled={busy}>
+          <span className="min-w-48 flex-1 font-saveful text-[11.5px] leading-[1.3] text-[#77727A]">{D05.appliesNote}</span>
+          <DeskButton variant="secondary" icon="close" onClick={reset} disabled={busy}>
             {D05.cancel}
-          </Button>
-          <Button type="submit" disabled={!ready}>
+          </DeskButton>
+          <DeskButton type="submit" icon="check" disabled={!ready}>
             {D05.save}
-          </Button>
+          </DeskButton>
         </div>
       </form>
-    </AdminSection>
+    </DeskSection>
   );
 }
 
-function ChangeHistory({ market }: { market: AdminMarket }) {
-  const [rows, setRows] = useState<MarketHistoryRow[] | null>(null);
+type HistoryLine = { market: AdminMarket; row: MarketHistoryRow };
+
+/** Every market's changes in one list, newest first (D05). The API keeps history per market. */
+function ChangeHistory({ entries }: { entries: MarketEntry[] }) {
+  const [lines, setLines] = useState<HistoryLine[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // Read once per mount: the parent remounts this list after a save.
+  const [markets] = useState(() =>
+    entries.flatMap(({ market }) => (market && (market.current || market.scheduled.length > 0) ? [market] : [])),
+  );
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const history = await getMarketHistory(market.code);
-      setRows(history.rows);
+      const histories = await Promise.all(markets.map((market) => getMarketHistory(market.code)));
+      setLines(
+        histories
+          .flatMap((history, index) => history.rows.map((row) => ({ market: markets[index], row })))
+          .sort((a, b) => b.row.changedAt.localeCompare(a.row.changedAt)),
+      );
     } catch (err) {
       setError(err);
     }
-  }, [market.code]);
+  }, [markets]);
   useLoadEffect(load);
 
   return (
-    <AdminSection
+    <DeskSection
       title={D05.history}
       action={
-        <Link href="/admin/audit" className="font-saveful-semibold text-xs text-saveful-green hover:underline">
+        <Link href="/admin/audit" className={cn(deskSectionLink, "hover:underline")}>
           {D05.auditLink}
         </Link>
       }
@@ -350,23 +396,35 @@ function ChangeHistory({ market }: { market: AdminMarket }) {
           <SaversError message={adminErrorMessage(error)} onRetry={load} />
         </div>
       ) : (
-        <AdminTable label={D05.history} head={[D05.colWhen, D05.colWho, D05.colChange, D05.colReason]}>
-          {!rows ? (
-            <EmptyRow span={4}>…</EmptyRow>
-          ) : rows.length === 0 ? (
-            <EmptyRow span={4}>{X.noHistory}</EmptyRow>
-          ) : (
-            rows.map((row) => (
-              <tr key={row.versionId}>
-                <Td strong>{adminDate(row.changedAt, market.timezone)}</Td>
-                <Td>{row.changedBy?.name ?? "–"}</Td>
-                <Td className="break-words">{describeChanges(row, market.name, market.currency)}</Td>
-                <Td className="break-words">{row.reason ?? "–"}</Td>
-              </tr>
-            ))
-          )}
-        </AdminTable>
+        <div className="px-3.5 py-3">
+          <DeskTable
+            label={D05.history}
+            head={[
+              { label: D05.colWhen, width: "14%" },
+              { label: D05.colWho, width: "16%" },
+              { label: D05.colChange, width: "40%" },
+              { label: D05.colReason, width: "30%" },
+            ]}
+          >
+            {!lines ? (
+              <EmptyRow span={4}>…</EmptyRow>
+            ) : lines.length === 0 ? (
+              <EmptyRow span={4}>{X.noHistory}</EmptyRow>
+            ) : (
+              lines.map(({ market, row }) => (
+                <tr key={`${market.code}-${row.versionId}`}>
+                  <td className={cn(deskTd(), "font-saveful-semibold text-saveful-green")}>
+                    {adminDate(row.changedAt, market.timezone)}
+                  </td>
+                  <td className={cn(deskTd(), "break-words")}>{row.changedBy?.name ?? "–"}</td>
+                  <td className={cn(deskTd(), "break-words")}>{describeChanges(row, market.name, market.currency)}</td>
+                  <td className={cn(deskTd(), "break-words")}>{row.reason ?? "–"}</td>
+                </tr>
+              ))
+            )}
+          </DeskTable>
+        </div>
       )}
-    </AdminSection>
+    </DeskSection>
   );
 }

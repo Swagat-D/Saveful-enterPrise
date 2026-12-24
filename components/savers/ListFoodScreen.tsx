@@ -8,7 +8,7 @@
  * `POST /savers/listings/estimate` as returned.
  *
  * Entry points (query): `?kind=BAG|ITEM`, `?product=<id>` (List it: step 1 skipped), `?draft=<id>` (Duplicate),
- * `?relist=<id>` (B16 List again: one relist call publishes).
+ * `?relist=<id>` (B16 List again: one relist call publishes; `&noShow=1` when the no-show units were checked).
  */
 import {
   useCallback,
@@ -78,12 +78,14 @@ import {
   createProductPhotoUpload,
   estimateListing,
   getListing,
+  getListingRemaining,
   getProduct,
   publishListing,
   relistListing,
   updateListing,
 } from "@/lib/saversApi";
 import {
+  currencySymbol,
   formatInZone,
   formatLocalDate,
   formatMoney,
@@ -203,13 +205,19 @@ export function ListFoodScreen() {
   const search = useSearchParams();
   const site = ws.currentSite;
   const taxonomy = useTaxonomy(site?.siteId);
-  const { settings, timeZone } = useSiteSettings(site?.siteId);
+  const {
+    settings,
+    timeZone,
+    failed: settingsFailed,
+    reload: reloadSettings,
+  } = useSiteSettings(site?.siteId);
 
   const [step, setStep] = useState<Step>(0);
   const [form, setForm] = useState<ListingForm | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loadingEntry, setLoadingEntry] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [published, setPublished] = useState<SaversListing | null>(null);
 
   const update = useCallback((patch: Partial<ListingForm>) => {
@@ -241,7 +249,7 @@ export function ListFoodScreen() {
   );
 
   // Entry from the query string, once a site is known.
-  const entryKey = `${search.toString()}|${site?.siteId ?? ""}|${timeZone ?? ""}`;
+  const entryKey = `${search.toString()}|${site?.siteId ?? ""}|${timeZone ?? ""}|${attempt}`;
   const entryHandled = useRef<string | null>(null);
   useEffect(() => {
     if (!site || !timeZone || entryHandled.current === entryKey) return;
@@ -250,6 +258,7 @@ export function ListFoodScreen() {
     const productId = search.get("product");
     const draftId = search.get("draft");
     const relistId = search.get("relist");
+    const noShow = search.get("noShow") === "1";
     // State changes start after the effect commits (the entry reads the URL once per entry key).
     void Promise.resolve().then(() => {
       setEntryError(null);
@@ -262,15 +271,26 @@ export function ListFoodScreen() {
             });
             setForm(withDefaults(listingFormFromProduct(product, site.siteId)));
           } else {
-            const listing = await getListing((draftId ?? relistId) as string);
+            const [listing, left] = await Promise.all([
+              getListing((draftId ?? relistId) as string),
+              !draftId && relistId ? getListingRemaining(relistId) : null,
+            ]);
             const base = listingFormFromListing(listing, timeZone);
             setForm(
-              relistId
+              left
                 ? withDefaults({
                     ...base,
                     draftId: null,
                     draftVersion: null,
                     relistOf: listing.id,
+                    noShowUnitsConfirmed: noShow,
+                    quantity: Math.min(
+                      MAX_QUANTITY,
+                      Math.max(
+                        1,
+                        left.remaining + (noShow ? left.noShowUnits : 0),
+                      ),
+                    ),
                     windowDate: null,
                     windowStart: null,
                     windowEnd: null,
@@ -326,10 +346,14 @@ export function ListFoodScreen() {
     body = (
       <SaversError
         message={entryError}
-        onRetry={() => {
-          entryHandled.current = null;
-          setEntryError(null);
-        }}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
+  else if (!timeZone && settingsFailed)
+    body = (
+      <SaversError
+        message={saversCopy.genericError}
+        onRetry={() => void reloadSettings()}
       />
     );
   else if (loadingEntry || !timeZone) body = <SaversLoading rows={4} />;
@@ -530,6 +554,9 @@ function KindChoice({ onChoose }: { onChoose: (kind: ProductKind) => void }) {
   );
 }
 
+/** Allergens shown before "More" (B05C: Gluten to Nuts). */
+const FIRST_ALLERGENS = 6;
+
 // ─── B05 Food details ──────────────────────────────────────────────────────────────────────────────
 
 function FoodDetails({
@@ -549,10 +576,19 @@ function FoodDetails({
 }) {
   const t = LIST_FOOD.b05;
   const [typical, setTypical] = useState("");
+  const [allAllergens, setAllAllergens] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const image = productImageUrl(form.imageUrl, form.categoryKey, taxonomy);
+  // B05C: the first six, then "More". A chosen allergen always shows.
+  const allergens = taxonomy?.allergens ?? [];
+  const shownAllergens = allAllergens
+    ? allergens
+    : allergens.filter(
+        (a, index) =>
+          index < FIRST_ALLERGENS || form.allergens.includes(a.key),
+      );
 
   const upload = async (file: File) => {
     setPhotoBusy(true);
@@ -778,15 +814,24 @@ function FoodDetails({
               <ChipGroup
                 label={t.contains}
                 options={[
-                  ...(taxonomy?.allergens ?? []).map((a) => ({
+                  ...shownAllergens.map((a) => ({
                     key: a.key,
                     label: a.label,
                   })),
+                  ...(shownAllergens.length < allergens.length
+                    ? [
+                        {
+                          key: "__MORE__",
+                          label: saversCopy.listing.moreAllergens,
+                        },
+                      ]
+                    : []),
                   { key: "__NONE__", label: t.none },
                 ]}
                 value={form.allergensNone ? ["__NONE__"] : form.allergens}
                 onToggle={(key) => {
-                  if (key === "__NONE__")
+                  if (key === "__MORE__") setAllAllergens(true);
+                  else if (key === "__NONE__")
                     update({
                       allergensNone: !form.allergensNone,
                       allergens: [],
@@ -939,6 +984,7 @@ function PriceCollection({
         >
           <MoneyInput
             id="ref"
+            symbol={currencySymbol(currencyOf)}
             value={form.referencePrice}
             invalid={!!errors.referencePrice}
             onChange={(value) => update({ referencePrice: value })}
@@ -952,6 +998,7 @@ function PriceCollection({
         >
           <MoneyInput
             id="saver"
+            symbol={currencySymbol(currencyOf)}
             value={form.saverPrice}
             invalid={!!errors.saverPrice}
             onChange={(value) => update({ saverPrice: value })}
@@ -1220,11 +1267,13 @@ function toWindowPreview(form: ListingForm, timeZone: string) {
 
 function MoneyInput({
   id,
+  symbol,
   value,
   invalid,
   onChange,
 }: {
   id: string;
+  symbol: string;
   value: string;
   invalid: boolean;
   onChange: (value: string) => void;
@@ -1232,11 +1281,11 @@ function MoneyInput({
   return (
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-saveful text-sm text-[#6B6A65]">
-        $
+        {symbol}
       </span>
       <input
         id={id}
-        className={cn(inputClass, "pl-7")}
+        className={cn(inputClass, symbol.length > 1 ? "pl-12" : "pl-7")}
         inputMode="decimal"
         value={value}
         aria-invalid={invalid}
@@ -1592,6 +1641,11 @@ function Published({
         <div className="min-w-0 flex-1">
           <p className="font-saveful-semibold text-sm text-[#1A1A1B]">
             {listing.name}
+          </p>
+          <p className="mt-1">
+            <span className="inline-block rounded-[8px] bg-savers-blue-tint px-2 py-[3px] font-saveful-semibold text-xs text-savers-blue">
+              {foodTypeLabel(listing.foodType)}
+            </span>
           </p>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <Stat

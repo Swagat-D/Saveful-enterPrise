@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/consolidated/Modal";
+import { ConfirmRepeatListing } from "@/components/savers/ConfirmRepeatListing";
+import { LIST_FOOD } from "@/components/savers/ListFoodScreen";
 import { useSiteSettings } from "@/components/savers/hooks";
 import { SaversNav } from "@/components/savers/SaversNav";
 import { useSaversWorkspace } from "@/components/savers/SaversWorkspace";
@@ -63,6 +65,8 @@ import {
   withdrawUnsold,
 } from "@/lib/saversApi";
 import {
+  currencySymbol,
+  formatInZone,
   formatLocalDate,
   formatMoney,
   formatWindow,
@@ -206,18 +210,27 @@ export function ManageListingScreen({ listingId }: { listingId: string }) {
   const editable = ["LIVE", "SCHEDULED", "PAUSED", "SOLD_OUT"].includes(
     l.status,
   );
-  const delta = Number(available) - l.remaining;
+  // An empty box is not 0: only a typed number changes the quantity.
+  const availableUnits = /^\d+$/.test(available) ? Number(available) : null;
   const priceMinor = parseMoneyInput(price);
+  const quantityError =
+    availableUnits === null ? saversCopy.manage.quantityRequired : null;
+  const priceError =
+    priceMinor === null || priceMinor <= 0
+      ? saversCopy.listing.priceRequired
+      : null;
+  const delta = availableUnits === null ? 0 : availableUnits - l.remaining;
+  const valid = !quantityError && !priceError;
   const changed =
-    (priceMinor !== null && priceMinor !== l.saverPriceMinor) ||
-    (Number.isInteger(delta) && delta !== 0);
+    valid && (priceMinor !== l.saverPriceMinor || delta !== 0);
 
   const save = () => {
+    if (!valid) return;
     const body: UpdateListingRequest = { version: l.version };
     if (priceMinor !== null && priceMinor !== l.saverPriceMinor)
       body.saverPriceMinor = priceMinor;
     // "Available quantity" moves the total by the same number of units (as the business app does).
-    if (Number.isInteger(delta) && delta !== 0)
+    if (delta !== 0)
       body.quantityTotal = l.quantityTotal + delta;
     if (Object.keys(body).length === 1) return;
     void run("save", () => updateListing(l.id, body), saversCopy.manage.saved);
@@ -284,31 +297,61 @@ export function ManageListingScreen({ listingId }: { listingId: string }) {
         </div>
       </SaversSection>
 
+      {l.awaitingConfirmation ? (
+        <ConfirmRepeatListing
+          listing={l}
+          onChanged={apply}
+          onConfirmed={(next) => {
+            apply(next);
+            const kind = B10.kind[next.kind];
+            setFlash(
+              next.status === "SCHEDULED"
+                ? `${saversCopy.listing.scheduledTitle(kind)}${timeZone ? `. ${saversCopy.listing.scheduledBody(formatInZone(next.availableFrom, timeZone, "dateTime"))}` : ""}`
+                : `${LIST_FOOD.b08.title(next.kind)} ${LIST_FOOD.b08.live}`,
+            );
+          }}
+        />
+      ) : null}
+
       {editable ? (
         <SaversSection title={B10.update}>
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label={B10.saverPrice} required htmlFor="price">
+            <Field
+              label={B10.saverPrice}
+              required
+              htmlFor="price"
+              error={priceError}
+            >
               <div className="relative">
                 <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-saveful text-sm text-[#6B6A65]">
-                  $
+                  {currencySymbol(l.currency)}
                 </span>
                 <input
                   id="price"
-                  className={cn(inputClass, "pl-7")}
+                  className={cn(
+                    inputClass,
+                    currencySymbol(l.currency).length > 1 ? "pl-12" : "pl-7",
+                  )}
                   inputMode="decimal"
                   value={price}
                   disabled={!canWrite}
+                  aria-invalid={!!priceError}
                   onChange={(event) => setPrice(event.target.value)}
                 />
               </div>
             </Field>
-            <Field label={B10.quantity} htmlFor="available">
+            <Field
+              label={B10.quantity}
+              htmlFor="available"
+              error={quantityError}
+            >
               <input
                 id="available"
                 className={inputClass}
                 inputMode="numeric"
                 value={available}
                 disabled={!canWrite}
+                aria-invalid={!!quantityError}
                 onChange={(event) =>
                   setAvailable(event.target.value.replace(/\D/g, ""))
                 }
@@ -333,7 +376,7 @@ export function ManageListingScreen({ listingId }: { listingId: string }) {
         </SaversSection>
       ) : null}
 
-      {canWrite ? (
+      {canWrite && !l.awaitingConfirmation ? (
         <SaversSection flush>
           <ul className="divide-y divide-[#EFEDE7]">
             {l.status === "PAUSED" ? (

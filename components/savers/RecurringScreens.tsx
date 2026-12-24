@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RepeatListingsToConfirm } from "@/components/savers/ConfirmRepeatListing";
 import { SaversNav } from "@/components/savers/SaversNav";
 import { useSaversWorkspace } from "@/components/savers/SaversWorkspace";
 import {
@@ -73,6 +74,7 @@ export function RecurringRulesScreen() {
   const c = saversCopy.recurring;
   const siteId = ws.currentSite?.siteId;
   const currency = ws.activation?.market.currency ?? null;
+  const { timeZone } = useSiteSettings(siteId);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paginated<RecurringRule> | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -93,6 +95,7 @@ export function RecurringRulesScreen() {
   return (
     <SaversPage title={c.listTitle} subtitle={c.listIntro} back={{ href: ws.href("/listings"), label: saversCopy.header.back }}>
       <SaversNav />
+      <RepeatListingsToConfirm siteId={siteId} timeZone={timeZone} />
       {error ? (
         <SaversError message={saversErrorMessage(error)} onRetry={() => void load()} />
       ) : !data ? (

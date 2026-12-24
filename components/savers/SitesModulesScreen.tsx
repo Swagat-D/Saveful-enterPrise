@@ -6,9 +6,16 @@
  * (`PUT /savers/modules`) and shows the recalculated preview the API returns. Prices are read-only.
  */
 import { useCallback, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { Box, Check, CircleDollarSign, Download, Info, Link2, ShoppingBag, Utensils } from "lucide-react";
-import { AdminSection } from "@/components/admin/AdminChrome";
+import {
+  DeskBreadcrumb,
+  DeskButton,
+  DeskHeader,
+  DeskIcon,
+  DeskSection,
+  deskCard,
+  deskSectionLink,
+  type DeskIconName,
+} from "@/components/savers/deskKit";
 import { SaversError, SaversLoading, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import {
   feeText,
@@ -50,8 +57,6 @@ function accessFor(user: ReturnType<typeof useSession>): Access {
 export function canSeeModules(user: ReturnType<typeof useSession>): boolean {
   return accessFor(user) !== "none";
 }
-
-const card = "rounded-xl border border-[#E6E2DA] bg-white";
 
 export function SitesModulesScreen() {
   const user = useSession();
@@ -115,17 +120,13 @@ export function SitesModulesScreen() {
     void send({ sites: [{ siteId: site.siteId, module, enabled: true }] });
 
   const breadcrumb = (
-    <nav className="flex items-center gap-1.5 font-saveful text-xs text-gray-500">
-      <Link href="/dashboard" className="hover:text-saveful-green">
-        {D07.breadcrumbDashboard}
-      </Link>
-      <span className="text-gray-300">/</span>
-      <Link href="/sites" className="hover:text-saveful-green">
-        {D07.breadcrumbSites}
-      </Link>
-      <span className="text-gray-300">/</span>
-      <span className="text-gray-700">{D07.breadcrumbModules}</span>
-    </nav>
+    <DeskBreadcrumb
+      items={[
+        { href: "/dashboard", label: D07.breadcrumbDashboard },
+        { href: "/sites", label: D07.breadcrumbSites },
+        { label: D07.breadcrumbModules },
+      ]}
+    />
   );
 
   if (access === "none") {
@@ -141,31 +142,25 @@ export function SitesModulesScreen() {
     <div className="space-y-3">
       {breadcrumb}
 
-      <header className={cn(card, "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center")}>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-saveful-bold text-xl text-gray-900">{D07.title}</h1>
-          <p className="mt-1 font-saveful text-xs text-gray-500">{D07.subtitle}</p>
-        </div>
-        {canEdit ? (
-          <button
-            type="button"
-            onClick={() => update && void send(update)}
-            disabled={!update || saving}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white disabled:opacity-50"
-          >
-            <Check className="h-4 w-4" aria-hidden />
-            {saving ? D07_DRAFT.saving : D07.save}
-          </button>
-        ) : null}
-      </header>
+      <DeskHeader
+        title={D07.title}
+        subtitle={D07.subtitle}
+        actions={
+          canEdit ? (
+            <DeskButton icon="check" onClick={() => update && void send(update)} disabled={!update || saving}>
+              {saving ? D07_DRAFT.saving : D07.save}
+            </DeskButton>
+          ) : null
+        }
+      />
 
-      <div className="flex items-center gap-3 rounded-xl bg-saveful-green px-4 py-3.5" role="note">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
-          <Info className="h-4 w-4 text-white" aria-hidden />
+      <div className="flex items-center gap-3 rounded-[12px] bg-saveful-green px-4 py-[13px]" role="note">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-white/15 text-white">
+          <DeskIcon name="info" size={15} />
         </span>
-        <div className="min-w-0">
-          <p className="font-saveful-bold text-sm text-white">{D07.bannerTitle}</p>
-          <p className="mt-0.5 font-saveful text-xs text-[#DDEBE2]">{D07.bannerBody}</p>
+        <div className="flex min-w-0 flex-col gap-[3px]">
+          <p className="font-saveful-bold text-sm leading-[1.3] text-white">{D07.bannerTitle}</p>
+          <p className="font-saveful text-xs leading-[1.3] text-[#DDEBE2]">{D07.bannerBody}</p>
         </div>
       </div>
 
@@ -191,20 +186,19 @@ export function SitesModulesScreen() {
         <>
           <SummaryCards data={data} draft={draft} />
           <SellMoreCard data={data} />
-          <AdminSection
+          <DeskSection
             title={MODULES_TABLE.title}
             action={
               <button
                 type="button"
                 onClick={() => downloadSaversExcel(D07_DRAFT.excelFile, [modulesExcelSheet(data, draft)])}
-                className="inline-flex items-center gap-1 font-saveful-semibold text-xs text-saveful-green hover:underline"
+                className={cn(deskSectionLink, "hover:underline")}
               >
-                <Download className="h-3.5 w-3.5" aria-hidden />
                 {D07.downloadExcel}
               </button>
             }
           >
-            <div className="space-y-3 p-3.5">
+            <div className="space-y-1.5 px-3.5 py-3">
               <OrgSwitchRow
                 data={data}
                 draft={draft}
@@ -221,7 +215,7 @@ export function SitesModulesScreen() {
                 )}
               />
             </div>
-          </AdminSection>
+          </DeskSection>
         </>
       ) : null}
     </div>
@@ -248,7 +242,7 @@ function OffFromNote({
   return (
     <span className="mt-1 flex flex-col gap-1">
       {entries.map(([module, at]) => (
-        <span key={module} className="flex flex-wrap items-center gap-2 font-saveful text-xs text-[#7A4B0C]">
+        <span key={module} className="flex flex-wrap items-center gap-2 font-saveful text-[11px] text-[#7A4B0C]">
           {S16.offOn(MODULE_LABEL[module], formatInZone(at, data.timezone, "date"))}
           {canEdit ? (
             <button
@@ -276,17 +270,20 @@ function SummaryCard({
   label: string;
   value: ReactNode;
   sub?: ReactNode;
-  icon: ReactNode;
+  icon: DeskIconName;
+  /** Tile background and icon colour. */
   tint: string;
 }) {
   return (
-    <div className={cn(card, "min-w-0 flex-1 px-3.5 py-3")}>
+    <div className={cn(deskCard, "min-w-0 px-[13px] py-3")}>
       <div className="flex items-start gap-1.5">
-        <p className="flex-1 font-saveful-semibold text-[11px] uppercase tracking-[0.11em] text-gray-500">{label}</p>
-        <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", tint)}>{icon}</span>
+        <p className="flex-1 font-saveful-semibold text-[10.5px] uppercase leading-[1.3] tracking-[0.11em] text-[#77727A]">{label}</p>
+        <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]", tint)}>
+          <DeskIcon name={icon} size={15} />
+        </span>
       </div>
-      <p className="mt-3 font-saveful-bold text-2xl text-gray-900">{value}</p>
-      {sub ? <p className="mt-1.5 font-saveful text-xs text-gray-500">{sub}</p> : null}
+      <p className="mt-3 font-saveful-bold text-[22px] leading-[1.3] text-[#1D1B20]">{value}</p>
+      {sub ? <p className="mt-1.5 font-saveful text-[11px] leading-[1.3] text-[#77727A]">{sub}</p> : null}
     </div>
   );
 }
@@ -300,19 +297,19 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
     .join(" · ");
   const price = (minor: number | null) => feeText(minor, data.currency);
   return (
-    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
       <SummaryCard
         label={D07.monthlyFee}
         value={<span data-testid="d07-monthly-fee">{feeText(data.monthlyFeeMinor, data.currency)}</span>}
         sub={feeSub}
-        tint="bg-[#F1EAF8]"
-        icon={<CircleDollarSign className="h-4 w-4 text-[#4B2176]" aria-hidden />}
+        tint="bg-[#F1EAF8] text-[#4B2176]"
+        icon="card"
       />
       <SummaryCard
         label={D07.saversCard}
         value={D07.sitesOf(countOn(data, draft, "SAVERS"), total)}
-        tint="bg-savers-blue-tint"
-        icon={<ShoppingBag className="h-4 w-4 text-savers-blue" aria-hidden />}
+        tint="bg-savers-blue-tint text-savers-blue"
+        icon="bag"
       />
       <SummaryCard
         label={D07.connectCard}
@@ -324,15 +321,15 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
               ? D07.perSite(price(data.prices.CONNECT))
               : D07.perSiteWithMfc(price(data.prices.CONNECT), price(data.prices.MFC_CONNECT))
         }
-        tint="bg-[#E7EFEA]"
-        icon={<Link2 className="h-4 w-4 text-saveful-green" aria-hidden />}
+        tint="bg-[#E7EFEA] text-saveful-green"
+        icon="heart"
       />
       <SummaryCard
         label={D07.mfcCard}
         value={D07.sitesOf(countOn(data, draft, "MFC"), total)}
         sub={data.prices.MFC == null ? D07_DRAFT.priceNotSet : D07.perSite(price(data.prices.MFC))}
-        tint="bg-[#F1EAF8]"
-        icon={<Utensils className="h-4 w-4 text-[#4B2176]" aria-hidden />}
+        tint="bg-[#F1EAF8] text-[#4B2176]"
+        icon="chart"
       />
     </div>
   );
@@ -346,9 +343,9 @@ function SellMoreCard({ data }: { data: SaversModules }) {
     .join(" ");
   const on = data.sellMore.enabled;
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#D9C8FF] bg-[#F1EAFF] px-3.5 py-3">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#7E42FF]">
-        <Box className="h-4 w-4 text-white" aria-hidden />
+    <div className="flex items-center gap-3 rounded-[12px] border border-[#D9C8FF] bg-[#F1EAFF] px-3.5 py-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#7E42FF]">
+        <DeskIcon name="box" size={15} className="text-white" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-saveful-bold text-sm text-gray-900">{D07.sellMoreTitle}</p>

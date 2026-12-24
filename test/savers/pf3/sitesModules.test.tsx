@@ -49,6 +49,16 @@ describe("D07 Sites & modules", () => {
     expect(screen.getByText("6 on")).toBeInTheDocument();
   });
 
+  it("uses the design's breadcrumb and card icons, and a plain Download Excel link", async () => {
+    serve();
+    const { container } = render(<SitesModulesScreen />);
+    await screen.findByTestId("d07-monthly-fee");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Dashboard / Sites / Modules");
+    const icons = Array.from(container.querySelectorAll("svg[data-icon]")).map((svg) => svg.getAttribute("data-icon"));
+    expect(icons).toEqual(["check", "info", "card", "bag", "heart", "chart", "box"]);
+    expect(screen.getByRole("button", { name: D07.downloadExcel }).querySelector("svg")).toBeNull();
+  });
+
   it("warns when Saveful Savers is switched off at a site", async () => {
     serve();
     render(<SitesModulesScreen />);

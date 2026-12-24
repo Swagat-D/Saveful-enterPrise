@@ -20,6 +20,7 @@ import listingsFx from "@/docs/savers/contracts/fixtures/business/listings-list.
 import { SaversDashboard } from "@/components/savers/dashboard/SaversDashboard";
 import { siteCells } from "@/components/savers/dashboard/SitesTab";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
+import { saversCopy } from "@/lib/savers/copy";
 import { browserToday, periodRange, DEFAULT_FILTERS } from "@/lib/savers/dashboard";
 import { replaceStructure } from "@/lib/orgStructure";
 import { downloadSaversCsv } from "@/lib/saversCsv";
@@ -39,7 +40,13 @@ vi.mock("@/lib/saversExcel", async (original) => ({
 }));
 
 const C = DASHBOARD_COPY;
+/** The API answers one kind per call: the fixture is the BAG answer, these are Saver Items. */
+const ITEM_ROWS = [
+  { rank: 1, name: "Chicken Sandwich", sold: 20, salesMinor: 9000, soldPct: 73 },
+  { rank: 2, name: "Mixed salad bowl", sold: 4, salesMinor: 2000, soldPct: 40 },
+];
 const requests: URL[] = [];
+const requestsTo = (path: string) => requests.filter((url) => url.pathname.endsWith(path));
 const lastRequest = (path: string) => [...requests].reverse().find((url) => url.pathname.endsWith(path));
 
 function dashboardHandlers() {
@@ -56,7 +63,11 @@ function dashboardHandlers() {
       return HttpResponse.json(url.searchParams.get("view") === "WINDOW" ? activityFx.response200Window : activityFx.response200Day);
     }),
     http.get(`${API}/savers/insights/types`, record(typesFx.response200)),
-    http.get(`${API}/savers/insights/top-sellers`, record(topFx.response200)),
+    http.get(`${API}/savers/insights/top-sellers`, ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return HttpResponse.json(url.searchParams.get("kind") === "ITEM" ? { rows: ITEM_ROWS } : topFx.response200);
+    }),
     http.get(`${API}/savers/insights/needs-attention`, record(attentionFx.response200)),
     http.get(`${API}/savers/insights/sites`, record(sitesFx.response200)),
     http.get(`${API}/savers/insights/customers`, record(customersFx.response200)),
@@ -103,7 +114,34 @@ describe("D01 Overview", () => {
       "/business/savers/collections",
     );
     expect(lastRequest("/insights/overview")?.searchParams.get("prior")).toBe("true");
-    expect(lastRequest("/top-sellers")?.searchParams.has("kind")).toBe(false);
+    expect(screen.getByText("Dashboard / Saveful Savers")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: C.listFood })).toHaveAttribute("href", "/business/savers/list");
+  });
+
+  const topRows = async () => {
+    const table = await screen.findByTestId("top-sellers-table");
+    return within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((tr) => within(tr).getAllByRole("cell").map((td) => td.textContent));
+  };
+
+  it("Top sellers: Bags & items asks for both kinds and shows them together, by sold, with their type", async () => {
+    renderDashboard();
+    expect(await topRows()).toEqual([
+      ["Daily Fresh Bag", "Bag", "24", "$192", "96%"],
+      ["Chicken Sandwich", "Item", "20", "$90", "73%"],
+      ["Bakery Bag", "Bag", "16", "$128", "80%"],
+      ["Mixed salad bowl", "Item", "4", "$20", "40%"],
+    ]);
+    expect(requestsTo("/top-sellers").map((url) => url.searchParams.get("kind")).sort()).toEqual(["BAG", "ITEM"]);
+  });
+
+  it("Top sellers: one listing type asks for that kind only", async () => {
+    setSearch("kind=ITEM");
+    renderDashboard();
+    expect((await topRows()).map((row) => row[1])).toEqual(["Item", "Item"]);
+    expect(requestsTo("/top-sellers").map((url) => url.searchParams.get("kind"))).toEqual(["ITEM"]);
   });
 
   it("filters update the URL, and a new URL refetches with the new period", async () => {
@@ -263,6 +301,18 @@ describe("D03 Sites", () => {
     );
   });
 
+  it("has no Listing type filter, and a type left in the URL never narrows it", async () => {
+    setSearch("kind=BAG");
+    renderDashboard("sites");
+    await screen.findByTestId("sites-table");
+    expect(screen.queryByLabelText(C.filters.listingType)).toBeNull();
+    expect(lastRequest("/insights/sites")!.searchParams.has("kind")).toBe(false);
+    expect(screen.queryByRole("link", { name: C.listFood })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: C.exportCsv }));
+    await waitFor(() => expect(downloadSaversCsv).toHaveBeenCalled());
+    expect(vi.mocked(downloadSaversCsv).mock.calls[0][0]).not.toContain("kind=");
+  });
+
   it("sort goes in the URL and is sent", async () => {
     setSearch("sort=SELL_THROUGH");
     renderDashboard("sites");
@@ -283,6 +333,43 @@ describe("Listings, Customers, Food donated", () => {
     const table = await screen.findByTestId("listings-table");
     expect(within(table).getByText(listingsFx.response200Active.rows[0].name)).toBeInTheDocument();
     expect(lastRequest("/savers/listings")?.searchParams.get("tab")).toBe("ACTIVE");
+  });
+
+  it("Listings: All sites asks for every site and names each row's site", async () => {
+    // A site picked earlier in the workflow pages must not narrow the dashboard.
+    window.localStorage.setItem("saveful_savers_site_1", "2");
+    renderDashboard("listing-sales");
+    const table = await screen.findByTestId("listings-table");
+    expect(lastRequest("/savers/listings")!.searchParams.has("siteId")).toBe(false);
+    expect(screen.getByTestId("listings-scope")).toHaveTextContent(C.listings.scope("All sites"));
+    expect(within(table).getByRole("columnheader", { name: C.listings.site })).toBeInTheDocument();
+    expect(within(table).getAllByText("Melbourne").length).toBeGreaterThan(0);
+  });
+
+  it("Listings: one site is sent and named", async () => {
+    setSearch("site=2");
+    renderDashboard("listing-sales");
+    const table = await screen.findByTestId("listings-table");
+    expect(lastRequest("/savers/listings")!.searchParams.get("siteId")).toBe("2");
+    expect(screen.getByTestId("listings-scope")).toHaveTextContent(C.listings.scope("Sydney"));
+    expect(within(table).queryByRole("columnheader", { name: C.listings.site })).toBeNull();
+  });
+
+  it("Listings: a failed Top sellers request shows an error, and retry loads it", async () => {
+    renderDashboard("listing-sales");
+    // One of the two kinds failing is enough: half a list would look complete.
+    server.use(
+      http.get(`${API}/savers/insights/top-sellers`, ({ request }) =>
+        new URL(request.url).searchParams.get("kind") === "ITEM"
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json(topFx.response200),
+      ),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(screen.queryByTestId("top-sellers-table")).toBeNull();
+    server.use(http.get(`${API}/savers/insights/top-sellers`, () => HttpResponse.json(topFx.response200)));
+    fireEvent.click(within(alert).getByRole("button", { name: saversCopy.retry }));
+    expect(await screen.findByTestId("top-sellers-table")).toBeInTheDocument();
   });
 
   it("Customers: aggregate figures only", async () => {

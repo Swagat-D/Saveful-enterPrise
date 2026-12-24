@@ -21,6 +21,8 @@ export const DASHBOARD_COPY = {
     donated: "Food donated",
   } satisfies Record<DashboardTab, string>,
   tabsLabel: "Saveful Savers dashboard",
+  /** [D01] "Dashboard / Saveful Savers", [D02] "… / Sales & payouts", [D03] "… / Sites" */
+  breadcrumb: (tab?: string) => ["Dashboard", "Saveful Savers", ...(tab ? [tab] : [])].join(" / "),
 
   filters: {
     /** [D01] */
@@ -83,6 +85,8 @@ export const DASHBOARD_COPY = {
     view: "View ↠",
     insightsLink: "Insights ↠",
     item: "Item",
+    type: "Type",
+    kinds: { BAG: "Bag", ITEM: "Item" },
     sold: "Sold",
     sales: "Sales",
     sellThrough: "Sell-through",
@@ -195,7 +199,11 @@ export const DASHBOARD_COPY = {
     sold: "Sold",
     soldPct: "Sold %",
     listingsTable: "Listings",
+    /** GET /savers/listings takes the site only, so the table says which site(s) it shows. */
+    scope: (site: string) => `Showing: ${site}. The other filters don’t change this table.`,
+    allSites: "All sites",
     name: "Listing",
+    site: "Site",
     window: "Collection",
     price: "Saver price",
     soldOfTotal: "Sold",

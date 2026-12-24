@@ -7,12 +7,12 @@
  */
 import { useCallback, useMemo, type ReactNode } from "react";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
-import { UnderlineTabs } from "@/components/business/kit";
-import { SaversLoading, SaversPage } from "@/components/savers/ui";
+import { SaversLoading } from "@/components/savers/ui";
 import { useSaversWorkspace } from "@/components/savers/SaversWorkspace";
 import { useTaxonomy } from "@/components/savers/hooks";
 import { SaversNav } from "@/components/savers/SaversNav";
 import { SaversFilters } from "@/components/savers/dashboard/SaversFilters";
+import { DashPage, DashTabs, card } from "@/components/savers/dashboard/kit";
 import { CsvButton, DashboardError, ListFoodButton } from "@/components/savers/dashboard/shared";
 import { OverviewTab, type OverviewLinks } from "@/components/savers/dashboard/OverviewTab";
 import { PaymentsTab } from "@/components/savers/dashboard/PaymentsTab";
@@ -59,9 +59,15 @@ export function SaversDashboard({ slug }: { slug?: string }) {
   const days = periodDays(range);
   // The site workspace (and a multi-site location login) works on its own site only.
   const lockedSiteId = ws.sites.length === 1 && !ws.multiSite ? ws.sites[0].siteId : null;
+  // Sites (D03) has no Listing type filter, so a type chosen on another tab must not narrow it unseen.
   const query = useMemo(
-    () => toInsightsQuery(filters, { today, enterprise: ws.enterprise, lockedSiteId }),
-    [filters, today, ws.enterprise, lockedSiteId],
+    () =>
+      toInsightsQuery(tab === "sites" ? { ...filters, kind: "ALL" } : filters, {
+        today,
+        enterprise: ws.enterprise,
+        lockedSiteId,
+      }),
+    [filters, today, ws.enterprise, lockedSiteId, tab],
   );
   const queryKey = JSON.stringify(query);
   const paymentsQuery = useMemo<PaymentsQuery>(() => {
@@ -104,13 +110,13 @@ export function SaversDashboard({ slug }: { slug?: string }) {
     section === "payments"
       ? paymentsExportPath({ ...paymentsQuery, page: undefined, pageSize: undefined })
       : insightsExportPath(section, query);
-  // Listings / payments with "All sites" need one site for the listings list (B09 is per site).
-  const listingSiteId = lockedSiteId ?? (filters.site === "all" ? ws.currentSite?.siteId ?? null : filters.site);
+  // Listings table: null = all sites (GET /savers/listings without siteId answers for every site in reach).
+  const listingSiteId = lockedSiteId ?? (filters.site === "all" ? null : filters.site);
 
   const header = (
     <>
       <CsvButton path={exportPath} fallbackName={`saveful-savers-${section}-${range.from}-${range.to}.csv`} />
-      {ws.workflows ? <ListFoodButton href={ws.href("/list")} /> : null}
+      {ws.workflows && tab === "overview" ? <ListFoodButton href={ws.href("/list")} /> : null}
     </>
   );
 
@@ -122,10 +128,10 @@ export function SaversDashboard({ slug }: { slug?: string }) {
         : { title: DASHBOARD_COPY.title, subtitle: DASHBOARD_COPY.subtitle };
 
   let body: ReactNode;
-  if (ws.loading && !ws.activation) body = <SaversLoading rows={4} />;
+  if (ws.loading && !ws.activation) body = <SaversLoading rows={4} className={card} />;
   else if (ws.error && !ws.activation) {
     body = <DashboardError error={ws.error} onRetry={() => void ws.refresh()} activationHref={links.activation} />;
-  } else if (!currency) body = <SaversLoading rows={4} />;
+  } else if (!currency) body = <SaversLoading rows={4} className={card} />;
   else {
     switch (tab) {
       case "overview":
@@ -154,6 +160,7 @@ export function SaversDashboard({ slug }: { slug?: string }) {
             queryKey={queryKey}
             currency={currency}
             siteId={listingSiteId}
+            sites={ws.sites}
             activationHref={links.activation}
           />
         );
@@ -177,9 +184,14 @@ export function SaversDashboard({ slug }: { slug?: string }) {
   }
 
   return (
-    <SaversPage title={titleCopy.title} subtitle={titleCopy.subtitle} actions={header} width="wide">
+    <DashPage
+      breadcrumb={DASHBOARD_COPY.breadcrumb(tab === "overview" ? undefined : DASHBOARD_COPY.tabs[tab])}
+      title={titleCopy.title}
+      subtitle={titleCopy.subtitle}
+      actions={header}
+    >
       {ws.workflows ? <SaversNav showSite={false} /> : null}
-      <UnderlineTabs
+      <DashTabs
         label={DASHBOARD_COPY.tabsLabel}
         tabs={tabs.map((key) => ({ key, label: DASHBOARD_COPY.tabs[key] }))}
         value={tab}
@@ -198,6 +210,6 @@ export function SaversDashboard({ slug }: { slug?: string }) {
         categories={taxonomy?.categories ?? []}
       />
       {body}
-    </SaversPage>
+    </DashPage>
   );
 }

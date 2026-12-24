@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FILTERS,
+  chartMoney,
   dashboardSearch,
+  mergeTopSellers,
   parseDashboardFilters,
   patchFilters,
   periodDays,
@@ -10,6 +12,7 @@ import {
   slugForTab,
   tabFromSlug,
   toInsightsQuery,
+  topSellerKinds,
   topSellersQuery,
   visibleTabs,
 } from "@/lib/savers/dashboard";
@@ -113,8 +116,33 @@ describe("periods and query", () => {
     expect(toInsightsQuery({ ...DEFAULT_FILTERS, site: 2 }, { today, enterprise: false, lockedSiteId: 1 }).siteId).toBe(1);
   });
 
-  it("top sellers never get kind=ALL", () => {
-    expect(topSellersQuery({ siteId: "all", kind: "ALL" })).toEqual({ siteId: "all" });
-    expect(topSellersQuery({ siteId: "all", kind: "BAG" })).toEqual({ siteId: "all", kind: "BAG" });
+  it("top sellers always send one kind; Bags & items needs both calls", () => {
+    expect(topSellerKinds("ALL")).toEqual(["BAG", "ITEM"]);
+    expect(topSellerKinds(undefined)).toEqual(["BAG", "ITEM"]);
+    expect(topSellerKinds("ITEM")).toEqual(["ITEM"]);
+    expect(topSellersQuery({ siteId: "all" }, "BAG")).toEqual({ siteId: "all", kind: "BAG" });
+    expect(topSellersQuery({ siteId: "all", kind: "ALL" }, "ITEM")).toEqual({ siteId: "all", kind: "ITEM" });
+  });
+
+  it("joins the two answers by sold, then sales, with every value unchanged", () => {
+    const row = (name: string, sold: number, salesMinor: number) => ({ rank: 1, name, sold, salesMinor, soldPct: 50 });
+    const merged = mergeTopSellers([
+      { kind: "BAG", rows: [row("A", 9, 100), row("B", 5, 100)] },
+      { kind: "ITEM", rows: [row("C", 5, 300)] },
+    ]);
+    expect(merged.map((r) => [r.kind, r.name])).toEqual([
+      ["BAG", "A"],
+      ["ITEM", "C"],
+      ["BAG", "B"],
+    ]);
+    expect(merged[1]).toEqual({ ...row("C", 5, 300), kind: "ITEM" });
+  });
+
+  it("chart amounts: thousands like D03, or whole amounts when every site is under $1,000", () => {
+    expect(chartMoney(192_000, "AUD", 192_000)).toBe("$1.9k");
+    expect(chartMoney(98_000, "AUD", 192_000)).toBe("$1.0k");
+    expect(chartMoney(71_000, "AUD", 192_000)).toBe("$0.7k");
+    expect(chartMoney(0, "AUD", 192_000)).toBe("$0");
+    expect(chartMoney(48_000, "AUD", 48_000)).toBe("$480");
   });
 });

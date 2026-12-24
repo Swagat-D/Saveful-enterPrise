@@ -5,36 +5,40 @@
  * types (bags vs items), top sellers and needs attention. Not shown (no svforb field, asked of Basir): the
  * "Collected %" card, weekly sales and per-category sell-through.
  */
-import { useCallback, type ReactNode } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   getInsightsOutcomes,
   getInsightsOverview,
   getInsightsTypes,
   getNeedsAttention,
   getSalesActivity,
-  getTopSellers,
 } from "@/lib/saversApi";
 import type { InsightsNeedsAttention, InsightsQuery } from "@/lib/saversTypes";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
-import { topSellersQuery } from "@/lib/savers/dashboard";
-import { formatMoney, formatMoneyShort, percent } from "@/lib/saversFormat";
-import { saversPalette } from "@/lib/ui/palette";
-import { SaversError, SaversLoading, SaversSection } from "@/components/savers/ui";
+import { formatMoneyShort, percent } from "@/lib/saversFormat";
+import { SaversLoading } from "@/components/savers/ui";
+import { ColumnChart, DashIcon, DashSection, INK, LINE, MUTED, SectionLink, card } from "@/components/savers/dashboard/kit";
 import {
+  BarList,
   BarRow,
   DashboardError,
   EmptyState,
   KpiCard,
-  SectionLink,
+  Panel,
   count,
   kg,
+  kpiGrid,
   signedMoney,
   useDashboardData,
+  type BarColour,
 } from "@/components/savers/dashboard/shared";
+import { TopSellersSection } from "@/components/savers/dashboard/TopSellers";
 import { saversCopy } from "@/lib/savers/copy";
+import { cn } from "@/lib/utils";
+
+/** Rows on the Overview, beside the five Needs attention rows; "View" opens the full list. */
+const TOP_SELLERS_SHOWN = 5;
 
 const WEEKDAY_LABEL: Record<string, string> = {
   MON: "Mon",
@@ -78,144 +82,135 @@ export function OverviewTab({
     useCallback(() => getSalesActivity({ ...query, view: "DAY" }), [query]),
   );
   const types = useDashboardData(queryKey, useCallback(() => getInsightsTypes(query), [query]));
-  const top = useDashboardData(queryKey, useCallback(() => getTopSellers(topSellersQuery(query)), [query]));
   // Needs attention is "as of now": the period is ignored by svforb, the other filters apply.
   const attention = useDashboardData(queryKey, useCallback(() => getNeedsAttention(query), [query]));
 
   if (overview.error) {
     return <DashboardError error={overview.error} onRetry={overview.reload} activationHref={links.activation} />;
   }
-  if (overview.loading || !overview.data) return <SaversLoading rows={4} />;
+  if (overview.loading || !overview.data) return <SaversLoading rows={4} className={card} />;
 
   const o = overview.data;
   const delta = o.prior ? o.salesMinor - o.prior.salesMinor : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="flex flex-col gap-3">
+      <div className={kpiGrid}>
         <KpiCard
+          icon="tag"
           label={copy.grossSales}
           value={formatMoneyShort(o.salesMinor, currency)}
           sub={delta === null ? undefined : copy.delta(signedMoney(delta, currency, formatMoneyShort), days, delta >= 0)}
           subTone={delta === null ? "muted" : delta >= 0 ? "up" : "down"}
         />
-        <KpiCard label={copy.netEarnings} value={formatMoneyShort(o.netEarningsMinor, currency)} sub={copy.netEarningsSub} />
         <KpiCard
+          icon="card"
+          tone="green"
+          label={copy.netEarnings}
+          value={formatMoneyShort(o.netEarningsMinor, currency)}
+          sub={copy.netEarningsSub}
+        />
+        <KpiCard
+          icon="bag"
           label={copy.unitsSold}
           value={count(o.soldUnits)}
           sub={copy.unitsSoldSub(percent(o.sellThroughPct), count(o.listedUnits))}
         />
-        <KpiCard label={copy.uniqueBuyers} value={count(o.uniqueBuyers)} sub={copy.repeatSub(percent(o.repeatPct))} />
+        <KpiCard icon="users" label={copy.uniqueBuyers} value={count(o.uniqueBuyers)} sub={copy.repeatSub(percent(o.repeatPct))} />
         <KpiCard
+          icon="heart"
+          tone="green"
           label={copy.foodSaved}
           value={outcomes.data ? kg(outcomes.data.soldToCustomersKg) : "—"}
           sub={copy.donatedAfter(kg(o.donatedKg))}
+          subTone="up"
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <SaversSection title={copy.soldByDay} action={<SectionLink href={links.tab("listing-sales")}>{copy.insightsLink}</SectionLink>}>
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 xl:grid-cols-3">
+        <DashSection
+          className="lg:col-span-2 xl:col-span-1"
+          title={copy.soldByDay}
+          action={<SectionLink href={links.tab("listing-sales")}>{copy.insightsLink}</SectionLink>}
+        >
           <Panel state={activity}>
             {(data) =>
               data.listed === 0 ? (
                 <EmptyState>{saversCopy.insights.noBest}</EmptyState>
               ) : (
-                <div className="h-56" data-testid="sold-by-day-chart">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.rows.map((row) => ({ label: WEEKDAY_LABEL[row.key] ?? row.key, sold: row.sold }))}>
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#6B6A65" }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11, fill: "#6B6A65" }} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
-                      <Tooltip cursor={{ fill: saversPalette.blueTint }} />
-                      <Bar dataKey="sold" name={copy.sold} fill={saversPalette.ribbon} radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <ColumnChart
+                  testId="sold-by-day-chart"
+                  label={copy.soldByDay}
+                  height={143}
+                  barHeight={105}
+                  highlight="last"
+                  columns={data.rows.map((row) => ({
+                    key: row.key,
+                    label: WEEKDAY_LABEL[row.key] ?? row.key,
+                    text: count(row.sold),
+                    value: row.sold,
+                  }))}
+                />
               )
             }
           </Panel>
-        </SaversSection>
+        </DashSection>
 
-        <SaversSection title={copy.foodByOutcome}>
+        <DashSection title={copy.foodByOutcome}>
           <Panel state={outcomes}>
             {(data) => {
-              const rows = [
-                { label: copy.outcomes.soldToCustomers, value: data.soldToCustomersKg },
-                { label: copy.outcomes.soldToBusinesses, value: data.soldToBusinessesKg },
-                { label: copy.outcomes.donated, value: data.donatedKg },
-                { label: copy.outcomes.recorded, value: data.mfcRecordedKg },
+              const rows: { label: string; value: number; colour: BarColour }[] = [
+                { label: copy.outcomes.soldToCustomers, value: data.soldToCustomersKg, colour: "ribbon" },
+                { label: copy.outcomes.soldToBusinesses, value: data.soldToBusinessesKg, colour: "violet" },
+                { label: copy.outcomes.donated, value: data.donatedKg, colour: "green" },
+                { label: copy.outcomes.recorded, value: data.mfcRecordedKg, colour: "purple" },
               ];
               const max = Math.max(...rows.map((r) => r.value), 0);
               return (
-                <div className="flex flex-col gap-3">
+                <BarList>
                   {rows.map((row) => (
-                    <BarRow key={row.label} label={row.label} value={kg(row.value)} share={max ? row.value / max : 0} />
+                    <BarRow
+                      key={row.label}
+                      label={row.label}
+                      value={kg(row.value)}
+                      share={max ? row.value / max : 0}
+                      colour={row.colour}
+                    />
                   ))}
-                </div>
+                </BarList>
               );
             }}
           </Panel>
-        </SaversSection>
-      </div>
+        </DashSection>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.4fr]">
-        <SaversSection title={copy.sellThroughByType}>
+        <DashSection title={copy.sellThroughByType}>
           <Panel state={types}>
             {(data) => (
-              <div className="flex flex-col gap-3">
-                <BarRow label={copy.bags} value={percent(data.bags.soldPct)} share={data.bags.soldPct / 100} />
-                <BarRow label={copy.items} value={percent(data.items.soldPct)} share={data.items.soldPct / 100} />
-              </div>
+              <BarList>
+                <BarRow size="compact" label={copy.bags} value={percent(data.bags.soldPct)} share={data.bags.soldPct / 100} />
+                <BarRow size="compact" label={copy.items} value={percent(data.items.soldPct)} share={data.items.soldPct / 100} />
+              </BarList>
             )}
           </Panel>
-        </SaversSection>
-
-        <SaversSection
-          title={copy.topSellers}
-          flush
-          action={<SectionLink href={links.tab("listing-sales")}>{copy.view}</SectionLink>}
-        >
-          <Panel state={top} padded>
-            {(data) =>
-              data.rows.length === 0 ? (
-                <div className="px-5">
-                  <EmptyState>{saversCopy.insights.noRows}</EmptyState>
-                </div>
-              ) : (
-                <table className="w-full text-left font-saveful text-sm">
-                  <thead>
-                    <tr className="text-[11px] uppercase tracking-[0.1em] text-[#8A877F]">
-                      <th className="px-5 py-2 font-saveful-semibold">{copy.item}</th>
-                      <th className="px-3 py-2 text-right font-saveful-semibold">{copy.sold}</th>
-                      <th className="px-3 py-2 text-right font-saveful-semibold">{copy.sales}</th>
-                      <th className="px-5 py-2 text-right font-saveful-semibold">{copy.sellThrough}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <tr key={`${row.rank}-${row.name}`} className="border-t border-[#F1F0EB]">
-                        <td className="px-5 py-2.5 text-[#1A1A1B]">{row.name}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{count(row.sold)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(row.salesMinor, currency)}</td>
-                        <td className="px-5 py-2.5 text-right tabular-nums">{percent(row.soldPct)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )
-            }
-          </Panel>
-        </SaversSection>
+        </DashSection>
       </div>
 
-      <SaversSection
-        title={copy.needsAttention}
-        flush
-        action={links.workflow ? <SectionLink href={links.workflow("/collections")}>{copy.view}</SectionLink> : undefined}
-      >
-        <Panel state={attention} padded>
-          {(data) => <NeedsAttentionList data={data} links={links} />}
-        </Panel>
-      </SaversSection>
+      <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <TopSellersSection
+          query={query}
+          queryKey={queryKey}
+          currency={currency}
+          limit={TOP_SELLERS_SHOWN}
+          viewHref={links.tab("listing-sales")}
+        />
+        <DashSection
+          title={copy.needsAttention}
+          marker="green"
+          action={links.workflow ? <SectionLink href={links.workflow("/collections")}>{copy.view}</SectionLink> : undefined}
+        >
+          <Panel state={attention}>{(data) => <NeedsAttentionList data={data} links={links} />}</Panel>
+        </DashSection>
+      </div>
     </div>
   );
 }
@@ -230,66 +225,30 @@ function NeedsAttentionList({ data, links }: { data: InsightsNeedsAttention; lin
     { key: "failedPayouts", href: links.tab("payments", { status: "FAILED" }) },
     { key: "issuesToReply", href: w ? w("/issues") : null },
   ];
+  const rowClass = cn("flex items-center gap-2 border-b py-[7px] text-[12px] leading-[1.3]", LINE);
   return (
-    <ul className="divide-y divide-[#F1F0EB]">
+    <ul>
       {rows.map((row) => {
         const value = data[row.key];
         const body = (
           <>
-            <span className="font-saveful text-sm text-[#1A1A1B]">{copy[row.key]}</span>
-            <span className="flex items-center gap-2">
-              <span
-                className={
-                  value > 0
-                    ? "min-w-7 rounded-full bg-savers-blue-tint px-2 py-0.5 text-center font-saveful-semibold text-sm tabular-nums text-savers-blue"
-                    : "min-w-7 px-2 py-0.5 text-center font-saveful text-sm tabular-nums text-[#8A877F]"
-                }
-              >
-                {count(value)}
-              </span>
-              {row.href ? <ChevronRight className="h-4 w-4 text-[#8A877F]" aria-hidden /> : null}
-            </span>
+            <span className={cn("min-w-0 flex-1 font-saveful", INK)}>{copy[row.key]}</span>
+            <span className={cn("font-saveful-bold", value > 0 ? "text-savers-red" : MUTED)}>{count(value)}</span>
+            {row.href ? <DashIcon name="chevronRight" size={13} className={MUTED} /> : null}
           </>
         );
         return (
           <li key={row.key}>
             {row.href ? (
-              <Link href={row.href} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-[#FAF9F6]">
+              <Link href={row.href} className={cn(rowClass, "hover:bg-[#FAF9F6]")}>
                 {body}
               </Link>
             ) : (
-              <div className="flex items-center justify-between gap-3 px-5 py-3">{body}</div>
+              <div className={rowClass}>{body}</div>
             )}
           </li>
         );
       })}
     </ul>
   );
-}
-
-/** A panel's own loading / error, so one failing panel never blanks the whole overview. */
-function Panel<T>({
-  state,
-  padded = false,
-  children,
-}: {
-  state: { data: T | null; error: unknown; loading: boolean; reload: () => void };
-  padded?: boolean;
-  children: (data: T) => ReactNode;
-}) {
-  if (state.error) {
-    return (
-      <div className={padded ? "p-5" : undefined}>
-        <SaversError message={saversCopy.genericError} onRetry={state.reload} />
-      </div>
-    );
-  }
-  if (state.loading || !state.data) {
-    return (
-      <div className={padded ? "p-5" : undefined} aria-busy="true">
-        <span className="block h-24 animate-pulse rounded-lg bg-[#F6F5F1]" />
-      </div>
-    );
-  }
-  return <div className={padded ? "py-1" : undefined}>{children(state.data)}</div>;
 }

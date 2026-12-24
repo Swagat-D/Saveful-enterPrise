@@ -7,25 +7,36 @@
  */
 import { useCallback, useState } from "react";
 import { TablePager } from "@/components/admin/AdminChrome";
-import { UnderlineTabs } from "@/components/business/kit";
-import { SaversLoading, SaversSection, StatusPill } from "@/components/savers/ui";
-import { BarRow, DashboardError, EmptyState, KpiCard, count, kg, useDashboardData } from "@/components/savers/dashboard/shared";
+import { SaversLoading } from "@/components/savers/ui";
+import { DashCell, DashPill, DashSection, DashTable, DashTabs, INK, MUTED, card } from "@/components/savers/dashboard/kit";
+import {
+  BarList,
+  BarRow,
+  DashboardError,
+  EmptyState,
+  KpiCard,
+  Panel,
+  count,
+  kg,
+  kpiGrid,
+  useDashboardData,
+} from "@/components/savers/dashboard/shared";
+import { TopSellersSection } from "@/components/savers/dashboard/TopSellers";
 import {
   getInsightsCustomers,
   getInsightsDonations,
   getInsightsTypes,
   getSalesActivity,
-  getTopSellers,
   listListings,
 } from "@/lib/saversApi";
-import type { InsightsQuery, ListingTab, SiteId } from "@/lib/saversTypes";
+import type { ActivationSelectedSite, InsightsQuery, ListingTab, SiteId } from "@/lib/saversTypes";
 import type { DashboardFilters, DashboardPageSize } from "@/lib/savers/dashboard";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
-import { topSellersQuery } from "@/lib/savers/dashboard";
 import { LISTING_TABS, listingStatusChip } from "@/lib/savers/listingStatus";
 import { saversCopy } from "@/lib/savers/copy";
 import { useTaxonomy } from "@/components/savers/hooks";
 import { formatInZone, formatLocalTimeRange, formatMoney, formatMoneyShort, percent } from "@/lib/saversFormat";
+import { cn } from "@/lib/utils";
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Australia/Melbourne";
 
@@ -36,21 +47,26 @@ export function ListingsTab({
   queryKey,
   currency,
   siteId,
+  sites,
   activationHref,
 }: {
   query: InsightsQuery;
   queryKey: string;
   currency: string;
-  /** The listings list is per site (B09): the chosen site, else every site the user may see. */
+  /** The chosen site; null = every site the user may see (the API's answer when no `siteId` is sent). */
   siteId: SiteId | null;
+  /** Names for the Site column and the "Showing" line. */
+  sites: ActivationSelectedSite[];
   activationHref: string | null;
 }) {
   const copy = DASHBOARD_COPY.listings;
   const windows = useDashboardData(queryKey, useCallback(() => getSalesActivity({ ...query, view: "WINDOW" }), [query]));
   const types = useDashboardData(queryKey, useCallback(() => getInsightsTypes(query), [query]));
-  const top = useDashboardData(queryKey, useCallback(() => getTopSellers(topSellersQuery(query)), [query]));
   const [tab, setTab] = useState<ListingTab>("ACTIVE");
-  const [page, setPage] = useState(1);
+  // The page belongs to one site choice, so another site always starts on its first page.
+  const [paging, setPaging] = useState({ siteId, page: 1 });
+  const page = paging.siteId === siteId ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ siteId, page: next });
   const [pageSize, setPageSize] = useState<DashboardPageSize>(25);
   const listings = useDashboardData(
     `${siteId ?? "all"}|${tab}|${page}|${pageSize}`,
@@ -58,94 +74,86 @@ export function ListingsTab({
   );
 
   if (windows.error) return <DashboardError error={windows.error} onRetry={windows.reload} activationHref={activationHref} />;
-  if (windows.loading || !windows.data) return <SaversLoading rows={4} />;
+  if (windows.loading || !windows.data) return <SaversLoading rows={4} className={card} />;
   const zone = browserZone();
+  const siteName = (id: SiteId) => sites.find((site) => site.siteId === id)?.name ?? "—";
+  const showSite = siteId === null && sites.length > 1;
+  const w = windows.data;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <SaversSection title={copy.soldByWindow}>
-          {windows.data.rows.length === 0 ? (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+        <DashSection title={copy.soldByWindow}>
+          {w.rows.length === 0 ? (
             <EmptyState>{saversCopy.insights.noBest}</EmptyState>
           ) : (
-            <div className="flex flex-col gap-3">
-              {windows.data.best ? (
-                <p className="font-saveful text-sm text-[#4F4E4A]">
-                  {saversCopy.insights.bestWindow(formatLocalTimeRange(windows.data.best.key), percent(windows.data.best.soldPct))}
+            <>
+              {w.best ? (
+                <p className={cn("mb-2 font-saveful text-[12px] leading-[1.3]", INK)}>
+                  {saversCopy.insights.bestWindow(formatLocalTimeRange(w.best.key), percent(w.best.soldPct))}
                 </p>
               ) : null}
-              {windows.data.rows.map((row) => (
-                <BarRow
-                  key={row.key}
-                  label={formatLocalTimeRange(row.key)}
-                  value={`${count(row.sold)} / ${count(row.listed)}`}
-                  share={row.soldPct / 100}
-                />
-              ))}
-            </div>
-          )}
-        </SaversSection>
-        <SaversSection title={DASHBOARD_COPY.overview.sellThroughByType}>
-          {types.error ? (
-            <DashboardError error={types.error} onRetry={types.reload} activationHref={null} />
-          ) : !types.data ? (
-            <span className="block h-20 animate-pulse rounded-lg bg-[#F6F5F1]" aria-busy="true" />
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {(["bags", "items"] as const).map((key) => {
-                const t = types.data![key];
-                return (
-                  <KpiCard
-                    key={key}
-                    label={key === "bags" ? DASHBOARD_COPY.overview.bags : DASHBOARD_COPY.overview.items}
-                    value={percent(t.soldPct)}
-                    sub={`${count(t.sold)} / ${count(t.listed)} · ${formatMoneyShort(t.salesMinor, currency)}`}
+              <BarList>
+                {w.rows.map((row) => (
+                  <BarRow
+                    key={row.key}
+                    label={formatLocalTimeRange(row.key)}
+                    value={`${count(row.sold)} / ${count(row.listed)}`}
+                    share={row.soldPct / 100}
                   />
-                );
-              })}
-            </div>
+                ))}
+              </BarList>
+            </>
           )}
-        </SaversSection>
+        </DashSection>
+        <DashSection title={DASHBOARD_COPY.overview.sellThroughByType}>
+          <Panel state={types}>
+            {(data) => (
+              <div className={kpiGrid}>
+                {(["bags", "items"] as const).map((key) => {
+                  const t = data[key];
+                  return (
+                    <KpiCard
+                      key={key}
+                      label={key === "bags" ? DASHBOARD_COPY.overview.bags : DASHBOARD_COPY.overview.items}
+                      value={percent(t.soldPct)}
+                      sub={`${count(t.sold)} / ${count(t.listed)} · ${formatMoneyShort(t.salesMinor, currency)}`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+        </DashSection>
       </div>
 
-      <SaversSection title={DASHBOARD_COPY.overview.topSellers} flush>
-        {!top.data ? (
-          <div className="p-5">
-            <span className="block h-16 animate-pulse rounded-lg bg-[#F6F5F1]" aria-busy="true" />
-          </div>
-        ) : top.data.rows.length === 0 ? (
-          <div className="px-5">
-            <EmptyState>{saversCopy.insights.noRows}</EmptyState>
-          </div>
-        ) : (
-          <table className="w-full text-left font-saveful text-sm">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-[0.1em] text-[#8A877F]">
-                <th className="px-5 py-2 font-saveful-semibold">#</th>
-                <th className="px-3 py-2 font-saveful-semibold">{DASHBOARD_COPY.overview.item}</th>
-                <th className="px-3 py-2 text-right font-saveful-semibold">{DASHBOARD_COPY.overview.sold}</th>
-                <th className="px-3 py-2 text-right font-saveful-semibold">{DASHBOARD_COPY.overview.sales}</th>
-                <th className="px-5 py-2 text-right font-saveful-semibold">{DASHBOARD_COPY.overview.sellThrough}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {top.data.rows.map((row) => (
-                <tr key={`${row.rank}-${row.name}`} className="border-t border-[#F1F0EB]">
-                  <td className="px-5 py-2.5 tabular-nums text-[#8A877F]">{row.rank}</td>
-                  <td className="px-3 py-2.5">{row.name}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{count(row.sold)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(row.salesMinor, currency)}</td>
-                  <td className="px-5 py-2.5 text-right tabular-nums">{percent(row.soldPct)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </SaversSection>
+      <TopSellersSection query={query} queryKey={queryKey} currency={currency} />
 
-      <SaversSection title={copy.listingsTable} flush>
-        <div className="px-5 pt-2">
-          <UnderlineTabs
+      <DashSection
+        title={copy.listingsTable}
+        action={
+          <span className={cn("font-saveful text-[11px] leading-[1.3]", MUTED)} data-testid="listings-scope">
+            {copy.scope(siteId === null ? copy.allSites : siteName(siteId))}
+          </span>
+        }
+        footer={
+          listings.data ? (
+            <TablePager
+              page={listings.data.pagination.page}
+              pageSize={pageSize}
+              total={listings.data.pagination.total}
+              noun={copy.listingsTable.toLowerCase()}
+              onPage={setPage}
+              onPageSize={(size) => {
+                setPageSize(size as DashboardPageSize);
+                setPage(1);
+              }}
+            />
+          ) : null
+        }
+      >
+        <div className="mb-2">
+          <DashTabs
             label={copy.listingsTable}
             tabs={LISTING_TABS.map((t) => ({ key: t.tab, label: t.label }))}
             value={tab}
@@ -155,67 +163,43 @@ export function ListingsTab({
             }}
           />
         </div>
-        {listings.error ? (
-          <div className="p-5">
-            <DashboardError error={listings.error} onRetry={listings.reload} activationHref={activationHref} />
-          </div>
-        ) : !listings.data ? (
-          <div className="p-5">
-            <span className="block h-16 animate-pulse rounded-lg bg-[#F6F5F1]" aria-busy="true" />
-          </div>
-        ) : listings.data.rows.length === 0 ? (
-          <div className="px-5">
-            <EmptyState>{copy.noListings}</EmptyState>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left font-saveful text-sm" data-testid="listings-table">
-              <thead>
-                <tr className="text-[11px] uppercase tracking-[0.1em] text-[#8A877F]">
-                  <th className="px-5 py-2 font-saveful-semibold">{copy.name}</th>
-                  <th className="px-3 py-2 font-saveful-semibold">{copy.window}</th>
-                  <th className="px-3 py-2 text-right font-saveful-semibold">{copy.price}</th>
-                  <th className="px-3 py-2 text-right font-saveful-semibold">{copy.soldOfTotal}</th>
-                  <th className="px-5 py-2 font-saveful-semibold">{copy.status}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {listings.data.rows.map((row) => {
+        <Panel state={listings}>
+          {(data) =>
+            data.rows.length === 0 ? (
+              <EmptyState>{copy.noListings}</EmptyState>
+            ) : (
+              <DashTable
+                testId="listings-table"
+                minWidth={720}
+                columns={[
+                  { label: copy.name, width: "30%" },
+                  ...(showSite ? [{ label: copy.site }] : []),
+                  { label: copy.window },
+                  { label: copy.price, right: true },
+                  { label: copy.soldOfTotal, right: true },
+                  { label: copy.status, right: true },
+                ]}
+              >
+                {data.rows.map((row) => {
                   const chip = listingStatusChip(row.derivedStatus);
                   return (
-                    <tr key={row.id} className="border-t border-[#F1F0EB]">
-                      <td className="px-5 py-2.5">{row.name}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        {formatInZone(row.collectionStart, zone, "dateTime")}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(row.saverPriceMinor, row.currency)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        {count(row.sold)} / {count(row.quantityTotal)}
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <StatusPill tone={chip.tone}>{chip.label}</StatusPill>
-                      </td>
+                    <tr key={row.id}>
+                      <DashCell lead>{row.name}</DashCell>
+                      {showSite ? <DashCell>{siteName(row.siteId)}</DashCell> : null}
+                      <DashCell>{formatInZone(row.collectionStart, zone, "dateTime")}</DashCell>
+                      <DashCell right>{formatMoney(row.saverPriceMinor, row.currency)}</DashCell>
+                      <DashCell right>{`${count(row.sold)} / ${count(row.quantityTotal)}`}</DashCell>
+                      <DashCell right>
+                        <DashPill tone={chip.tone}>{chip.label}</DashPill>
+                      </DashCell>
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {listings.data ? (
-          <TablePager
-            page={listings.data.pagination.page}
-            pageSize={pageSize}
-            total={listings.data.pagination.total}
-            noun={copy.listingsTable.toLowerCase()}
-            onPage={setPage}
-            onPageSize={(size) => {
-              setPageSize(size as DashboardPageSize);
-              setPage(1);
-            }}
-          />
-        ) : null}
-      </SaversSection>
+              </DashTable>
+            )
+          }
+        </Panel>
+      </DashSection>
     </div>
   );
 }
@@ -236,18 +220,22 @@ export function CustomersTab({
   const copy = DASHBOARD_COPY.customers;
   const customers = useDashboardData(queryKey, useCallback(() => getInsightsCustomers(query), [query]));
   if (customers.error) return <DashboardError error={customers.error} onRetry={customers.reload} activationHref={activationHref} />;
-  if (customers.loading || !customers.data) return <SaversLoading rows={3} />;
+  if (customers.loading || !customers.data) return <SaversLoading rows={3} className={card} />;
   const c = customers.data;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <KpiCard label={copy.uniqueBuyers} value={count(c.uniqueBuyers)} />
-        <KpiCard label={copy.firstTime} value={count(c.firstTime.count)} sub={copy.ofBuyers(percent(c.firstTime.pct))} />
-        <KpiCard label={copy.repeat} value={count(c.repeat.count)} sub={copy.ofBuyers(percent(c.repeat.pct))} />
-        <KpiCard label={copy.avgPurchases} value={new Intl.NumberFormat("en-AU", { maximumFractionDigits: 1 }).format(c.avgPurchasesPerBuyer)} />
-        <KpiCard label={copy.avgSpend} value={formatMoney(c.avgSpendPerBuyerMinor, currency)} />
+    <div className="flex flex-col gap-3">
+      <div className={kpiGrid}>
+        <KpiCard icon="users" label={copy.uniqueBuyers} value={count(c.uniqueBuyers)} />
+        <KpiCard icon="users" label={copy.firstTime} value={count(c.firstTime.count)} sub={copy.ofBuyers(percent(c.firstTime.pct))} />
+        <KpiCard icon="check" tone="green" label={copy.repeat} value={count(c.repeat.count)} sub={copy.ofBuyers(percent(c.repeat.pct))} />
+        <KpiCard
+          icon="bag"
+          label={copy.avgPurchases}
+          value={new Intl.NumberFormat("en-AU", { maximumFractionDigits: 1 }).format(c.avgPurchasesPerBuyer)}
+        />
+        <KpiCard icon="tag" label={copy.avgSpend} value={formatMoney(c.avgSpendPerBuyerMinor, currency)} />
       </div>
-      <p className="font-saveful text-xs text-[#6B6A65]">{copy.privacy}</p>
+      <p className={cn("font-saveful text-[11px] leading-[1.3]", MUTED)}>{copy.privacy}</p>
     </div>
   );
 }
@@ -279,56 +267,55 @@ export function DonationsTab({
     ),
   );
   if (donations.error) return <DashboardError error={donations.error} onRetry={donations.reload} activationHref={activationHref} />;
-  if (donations.loading || !donations.data) return <SaversLoading rows={4} />;
+  if (donations.loading || !donations.data) return <SaversLoading rows={4} className={card} />;
   const d = donations.data;
   const label = (key: string) => taxonomy?.categories.find((c) => c.key === key)?.label ?? key;
   const zone = browserZone();
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <KpiCard label={copy.totalKg} value={kg(d.totalKg)} />
-        <KpiCard label={copy.completed} value={count(d.completedCount)} />
+    <div className="flex flex-col gap-3">
+      <div className={kpiGrid}>
+        <KpiCard icon="heart" tone="green" label={copy.totalKg} value={kg(d.totalKg)} />
+        <KpiCard icon="check" tone="green" label={copy.completed} value={count(d.completedCount)} />
       </div>
-      <SaversSection title={DASHBOARD_COPY.tabs.donated} flush>
+      <DashSection
+        title={DASHBOARD_COPY.tabs.donated}
+        footer={
+          <TablePager
+            page={d.pagination.page}
+            pageSize={filters.pageSize}
+            total={d.pagination.total}
+            noun={copy.noun}
+            onPage={(page) => onChange({ page })}
+            onPageSize={(pageSize) => onChange({ pageSize: pageSize as DashboardPageSize })}
+          />
+        }
+      >
         {d.rows.length === 0 ? (
-          <div className="px-5">
-            <EmptyState>{saversCopy.insights.noRows}</EmptyState>
-          </div>
+          <EmptyState>{saversCopy.insights.noRows}</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left font-saveful text-sm" data-testid="donations-table">
-              <thead>
-                <tr className="text-[11px] uppercase tracking-[0.1em] text-[#8A877F]">
-                  <th className="px-5 py-2 font-saveful-semibold">{copy.collectedAt}</th>
-                  <th className="px-3 py-2 font-saveful-semibold">{copy.recipient}</th>
-                  <th className="px-3 py-2 font-saveful-semibold">{copy.foodType}</th>
-                  <th className="px-3 py-2 text-right font-saveful-semibold">{copy.units}</th>
-                  <th className="px-5 py-2 text-right font-saveful-semibold">{copy.weight}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((row, index) => (
-                  <tr key={`${row.collectedAt}-${index}`} className="border-t border-[#F1F0EB]">
-                    <td className="whitespace-nowrap px-5 py-2.5">{formatInZone(row.collectedAt, zone, "date")}</td>
-                    <td className="px-3 py-2.5">{row.recipientName}</td>
-                    <td className="px-3 py-2.5">{label(row.foodType)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{count(row.units)}</td>
-                    <td className="px-5 py-2.5 text-right tabular-nums">{kg(row.weightKg)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DashTable
+            testId="donations-table"
+            minWidth={640}
+            columns={[
+              { label: copy.collectedAt, width: "16%" },
+              { label: copy.recipient, width: "34%" },
+              { label: copy.foodType },
+              { label: copy.units, width: "12%", right: true },
+              { label: copy.weight, width: "14%", right: true },
+            ]}
+          >
+            {d.rows.map((row, index) => (
+              <tr key={`${row.collectedAt}-${index}`}>
+                <DashCell lead>{formatInZone(row.collectedAt, zone, "date")}</DashCell>
+                <DashCell>{row.recipientName}</DashCell>
+                <DashCell>{label(row.foodType)}</DashCell>
+                <DashCell right>{count(row.units)}</DashCell>
+                <DashCell right>{kg(row.weightKg)}</DashCell>
+              </tr>
+            ))}
+          </DashTable>
         )}
-        <TablePager
-          page={d.pagination.page}
-          pageSize={filters.pageSize}
-          total={d.pagination.total}
-          noun={copy.noun}
-          onPage={(page) => onChange({ page })}
-          onPageSize={(pageSize) => onChange({ pageSize: pageSize as DashboardPageSize })}
-        />
-      </SaversSection>
+      </DashSection>
     </div>
   );
 }

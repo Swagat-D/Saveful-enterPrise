@@ -38,6 +38,7 @@ export const B04C = {
   modules: ["Saveful Savers", "Sell More", "Saveful Connect", "Make Food Count"],
   netWeight: "Net weight per item",
   storage: "Storage",
+  packaging: "Packaging",
   itemsPerCarton: "Items per carton",
   cartonsPerPallet: "Cartons per pallet",
   cartonHint: "Needed only if you sell by the carton or pallet on Sell More. Weights are used for food reports.",
@@ -181,10 +182,14 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
               }}
             />
           </Field>
-          <Field label={B04C.itemsPerCarton} optional={B04C.optional} htmlFor="carton">
+          <p className="flex items-center justify-between gap-2.5 border-t border-[#EFEDE7] pt-4 md:col-span-2">
+            <span className="font-saveful-bold text-[15px] text-[#1A1A1B]">{B04C.packaging}</span>
+            <span className="font-saveful text-[12.5px] text-[#6B6A65]">{B04C.optional}</span>
+          </p>
+          <Field label={B04C.itemsPerCarton} htmlFor="carton">
             <input id="carton" className={inputClass} inputMode="numeric" value={perCarton} disabled={readOnly} onChange={(event) => setPerCarton(event.target.value.replace(/\D/g, ""))} />
           </Field>
-          <Field label={B04C.cartonsPerPallet} optional={B04C.optional} htmlFor="pallet">
+          <Field label={B04C.cartonsPerPallet} htmlFor="pallet">
             <input id="pallet" className={inputClass} inputMode="numeric" value={perPallet} disabled={readOnly} onChange={(event) => setPerPallet(event.target.value.replace(/\D/g, ""))} />
           </Field>
         </div>

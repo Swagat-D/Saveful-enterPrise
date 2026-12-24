@@ -7,10 +7,18 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { SaversError, SaversNotice } from "@/components/savers/ui";
-import { surface } from "@/components/business/kit";
+import {
+  DashIcon,
+  INK,
+  MUTED,
+  bare,
+  capsLabel,
+  card,
+  headerButton,
+  stripAction,
+  type DashIconName,
+} from "@/components/savers/dashboard/kit";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { saversCopy } from "@/lib/savers/copy";
 import { getSaversError, saversErrorMessage, type SaversError as SaversErrorValue } from "@/lib/savers/errors";
@@ -81,27 +89,46 @@ export function signedMoney(minor: number, currency: string, short: (m: number, 
 
 // ─── Panels ────────────────────────────────────────────────────────────────────────────────────────
 
-/** D01 KPI card: label in caps, big figure, one line under it. */
+/** Cards side by side while each keeps a readable width (5 across at the design's 1060px). */
+export const kpiGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5";
+
+/** D01 KPI card: label in caps with an icon tile, big figure, one line under it. */
 export function KpiCard({
   label,
   value,
   sub,
   subTone = "muted",
+  icon,
+  tone = "blue",
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   subTone?: "muted" | "up" | "down";
+  icon?: DashIconName;
+  tone?: "blue" | "green";
 }) {
   return (
-    <div className={cn(surface, "flex min-w-0 flex-col gap-1.5 p-4")}>
-      <p className="font-saveful-semibold text-[11px] uppercase tracking-[0.12em] text-[#6B6A65]">{label}</p>
-      <p className="font-saveful-bold text-2xl tabular-nums text-[#1A1A1B]">{value}</p>
+    <div className={cn(card, "min-w-0 px-[13px] py-3")}>
+      <div className={cn("flex items-start gap-1.5", icon && "min-h-7")}>
+        <p className={cn(capsLabel, MUTED, "min-w-0 flex-1")}>{label}</p>
+        {icon ? (
+          <span
+            className={cn(
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]",
+              tone === "green" ? "bg-[#E7EFEA] text-saveful-green" : "bg-[#E6F2FF] text-savers-blue",
+            )}
+          >
+            <DashIcon name={icon} size={15} />
+          </span>
+        ) : null}
+      </div>
+      <p className={cn("mt-3 font-saveful-bold text-[22px] leading-[1.3]", INK)}>{value}</p>
       {sub ? (
         <p
           className={cn(
-            "font-saveful text-xs",
-            subTone === "up" ? "text-savers-green" : subTone === "down" ? "text-savers-red" : "text-[#6B6A65]",
+            "mt-1.5 font-saveful text-[11px] leading-[1.3]",
+            subTone === "up" ? "text-saveful-green" : subTone === "down" ? "text-savers-red" : MUTED,
           )}
         >
           {sub}
@@ -111,31 +138,75 @@ export function KpiCard({
   );
 }
 
-/** "View ↠" style link in a section header. */
-export function SectionLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1 font-saveful-semibold text-xs text-savers-blue hover:underline">
-      {children}
-    </Link>
-  );
-}
+/** Bar colours of D01 "Food by outcome"; sell-through and windows use `ribbon`. */
+const BAR = {
+  ribbon: "bg-savers-ribbon",
+  violet: "bg-[#7E42FF]",
+  green: "bg-saveful-green",
+  purple: "bg-[#4B2176]",
+} as const;
+export type BarColour = keyof typeof BAR;
 
 /** A horizontal bar row (Food by outcome, sell-through): label, bar, value. `share` is 0–1, display only. */
-export function BarRow({ label, value, share }: { label: string; value: string; share: number }) {
+export function BarRow({
+  label,
+  value,
+  share,
+  colour = "ribbon",
+  size = "wide",
+}: {
+  label: string;
+  value: string;
+  share: number;
+  colour?: BarColour;
+  /** "wide" = Food by outcome (128 / 58px), "compact" = sell-through (88 / 34px). */
+  size?: "wide" | "compact";
+}) {
   const width = `${Math.max(0, Math.min(1, share)) * 100}%`;
   return (
-    <div className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3">
-      <span className="truncate font-saveful text-sm text-[#4F4E4A]">{label}</span>
-      <span className="h-2 overflow-hidden rounded-full bg-savers-blue-tint" aria-hidden>
-        <span className="block h-full rounded-full bg-savers-ribbon" style={{ width }} />
+    <div className={cn("flex items-center gap-2 text-[11.5px] leading-[1.3]", INK)}>
+      <span className={cn("shrink-0 font-saveful", size === "wide" ? "w-32" : "w-[88px]")}>{label}</span>
+      <span className="h-[7px] min-w-0 flex-1 rounded-[4px] bg-[#F5F3EE]" aria-hidden>
+        <span className={cn("block h-full rounded-[4px]", BAR[colour])} style={{ width }} />
       </span>
-      <span className="font-saveful-semibold text-sm tabular-nums text-[#1A1A1B]">{value}</span>
+      <span
+        className={cn(
+          "shrink-0 whitespace-nowrap text-right font-saveful-semibold",
+          size === "wide" ? "min-w-[58px]" : "min-w-[34px]",
+        )}
+      >
+        {value}
+      </span>
     </div>
   );
 }
 
+/** Bar rows with the design's 15px spacing. */
+export function BarList({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-[15px] pt-1.5">{children}</div>;
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center font-saveful text-sm text-[#6B6A65]">{children}</p>;
+  return <p className={cn("py-6 text-center font-saveful text-[12px] leading-[1.3]", MUTED)}>{children}</p>;
+}
+
+/** A panel's own loading / error, so one failing panel never blanks the page and never loads forever. */
+export function Panel<T>({
+  state,
+  children,
+}: {
+  state: { data: T | null; error: SaversErrorValue | null; loading: boolean; reload: () => void };
+  children: (data: T) => ReactNode;
+}) {
+  if (state.error) return <DashboardError error={state.error} onRetry={state.reload} activationHref={null} inPanel />;
+  if (state.loading || !state.data) {
+    return (
+      <div aria-busy="true">
+        <span className="block h-24 animate-pulse rounded-lg bg-[#F6F5F1]" />
+      </div>
+    );
+  }
+  return <>{children(state.data)}</>;
 }
 
 // ─── Errors ────────────────────────────────────────────────────────────────────────────────────────
@@ -148,10 +219,13 @@ export function DashboardError({
   error,
   onRetry,
   activationHref,
+  inPanel = false,
 }: {
   error: SaversErrorValue;
   onRetry: () => void;
   activationHref: string | null;
+  /** Inside a card: no second border. */
+  inPanel?: boolean;
 }) {
   const copy = DASHBOARD_COPY.states;
   switch (error.code) {
@@ -182,7 +256,7 @@ export function DashboardError({
       return <SaversNotice tone="warning" title={copy.forbiddenSite} />;
     default:
       if (error.status === 403) return <SaversNotice tone="info" title={saversCopy.insights.notAllowed} />;
-      return <SaversError message={messageFor(error)} onRetry={onRetry} />;
+      return <SaversError className={inPanel ? cn(bare, "py-6") : card} message={messageFor(error)} onRetry={onRetry} />;
   }
 }
 
@@ -199,12 +273,12 @@ export function CsvButton({
   path,
   fallbackName,
   label = DASHBOARD_COPY.exportCsv,
-  variant = "secondary",
+  variant = "header",
 }: {
   path: string | null;
   fallbackName: string;
   label?: string;
-  variant?: "secondary" | "ghost";
+  variant?: "header" | "link";
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -223,12 +297,22 @@ export function CsvButton({
   };
   return (
     <span className="inline-flex flex-col items-end gap-1">
-      <Button type="button" variant={variant} size="sm" disabled={!path || busy} onClick={run} aria-busy={busy}>
-        <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+      <button
+        type="button"
+        disabled={!path || busy}
+        onClick={run}
+        aria-busy={busy}
+        className={
+          variant === "header"
+            ? cn(headerButton, INK, "border border-[#E6E2DA] bg-white hover:bg-[#FAF9F6]")
+            : cn(stripAction, "hover:underline disabled:opacity-60")
+        }
+      >
+        {variant === "header" ? <DashIcon name="download" size={14} /> : null}
         {label}
-      </Button>
+      </button>
       {failed ? (
-        <span role="alert" className="font-saveful text-xs text-savers-red">
+        <span role="alert" className="whitespace-normal font-saveful text-[11px] leading-[1.3] text-savers-red">
           {failed}
         </span>
       ) : null}
@@ -239,12 +323,9 @@ export function CsvButton({
 /** "List food" header button (→ PF2 List Food). */
 export function ListFoodButton({ href }: { href: string }) {
   return (
-    <Link
-      href={href}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-savers-blue px-3.5 font-saveful-semibold text-sm text-white hover:bg-savers-blue/90"
-    >
+    <Link href={href} className={cn(headerButton, "bg-saveful-green text-white hover:brightness-110")}>
+      <DashIcon name="plus" size={14} />
       {DASHBOARD_COPY.listFood}
-      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
   );
 }

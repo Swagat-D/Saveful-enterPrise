@@ -9,8 +9,9 @@ import type {
   InsightsSitesSort,
   PaymentStatus,
   SiteId,
+  TopSellers,
 } from "@/lib/saversTypes";
-import { shiftLocalDate } from "@/lib/saversFormat";
+import { formatMoneyShort, shiftLocalDate } from "@/lib/saversFormat";
 
 // ─── Tabs ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -238,8 +239,39 @@ export const MARKET_STATES: Record<string, string[]> = {
   AU: ["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA"],
 };
 
-/** B21 top sellers take `kind=BAG|ITEM` only: the same query without "ALL". */
-export function topSellersQuery(query: InsightsQuery): Omit<InsightsQuery, "kind"> & { kind?: "BAG" | "ITEM" } {
-  const { kind, ...rest } = query;
-  return kind && kind !== "ALL" ? { ...rest, kind } : rest;
+/** The API answers one kind per call and `kind=BAG` when none is sent, so "Bags & items" needs both calls. */
+export type TopSellerKind = "BAG" | "ITEM";
+export const topSellerKinds = (kind: InsightsKind | undefined): TopSellerKind[] =>
+  kind === "BAG" || kind === "ITEM" ? [kind] : ["BAG", "ITEM"];
+
+/** The common query for one top-sellers call. The kind is always sent. */
+export function topSellersQuery(query: InsightsQuery, kind: TopSellerKind): Omit<InsightsQuery, "kind"> & { kind: TopSellerKind } {
+  return { ...query, kind };
+}
+
+export type TopSellerRow = TopSellers["rows"][number] & { kind: TopSellerKind };
+
+/**
+ * The answers as one list, each row marked with the kind it was asked for, in the API's own order (sold, then sales).
+ * The API ranks per kind, so its `rank` is not shown in the joined list. Values are not changed or added up.
+ */
+export function mergeTopSellers(parts: { kind: TopSellerKind; rows: TopSellers["rows"] }[]): TopSellerRow[] {
+  return parts
+    .flatMap(({ kind, rows }) => rows.map((row) => ({ ...row, kind })))
+    .sort((a, b) => b.sold - a.sold || b.salesMinor - a.salesMinor);
+}
+
+/**
+ * The short amount above a chart bar, as D03 writes it: "$1.9k", "$0.9k". Every bar of a chart uses the same unit, so
+ * thousands are used only when the largest one reaches 1,000. Display only.
+ */
+export function chartMoney(minor: number, currency: string, largestMinor: number): string {
+  if (minor === 0 || largestMinor < 100_000) return formatMoneyShort(minor, currency);
+  const text = new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(minor / 100_000);
+  return `${text}k`;
 }

@@ -1,22 +1,25 @@
 "use client";
 
 /**
- * Filters shared by the six dashboard tabs (PF1, D01 filter row): Period, Site, State / territory, Group / Cluster /
- * Territory (enterprise only, R-RPT-14, labels as components/network/FilterBar.tsx), Category, Listing type, plus
- * Status on Sales & payouts and Sort by on Sites. The parent keeps them in the URL.
+ * Filters shared by the six dashboard tabs (PF1, D01 filter row): the design's five fields first
+ * (Period, Site, State / territory, Category and Listing type; Status on Sales & payouts and Sort by on Sites in place of
+ * Listing type), then Group / Territory / Cluster (enterprise only, R-RPT-14, labels as components/network/FilterBar.tsx). The parent keeps them in the URL.
  */
 import { useId } from "react";
-import { RotateCcw } from "lucide-react";
 import type { DashboardFilters, DashboardTab } from "@/lib/savers/dashboard";
 import { DASHBOARD_PERIODS, MARKET_STATES, PAYMENT_STATUSES, SITES_SORTS } from "@/lib/savers/dashboard";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { listActiveUnits, useOrgStructureVersion } from "@/lib/orgStructure";
 import type { ActivationSelectedSite, InsightsKind, TaxonomyOption } from "@/lib/saversTypes";
-import { surface } from "@/components/business/kit";
+import { DashIcon, INK, LINE, MUTED, card } from "@/components/savers/dashboard/kit";
 import { cn } from "@/lib/utils";
 
-const selectClass =
-  "h-10 w-full min-w-0 rounded-xl border border-black/[0.06] bg-[#F7F6F2] px-3 font-saveful text-sm text-gray-900 outline-none transition focus:border-savers-blue/40 focus:bg-white focus:ring-2 focus:ring-savers-blue/15";
+const fieldClass = cn(
+  "h-7 w-full min-w-0 appearance-none rounded-[7px] border bg-white pl-[9px] font-saveful text-[11.5px] leading-[1.3] outline-none transition focus:border-savers-blue focus:ring-2 focus:ring-savers-blue/20",
+  LINE,
+  INK,
+);
+const labelClass = cn("truncate font-saveful-semibold text-[9.5px] uppercase leading-[1.3] tracking-[0.11em]", MUTED);
 
 type Option = { value: string; label: string };
 
@@ -33,17 +36,29 @@ function Select({
 }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="font-saveful-semibold text-[11px] uppercase tracking-[0.12em] text-[#8A877F]">
+    <div className="flex min-w-0 flex-col gap-[5px]">
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={selectClass}>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <span className="relative block">
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn(fieldClass, "truncate pr-[26px]")}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <DashIcon
+          name="chevronDown"
+          size={13}
+          className={cn("pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2", MUTED)}
+        />
+      </span>
     </div>
   );
 }
@@ -51,11 +66,11 @@ function Select({
 function DateInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="font-saveful-semibold text-[11px] uppercase tracking-[0.12em] text-[#8A877F]">
+    <div className="flex min-w-0 flex-col gap-[5px]">
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
-      <input id={id} type="date" value={value} onChange={(event) => onChange(event.target.value)} className={selectClass} />
+      <input id={id} type="date" value={value} onChange={(event) => onChange(event.target.value)} className={cn(fieldClass, "pr-1")} />
     </div>
   );
 }
@@ -100,8 +115,8 @@ export function SaversFilters({
   const states = marketCode ? MARKET_STATES[marketCode] ?? [] : [];
 
   return (
-    <section aria-label={copy.label} className={cn(surface, "p-4")}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+    <section aria-label={copy.label} className={cn(card, "flex items-end gap-2.5 px-3 py-[11px]")}>
+      <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-2.5">
         <Select
           label={copy.period}
           value={filters.period}
@@ -144,6 +159,43 @@ export function SaversFilters({
             onChange={(value) => onChange({ state: value === "all" ? null : value })}
           />
         ) : null}
+        {tab === "payments" ? (
+          <Select
+            label={copy.status}
+            value={filters.status ?? "all"}
+            options={[
+              { value: "all", label: copy.allStatuses },
+              ...PAYMENT_STATUSES.map((s) => ({ value: s, label: DASHBOARD_COPY.payments.status[s] })),
+            ]}
+            onChange={(value) => onChange({ status: value === "all" ? null : (value as DashboardFilters["status"]) })}
+          />
+        ) : null}
+        <Select
+          label={copy.category}
+          value={filters.categoryKey ?? "all"}
+          options={[{ value: "all", label: copy.all }, ...categories.map((c) => ({ value: c.key, label: c.label }))]}
+          onChange={(value) => onChange({ categoryKey: value === "all" ? null : value })}
+        />
+        {tab !== "payments" && tab !== "sites" ? (
+          <Select
+            label={copy.listingType}
+            value={filters.kind}
+            options={[
+              { value: "ALL", label: copy.bagsAndItems },
+              { value: "BAG", label: copy.bags },
+              { value: "ITEM", label: copy.items },
+            ]}
+            onChange={(value) => onChange({ kind: value as InsightsKind })}
+          />
+        ) : null}
+        {tab === "sites" ? (
+          <Select
+            label={copy.sortBy}
+            value={filters.sort}
+            options={SITES_SORTS.map((s) => ({ value: s, label: DASHBOARD_COPY.sites.sort[s] }))}
+            onChange={(value) => onChange({ sort: value as DashboardFilters["sort"] })}
+          />
+        ) : null}
         {enterprise && !siteLocked ? (
           <>
             <Select
@@ -166,54 +218,20 @@ export function SaversFilters({
             />
           </>
         ) : null}
-        {tab === "payments" ? (
-          <Select
-            label={copy.status}
-            value={filters.status ?? "all"}
-            options={[
-              { value: "all", label: copy.allStatuses },
-              ...PAYMENT_STATUSES.map((s) => ({ value: s, label: DASHBOARD_COPY.payments.status[s] })),
-            ]}
-            onChange={(value) => onChange({ status: value === "all" ? null : (value as DashboardFilters["status"]) })}
-          />
-        ) : null}
-        <Select
-          label={copy.category}
-          value={filters.categoryKey ?? "all"}
-          options={[{ value: "all", label: copy.all }, ...categories.map((c) => ({ value: c.key, label: c.label }))]}
-          onChange={(value) => onChange({ categoryKey: value === "all" ? null : value })}
-        />
-        {tab !== "payments" ? (
-          <Select
-            label={copy.listingType}
-            value={filters.kind}
-            options={[
-              { value: "ALL", label: copy.bagsAndItems },
-              { value: "BAG", label: copy.bags },
-              { value: "ITEM", label: copy.items },
-            ]}
-            onChange={(value) => onChange({ kind: value as InsightsKind })}
-          />
-        ) : null}
-        {tab === "sites" ? (
-          <Select
-            label={copy.sortBy}
-            value={filters.sort}
-            options={SITES_SORTS.map((s) => ({ value: s, label: DASHBOARD_COPY.sites.sort[s] }))}
-            onChange={(value) => onChange({ sort: value as DashboardFilters["sort"] })}
-          />
-        ) : null}
       </div>
-      <div className="mt-3 flex justify-end">
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-saveful text-xs text-[#6B6A65] hover:bg-black/[0.04] hover:text-[#1A1A1B]"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-          {copy.reset}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={onReset}
+        aria-label={copy.reset}
+        title={copy.reset}
+        className={cn(
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border bg-white outline-none hover:bg-[#FAF9F6] focus-visible:ring-2 focus-visible:ring-savers-blue/40",
+          LINE,
+          MUTED,
+        )}
+      >
+        <DashIcon name="reset" size={14} />
+      </button>
     </section>
   );
 }

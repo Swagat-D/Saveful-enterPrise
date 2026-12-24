@@ -6,17 +6,25 @@
  * made here; Collected has no organisation-wide field, so that cell shows "—".
  */
 import { useCallback } from "react";
-import { FileSpreadsheet } from "lucide-react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Button } from "@/components/ui/button";
-import { SaversLoading, SaversNotice, SaversSection } from "@/components/savers/ui";
+import { SaversLoading } from "@/components/savers/ui";
+import {
+  ColumnChart,
+  DashCell,
+  DashSection,
+  DashTable,
+  GreenCard,
+  card,
+  greenLabel,
+  stripAction,
+} from "@/components/savers/dashboard/kit";
 import { DashboardError, EmptyState, count, kg, useDashboardData } from "@/components/savers/dashboard/shared";
 import { getInsightsOutcomes, getInsightsOverview, getInsightsSites } from "@/lib/saversApi";
 import type { InsightsOutcomes, InsightsOverview, InsightsQuery, InsightsSiteRow, InsightsSitesSort } from "@/lib/saversTypes";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { downloadSaversExcel, type ExcelSheet } from "@/lib/saversExcel";
+import { chartMoney } from "@/lib/savers/dashboard";
 import { formatMoneyShort, percent } from "@/lib/saversFormat";
-import { saversPalette } from "@/lib/ui/palette";
+import { cn } from "@/lib/utils";
 
 const HEADER = () => {
   const c = DASHBOARD_COPY.sites.columns;
@@ -74,7 +82,7 @@ export function SitesTab({
   const outcomes = useDashboardData(queryKey, useCallback(() => getInsightsOutcomes(query), [query]));
 
   if (sites.error) return <DashboardError error={sites.error} onRetry={sites.reload} activationHref={null} />;
-  if (sites.loading || !sites.data) return <SaversLoading rows={5} />;
+  if (sites.loading || !sites.data) return <SaversLoading rows={5} className={card} />;
 
   const { rows, summary } = sites.data;
   const cells = rows.map((row) => siteCells(row, currency));
@@ -86,95 +94,73 @@ export function SitesTab({
       : null,
   ].filter(Boolean);
 
-  return (
-    <div className="flex flex-col gap-5">
-      <SaversNotice
-        tone="info"
-        title={copy.summaryLabel}
-        body={
-          <>
-            {copy.summary(summary.sitesSold, rows.length, summary.sitesDonated)}
-            {tips.length ? <> {tips.join(" ")}</> : null}
-          </>
-        }
-      />
+  const largest = Math.max(...rows.map((row) => row.salesMinor), 0);
 
-      <SaversSection title={copy.chart}>
+  return (
+    <div className="flex flex-col gap-3">
+      <GreenCard className="flex flex-col gap-[5px] px-4 py-[11px]">
+        <p className={greenLabel}>{copy.summaryLabel}</p>
+        <p className="font-saveful-semibold text-[16px] leading-[1.3]">
+          {copy.summary(summary.sitesSold, rows.length, summary.sitesDonated)}
+        </p>
+        {tips.length ? <p className="font-saveful text-[12px] leading-[1.3] text-[#DDEBE2]">{tips.join(" ")}</p> : null}
+      </GreenCard>
+
+      <DashSection title={copy.chart}>
         {rows.length === 0 ? (
           <EmptyState>{DASHBOARD_COPY.listings.noListings}</EmptyState>
         ) : (
-          <div className="h-64" data-testid="sales-by-site-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={rows.map((row) => ({ label: row.siteName, sales: row.salesMinor }))}>
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#6B6A65" }} axisLine={false} tickLine={false} interval={0} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "#6B6A65" }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={64}
-                  tickFormatter={(value) => formatMoneyShort(Number(value), currency)}
-                />
-                <Tooltip
-                  cursor={{ fill: saversPalette.blueTint }}
-                  formatter={(value) => [formatMoneyShort(Number(value), currency), copy.columns.sales]}
-                />
-                <Bar dataKey="sales" fill={saversPalette.ribbon} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ColumnChart
+            testId="sales-by-site-chart"
+            label={copy.chart}
+            height={88}
+            barHeight={50}
+            highlight="first"
+            columns={rows.map((row) => ({
+              key: String(row.siteId),
+              label: row.siteName,
+              text: chartMoney(row.salesMinor, currency, largest),
+              value: row.salesMinor,
+              title: `${row.siteName}: ${formatMoneyShort(row.salesMinor, currency)}`,
+            }))}
+          />
         )}
-      </SaversSection>
+      </DashSection>
 
-      <SaversSection
+      <DashSection
         title={copy.table}
-        flush
         action={
-          <Button
+          <button
             type="button"
-            variant="secondary"
-            size="sm"
             disabled={rows.length === 0}
             onClick={() => downloadSaversExcel(`saveful-savers-sites-${range.from}-${range.to}`, [sitesSheet(cells, total)])}
+            className={cn(stripAction, "hover:underline disabled:cursor-not-allowed disabled:opacity-60")}
           >
-            <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" aria-hidden />
             {copy.downloadExcel}
-          </Button>
+          </button>
         }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left font-saveful text-sm" data-testid="sites-table">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-[0.1em] text-[#8A877F]">
-                {HEADER().map((title, index) => (
-                  <th key={title} className={`py-2 font-saveful-semibold ${index === 0 ? "px-5" : "px-3 text-right"}`}>
-                    {title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {cells.map((row, r) => (
-                <tr key={rows[r].siteId} className="border-t border-[#F1F0EB]">
-                  {row.map((cell, index) => (
-                    <td key={index} className={`py-2.5 ${index === 0 ? "px-5 text-[#1A1A1B]" : "px-3 text-right tabular-nums"}`}>
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
+        <DashTable testId="sites-table" minWidth={860} columns={HEADER().map((label, index) => ({ label, right: index > 0 }))}>
+          {cells.map((row, r) => (
+            <tr key={rows[r].siteId}>
+              {row.map((cell, index) => (
+                <DashCell key={index} lead={index === 0} right={index > 0}>
+                  {cell}
+                </DashCell>
               ))}
-              {total ? (
-                <tr className="border-t-2 border-[#E7E4DC] bg-[#FAF9F6] font-saveful-semibold">
-                  {total.map((cell, index) => (
-                    <td key={index} className={`py-2.5 ${index === 0 ? "px-5" : "px-3 text-right tabular-nums"}`}>
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </SaversSection>
+            </tr>
+          ))}
+          {total ? (
+            <tr>
+              {total.map((cell, index) => (
+                <DashCell key={index} bold lead={index === 0} right={index > 0}>
+                  {cell}
+                </DashCell>
+              ))}
+            </tr>
+          ) : null}
+        </DashTable>
+      </DashSection>
     </div>
   );
 }

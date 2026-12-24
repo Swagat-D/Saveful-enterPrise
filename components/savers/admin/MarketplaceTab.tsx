@@ -4,7 +4,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { AdminSection } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import { Button } from "@/components/ui/button";
 import { SaversError, SaversLoading, inputClass, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_MARKETPLACE as C } from "@/components/savers/admin/copy";
@@ -94,12 +94,12 @@ export function MarketplaceTab() {
             {C.period(formatLocalDate(data.period.from), formatLocalDate(data.period.to), data.timezone)}
           </p>
           {data.currencies.length === 0 ? (
-            <AdminSection title={C.money("–")}>
+            <DeskSection title={C.money("–")}>
               <p className="px-4 py-6 font-saveful text-sm text-gray-500">{C.noCurrencies}</p>
-            </AdminSection>
+            </DeskSection>
           ) : (
             data.currencies.map((row) => (
-              <AdminSection key={row.currency} title={C.money(row.currency)}>
+              <DeskSection key={row.currency} title={C.money(row.currency)}>
                 <StatGrid>
                   <Stat label={C.sales} value={formatMoney(row.salesMinor, row.currency)} />
                   <Stat label={C.orders} value={String(row.orders)} />
@@ -114,27 +114,27 @@ export function MarketplaceTab() {
                   <Stat label={C.donated} value={formatMoney(row.donatedBySavefulMinor, row.currency)} />
                   <Stat label={C.savefulNet} value={formatMoney(row.savefulNetMinor, row.currency)} />
                 </StatGrid>
-              </AdminSection>
+              </DeskSection>
             ))
           )}
           <div className="grid gap-3 lg:grid-cols-2">
-            <AdminSection title={C.activity}>
+            <DeskSection title={C.activity}>
               <StatGrid>
                 <Stat label={C.businesses} value={String(data.activity.businesses)} />
                 <Stat label={C.sites} value={String(data.activity.sites)} />
                 <Stat label={C.listings} value={String(data.activity.listings)} />
                 <Stat label={C.unitsListed} value={String(data.activity.unitsListed)} />
               </StatGrid>
-            </AdminSection>
-            <AdminSection title={C.food}>
+            </DeskSection>
+            <DeskSection title={C.food}>
               <StatGrid>
                 <Stat label={C.soldKg} value={kg(data.food.soldToCustomersKg)} />
                 <Stat label={C.donatedKg} value={kg(data.food.donatedKg)} />
                 <Stat label={C.mfcKg} value={kg(data.food.mfcRecordedKg)} />
               </StatGrid>
-            </AdminSection>
+            </DeskSection>
           </div>
-          <AdminSection title={C.attention}>
+          <DeskSection title={C.attention}>
             <ul className="divide-y divide-gray-100">
               {attentionRows.map((row) => {
                 const inner = (
@@ -157,7 +157,7 @@ export function MarketplaceTab() {
                 );
               })}
             </ul>
-          </AdminSection>
+          </DeskSection>
         </>
       )}
     </div>

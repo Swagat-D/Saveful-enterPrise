@@ -58,6 +58,21 @@ export function minEffectiveDate(timeZone: string, now = new Date()) {
   return shiftLocalDate(localDateInZone(now, timeZone), 1);
 }
 
+/**
+ * The settings in effect on a local date: the last change scheduled up to that date, else today's. A new change is
+ * compared with these, because the API keeps the value in effect *then* for every setting left out.
+ */
+export function settingsInEffectOn(market: ConfiguredMarket, localDate: string): MarketSettingVersion {
+  if (!localDate) return market.current;
+  return market.scheduled
+    .filter((version) => localDateInZone(new Date(version.effectiveFrom), market.timezone) <= localDate)
+    .reduce<MarketSettingVersion>(
+      (latest, version) =>
+        latest === market.current || version.effectiveFrom >= latest.effectiveFrom ? version : latest,
+      market.current,
+    );
+}
+
 export function statusLabel(status: string) {
   if (status === "LIVE") return { text: D05.statusLive, tone: "done" as const };
   if (status === "DRAFT") return { text: D05.statusDraft, tone: "verify" as const };
@@ -97,8 +112,15 @@ function formatSettingValue(key: string, value: unknown, currency: string): stri
   return String(value);
 }
 
-/** "Australia: donated share 0% → 10%" for every change in a history row. */
+/**
+ * "Australia: donated share 0% → 10%" for every change in a history row; a first version, whose commission had no
+ * earlier value, reads "New Zealand set up at 20%" (D05).
+ */
 export function describeChanges(row: MarketHistoryRow, marketName: string, currency: string): string {
+  const commission = row.changes.commissionBps;
+  if (commission && commission.from == null && typeof commission.to === "number") {
+    return D05.setUpAt(marketName, percent(commission.to / 100));
+  }
   const parts = Object.entries(row.changes).map(([key, change]) => {
     const label = ADMIN_COMMERCIAL.setting[key] ?? key;
     return `${label} ${formatSettingValue(key, change.from, currency)} → ${formatSettingValue(key, change.to, currency)}`;

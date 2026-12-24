@@ -3,7 +3,8 @@
 /** PF4 Businesses: activation queue + suspend / unsuspend with a reason (CONTRACT §E PB2). */
 import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AdminSection, FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { DeskSection } from "@/components/savers/deskKit";
 import { SaversError, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_BUSINESSES as C, ADMIN_COMMON } from "@/components/savers/admin/copy";
 import {
@@ -91,7 +92,7 @@ export function BusinessesTab() {
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
-        <AdminSection title={C.section}>
+        <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
             head={[C.colBusiness, C.colStatus, C.colActivated, C.colSites, C.colLive, C.colSuspended, C.colActions]}
@@ -137,7 +138,7 @@ export function BusinessesTab() {
               }}
             />
           ) : null}
-        </AdminSection>
+        </DeskSection>
       )}
       {target ? (
         <SuspendDialog

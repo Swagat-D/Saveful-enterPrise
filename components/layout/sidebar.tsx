@@ -253,7 +253,8 @@ export const SidebarLink = ({
 
   const isPathActive = (targetHref: string) => {
     if (!targetHref || targetHref === "#") return false;
-    const currentPath = normalizePath(pathname || "/");
+    // Sites & modules (D07) lives under /settings but belongs to Sites.
+    const currentPath = pathname === "/settings/modules" ? "/sites" : normalizePath(pathname || "/");
     const targetPath = normalizePath(targetHref);
     const bestMatch = getBestMatchingHref(currentPath, knownHrefs);
 
@@ -426,11 +427,11 @@ export const SidebarLink = ({
   );
 };
 
-/** Small "NEW" pill after a menu label (Saveful Savers, docs/savers/DESIGN.md: Savers blue). */
+/** Small "NEW" pill after a menu label (Saveful Savers). Colour and size from the client's desktop design (D01). */
 function NavBadge({ label }: { label: string }) {
   return (
     <span
-      className="ml-auto shrink-0 rounded-md bg-savers-blue px-1.5 py-0.5 font-saveful-semibold text-[10px] leading-none tracking-wide text-white"
+      className="ml-auto shrink-0 rounded-[6px] bg-[#007EFF] px-[7px] py-0.5 font-saveful-semibold text-[10.5px] leading-[normal] text-white"
       data-testid="nav-badge"
     >
       {label}

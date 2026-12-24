@@ -55,6 +55,8 @@ export const D05 = {
   colWho: "Who",
   colChange: "Change",
   colReason: "Reason",
+  /** "New Zealand set up at 20%" */
+  setUpAt: (market: string, commission: string) => `${market} set up at ${commission}`,
 } as const;
 
 /** [DRAFT] Shared admin strings (no design). */
@@ -314,6 +316,8 @@ export const ADMIN_ISSUES = {
 /** [DRAFT] Commercial settings extras (beyond the D05 design text). */
 export const ADMIN_COMMERCIAL = {
   exampleIsCurrent: "The example uses the rates in effect now. Save to see the example for your changes.",
+  exampleIsSaved: "The example uses the rates you last saved. Save to see the example for your changes.",
+  includesScheduled: (date: string) => `Includes the change scheduled from ${date}.`,
   saved: (date: string) => `Saved. The new rates apply from ${date}.`,
   noHistory: "No changes yet.",
   scheduled: (n: number) => `${n} scheduled change${n === 1 ? "" : "s"}`,

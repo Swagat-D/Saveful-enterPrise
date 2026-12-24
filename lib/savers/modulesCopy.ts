@@ -85,6 +85,10 @@ export const S16 = {
 
 /** D06 Plan & modules (verbatim). */
 export const D06 = {
+  crumbDashboard: "Dashboard",
+  crumbOrganisations: "Organisations",
+  enterprise: "Enterprise",
+  sites: (n: number) => `${n} ${n === 1 ? "site" : "sites"}`,
   tab: "Plan & modules",
   cancel: "Cancel",
   save: "Save changes",
@@ -137,6 +141,8 @@ export const D06_DRAFT = {
   confirmSave: "Save changes",
   saved: "Saved. Prices apply from the date chosen; switches apply now.",
   saveError: "We couldn't save. Please try again.",
+  /** The switches saved but the prices call failed: what is saved, and that the prices still need saving. */
+  partlySaved: "The module switches were saved. The prices were not: your changes are still here, so save again.",
   invalidPrice: "Saveful couldn't accept these prices.",
   siteGone: "A site is no longer in this organisation. The list has been reloaded.",
   // Billing code (per site, S16)

@@ -7,12 +7,27 @@
  * Every write needs a reason (CONTRACT §E, 3–500 characters). Every figure comes from the API.
  */
 import { useCallback, useState, type ReactNode } from "react";
-import { Box, Check, Pencil, X } from "lucide-react";
+import { Box, Pencil } from "lucide-react";
 import { Modal } from "@/components/consolidated/Modal";
 import { Button } from "@/components/ui/button";
-import { AdminSection } from "@/components/admin/AdminChrome";
+import { AdminPortalShell } from "@/components/layout/AdminPortalShell";
+import {
+  DeskBreadcrumb,
+  DeskButton,
+  DeskFrame,
+  DeskHeader,
+  DeskIcon,
+  DeskPill,
+  DeskSection,
+  DeskTabs,
+  deskBox,
+  deskInput,
+  deskLabel,
+  deskSectionLink,
+  deskSuffix,
+} from "@/components/savers/deskKit";
 import { feeText, ModulesBySiteTable, ModuleSwitch, OrgSwitchRow } from "@/components/savers/ModulesShared";
-import { SaversError, SaversLoading, SaversNotice, StatusPill, useFlash, useLoadEffect } from "@/components/savers/ui";
+import { SaversError, SaversLoading, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { getSaversError } from "@/lib/savers/errors";
 import { parseMoneyInput } from "@/lib/savers/listingForm";
 import {
@@ -39,7 +54,7 @@ import {
   setSiteBillingCode,
   updateOrgModules,
 } from "@/lib/saversApi";
-import { formatInZone, formatLocalDate, formatMoneyShort, localDateInZone, percent } from "@/lib/saversFormat";
+import { currencySymbol, formatInZone, formatLocalDate, formatMoneyShort, localDateInZone, percent } from "@/lib/saversFormat";
 import type {
   ModulePriceKey,
   ModulesSite,
@@ -55,7 +70,6 @@ import { cn } from "@/lib/utils";
 
 const fieldInput =
   "h-10 w-full rounded-lg border border-gray-200 bg-white px-3 font-saveful text-sm text-gray-900 outline-none focus:border-saveful-green/50 aria-[invalid=true]:border-savers-red";
-const label = "font-saveful-semibold text-[11px] uppercase tracking-[0.11em] text-gray-500";
 const REASON_MIN = 3;
 const REASON_MAX = 500;
 
@@ -307,7 +321,81 @@ async function findPastDue(orgId: number): Promise<PastDueRow | null> {
 type Loaded = { modules: SaversModules; prices: OrgPrices; preview: MonthlyFeePreview; dates: string[] };
 type Dialog = { kind: "save" } | { kind: "code"; site: ModulesSite } | { kind: "move" } | null;
 
-export function AdminPlanModules({ orgId }: { orgId: string }) {
+/** The page around the tab: gets the header's Cancel / Save changes, the API's organisation facts and the tab body. */
+type PlanModulesFrame = (parts: { actions: ReactNode; modules: SaversModules | null; body: ReactNode }) => ReactNode;
+
+const plainFrame: PlanModulesFrame = ({ actions, body }) => (
+  <div className="space-y-3">
+    {actions ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+    {body}
+  </div>
+);
+
+/** D06 as a page: breadcrumb, the organisation's header card with Cancel / Save changes, the tab row, the tab. */
+export function AdminPlanModulesPage<T extends string>({
+  orgId,
+  orgName,
+  orgType,
+  status,
+  organisationsHref,
+  organisationHref,
+  tabs,
+  tab,
+  onTab,
+}: {
+  orgId: string;
+  orgName: string;
+  /** Shown instead of "Enterprise" for an organisation that is not one. */
+  orgType: string;
+  status: string;
+  organisationsHref: string;
+  organisationHref: string;
+  tabs: readonly { id: T; label: string }[];
+  tab: T;
+  onTab: (tab: T) => void;
+}) {
+  return (
+    <AdminPortalShell>
+      <DeskFrame>
+        <DeskBreadcrumb
+          items={[
+            { href: "/admin", label: D06.crumbDashboard },
+            { href: organisationsHref, label: D06.crumbOrganisations },
+            { href: organisationHref, label: orgName },
+            { label: D06.tab },
+          ]}
+        />
+        <AdminPlanModules
+          orgId={orgId}
+          frame={({ actions, modules, body }) => (
+            <>
+              <DeskHeader
+                title={orgName}
+                subtitle={[
+                  modules?.scope === "ENTERPRISE" ? D06.enterprise : orgType,
+                  modules ? D06.sites(modules.sites.length) : null,
+                  status,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                actions={actions}
+              />
+              <DeskTabs
+                label={orgName}
+                tabs={tabs.map((item) => ({ key: item.id, label: item.label }))}
+                value={tab}
+                onChange={onTab}
+              />
+              {body}
+            </>
+          )}
+        />
+      </DeskFrame>
+    </AdminPortalShell>
+  );
+}
+
+export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string; frame?: PlanModulesFrame }) {
   const id = Number(orgId);
   const valid = Number.isInteger(id) && id > 0;
   const [data, setData] = useState<Loaded | null>(null);
@@ -348,9 +436,10 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
     setDraft(EMPTY_DRAFT);
   }
 
-  if (!valid) return <SaversNotice tone="info" title={D06_DRAFT.notSavers} />;
-  if (loadError) return <SaversError message={loadError} onRetry={() => void load()} />;
-  if (!data || !form) return <SaversLoading rows={5} />;
+  const only = (body: ReactNode) => frame({ actions: null, modules: null, body });
+  if (!valid) return only(<SaversNotice tone="info" title={D06_DRAFT.notSavers} />);
+  if (loadError) return only(<SaversError message={loadError} onRetry={() => void load()} />);
+  if (!data || !form) return only(<SaversLoading rows={5} />);
 
   const { modules, prices, preview } = data;
   const modulesUpdate = buildModulesUpdate(modules, draft);
@@ -381,18 +470,33 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
     }
   };
 
+  /** The switches are saved but the prices are not: show the saved switches and fees, and keep the typed prices. */
+  const keepSavedModules = async (saved: SaversModules) => {
+    const [freshModules, freshPreview] = await Promise.all([
+      getOrgModules(id).catch(() => saved),
+      getMonthlyFeePreview(id).catch(() => preview),
+    ]);
+    const next: Loaded = { ...data, modules: freshModules, preview: freshPreview };
+    setData(next);
+    setFormFor(next); // not a fresh prefill: the prices typed so far stay
+    setDraft(EMPTY_DRAFT);
+    setNotice(D06_DRAFT.partlySaved);
+  };
+
   const save = async (reason: string) => {
     setBusy(true);
     setDialogError(null);
     setReasonError(false);
+    let savedModules: SaversModules | null = null;
     try {
-      if (modulesUpdate) await updateOrgModules(id, { ...modulesUpdate, reason });
+      if (modulesUpdate) savedModules = await updateOrgModules(id, { ...modulesUpdate, reason });
       if (priceChange.body) await saveOrgPrices(id, { ...priceChange.body, reason });
       closeDialog();
       setNotice(null);
       setFlash(D06_DRAFT.saved);
       await load();
     } catch (err) {
+      if (savedModules) await keepSavedModules(savedModules);
       fail(err, D06_DRAFT.saveError);
     } finally {
       setBusy(false);
@@ -430,35 +534,25 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
     setDraft(EMPTY_DRAFT);
   };
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty ? <StatusPill tone="verify">{D06_DRAFT.unsaved}</StatusPill> : null}
-        <button
-          type="button"
-          onClick={reset}
-          disabled={!dirty || busy}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 font-saveful-semibold text-sm text-gray-800 disabled:opacity-50"
-        >
-          <X className="h-4 w-4" aria-hidden />
-          {D06.cancel}
-        </button>
-        <button
-          type="button"
-          onClick={() => setDialog({ kind: "save" })}
-          disabled={!dirty || hasErrors || busy}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-saveful-green px-3.5 font-saveful-semibold text-sm text-white disabled:opacity-50"
-        >
-          <Check className="h-4 w-4" aria-hidden />
-          {D06.save}
-        </button>
-      </div>
+  const actions = (
+    <>
+      {dirty ? <DeskPill tone="verify">{D06_DRAFT.unsaved}</DeskPill> : null}
+      <DeskButton variant="secondary" icon="close" onClick={reset} disabled={!dirty || busy}>
+        {D06.cancel}
+      </DeskButton>
+      <DeskButton icon="check" onClick={() => setDialog({ kind: "save" })} disabled={!dirty || hasErrors || busy}>
+        {D06.save}
+      </DeskButton>
+    </>
+  );
 
+  const body = (
+    <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
       {notice ? <SaversNotice tone="warning" title={notice} /> : null}
 
-      <div className="grid gap-3 xl:grid-cols-[3fr_2fr]">
-        <PricesSection prices={prices} form={form} errors={priceChange.errors} dates={data.dates} onChange={setField} />
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)]">
+        <PricesSection currency={modules.currency} prices={prices} form={form} errors={priceChange.errors} dates={data.dates} onChange={setField} />
         <MonthlyFeeSection preview={preview} prices={prices} />
       </div>
 
@@ -472,11 +566,11 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
         onChange={setField}
       />
 
-      <AdminSection
+      <DeskSection
         title={MODULES_TABLE.title}
-        action={<span className="font-saveful-semibold text-xs text-saveful-green">{D06.auditNote}</span>}
+        action={<span className={deskSectionLink}>{D06.auditNote}</span>}
       >
-        <div className="space-y-3 p-3.5">
+        <div className="space-y-1.5 px-3.5 py-3">
           <OrgSwitchRow
             data={modules}
             draft={draft}
@@ -501,14 +595,14 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
               header: D06_DRAFT.billingCode,
               render: (site) => (
                 <span className="inline-flex items-center gap-2">
-                  <span className={cn("font-saveful text-sm", site.billingCode ? "text-gray-900" : "text-gray-400")}>
+                  <span className={cn("break-all", site.billingCode ? "text-[#1D1B20]" : "text-[#77727A]")}>
                     {site.billingCode ?? D06_DRAFT.billingCodeNone}
                   </span>
                   <button
                     type="button"
                     onClick={() => setDialog({ kind: "code", site })}
                     aria-label={`${D06_DRAFT.editCode} ${D06_DRAFT.billingCode}: ${site.name}`}
-                    className="inline-flex items-center gap-1 font-saveful-semibold text-xs text-saveful-green hover:underline"
+                    className="inline-flex items-center gap-1 font-saveful-semibold text-[11px] text-saveful-green hover:underline"
                   >
                     <Pencil className="h-3 w-3" aria-hidden />
                     {D06_DRAFT.editCode}
@@ -518,7 +612,7 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
             }}
           />
         </div>
-      </AdminSection>
+      </DeskSection>
 
       <BillingSection modules={modules} pastDue={pastDue} busy={busy} onMove={() => setDialog({ kind: "move" })} />
 
@@ -561,6 +655,8 @@ export function AdminPlanModules({ orgId }: { orgId: string }) {
       ) : null}
     </div>
   );
+
+  return frame({ actions, modules, body });
 }
 
 // ─── Sections ──────────────────────────────────────────────────────────────────────────────────────
@@ -582,12 +678,8 @@ function AmountInput({
 }) {
   return (
     <div>
-      <div className="relative">
-        {prefix ? (
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-saveful text-sm text-gray-900">
-            {prefix}
-          </span>
-        ) : null}
+      <div className={deskBox}>
+        {prefix ? <span className="-mr-1 font-saveful-semibold text-[13px] text-[#1D1B20]">{prefix}{prefix.length > 1 ? "\u00a0" : ""}</span> : null}
         <input
           id={id}
           inputMode="decimal"
@@ -595,11 +687,9 @@ function AmountInput({
           aria-invalid={error ? true : undefined}
           placeholder={D06_DRAFT.priceNotSet}
           onChange={(event) => onChange(event.target.value)}
-          className={cn(fieldInput, "pr-24", prefix && "pl-6")}
+          className={deskInput}
         />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-saveful text-sm text-gray-500">
-          {suffix}
-        </span>
+        {suffix ? <span className={deskSuffix}>{suffix}</span> : null}
       </div>
       {error ? (
         <p role="alert" className="mt-1 font-saveful text-xs text-savers-red">
@@ -611,12 +701,14 @@ function AmountInput({
 }
 
 function PricesSection({
+  currency,
   prices,
   form,
   errors,
   dates,
   onChange,
 }: {
+  currency: string;
   prices: OrgPrices;
   form: PriceForm;
   errors: PriceErrors;
@@ -630,18 +722,18 @@ function PricesSection({
     { key: "MFC_CONNECT", text: D06.both },
   ];
   return (
-    <AdminSection title={D06.pricesTitle}>
-      <div className="space-y-4 p-3.5">
-        <div className="grid gap-3 sm:grid-cols-3">
+    <DeskSection title={D06.pricesTitle}>
+      <div className="space-y-2.5 px-3.5 py-3">
+        <div className="grid gap-2.5 sm:grid-cols-3">
           {priceFields.map((field) => (
-            <div key={field.key} className="flex flex-col gap-1.5">
-              <label htmlFor={`price-${field.key}`} className={label}>
+            <div key={field.key} className="flex min-w-0 flex-col gap-[5px]">
+              <label htmlFor={`price-${field.key}`} className={deskLabel}>
                 {field.text}
               </label>
               <AmountInput
                 id={`price-${field.key}`}
                 value={form[field.key]}
-                prefix="$"
+                prefix={currencySymbol(currency)}
                 suffix={D06.perSite}
                 error={errors[field.key]}
                 onChange={(value) => onChange({ [field.key]: value } as Partial<PriceForm>)}
@@ -649,9 +741,9 @@ function PricesSection({
             </div>
           ))}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="price-commission" className={label}>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-[5px]">
+            <label htmlFor="price-commission" className={deskLabel}>
               {D06.commission}
             </label>
             <AmountInput
@@ -662,22 +754,25 @@ function PricesSection({
               onChange={(value) => onChange({ commission: value })}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="price-from" className={label}>
+          <div className="flex min-w-0 flex-col gap-[5px]">
+            <label htmlFor="price-from" className={deskLabel}>
               {D06.appliesFrom}
             </label>
-            <select
-              id="price-from"
-              value={form.effectiveFrom}
-              onChange={(event) => onChange({ effectiveFrom: event.target.value })}
-              className={fieldInput}
-            >
-              {dates.map((date) => (
-                <option key={date} value={date}>
-                  {formatLocalDate(date)}
-                </option>
-              ))}
-            </select>
+            <div className={cn(deskBox, "relative")}>
+              <select
+                id="price-from"
+                value={form.effectiveFrom}
+                onChange={(event) => onChange({ effectiveFrom: event.target.value })}
+                className={cn(deskInput, "cursor-pointer appearance-none pr-6")}
+              >
+                {dates.map((date) => (
+                  <option key={date} value={date}>
+                    {formatLocalDate(date)}
+                  </option>
+                ))}
+              </select>
+              <DeskIcon name="calendar" className="pointer-events-none absolute right-2.5 text-[#77727A]" />
+            </div>
           </div>
         </div>
         {scheduled.length ? (
@@ -690,7 +785,7 @@ function PricesSection({
           </ul>
         ) : null}
       </div>
-    </AdminSection>
+    </DeskSection>
   );
 }
 
@@ -702,28 +797,28 @@ function MonthlyFeeSection({ preview, prices }: { preview: MonthlyFeePreview; pr
   const lineText = (key: ModulePriceKey, count: number, fee: string) =>
     key === "MFC_CONNECT" ? D06.lineBoth(count, fee) : key === "MFC" ? D06.lineMfc(count, fee) : D06.lineConnect(count, fee);
   return (
-    <AdminSection title={D06.monthlyFee}>
-      <div className="space-y-3 p-3.5">
-        <p className="font-saveful-bold text-4xl text-[#4B2176]" data-testid="d06-next-total">
+    <DeskSection title={D06.monthlyFee}>
+      <div className="flex flex-col gap-[3px] px-3.5 py-3">
+        <p className="font-saveful-bold text-[30px] leading-[1.3] text-[#4B2176]" data-testid="d06-next-total">
           {feeText(next.totalMinor, preview.currency, D06_DRAFT.priceNotSet)}
         </p>
-        <p className="font-saveful text-sm text-gray-600">
+        <p className="font-saveful text-[11.5px] leading-[1.3] text-[#77727A]">
           {D06.perMonthFrom(formatLocalDate(preview.monthlyFeeFrom))}{" "}
           {D06.now(feeText(preview.current.totalMinor, preview.currency, D06_DRAFT.priceNotSet))} {D06.noPartMonth}
         </p>
-        <ul className="space-y-1.5">
+        <ul className="mt-[5px] space-y-1.5 text-xs leading-[1.3] text-[#1D1B20]">
           {groups.map((group) => (
-            <li key={`${group.priceKey}-${group.feeMinor}`} className="font-saveful text-sm text-gray-900">
+            <li key={`${group.priceKey}-${group.feeMinor}`} className="font-saveful">
               {lineText(group.priceKey, group.count, feeText(group.feeMinor, preview.currency, D06_DRAFT.priceNotSet))}
             </li>
           ))}
-          <li className="flex justify-between gap-3 font-saveful text-sm text-gray-900">
+          <li className="flex justify-between gap-3 font-saveful">
             <span>{D06.lineSavers(saversSites)}</span>
-            <span>{rate != null ? D06.ofSales(percent(rate / 100)) : D06_DRAFT.marketRate}</span>
+            <span className="font-saveful-semibold">{rate != null ? D06.ofSales(percent(rate / 100)) : D06_DRAFT.marketRate}</span>
           </li>
         </ul>
       </div>
-    </AdminSection>
+    </DeskSection>
   );
 }
 
@@ -778,13 +873,13 @@ function SellMoreSection({
       {form.termsOpen ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="sm-fee" className={label}>
+            <label htmlFor="sm-fee" className={deskLabel}>
               {D06_DRAFT.termsFee}
             </label>
-            <AmountInput id="sm-fee" value={form.smFee} prefix="$" suffix="" error={errors.smFee} onChange={(v) => onChange({ smFee: v })} />
+            <AmountInput id="sm-fee" value={form.smFee} prefix={currencySymbol(currency)} suffix="" error={errors.smFee} onChange={(v) => onChange({ smFee: v })} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="sm-commission" className={label}>
+            <label htmlFor="sm-commission" className={deskLabel}>
               {D06_DRAFT.termsCommission}
             </label>
             <AmountInput
@@ -796,13 +891,13 @@ function SellMoreSection({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="sm-onboarding" className={label}>
+            <label htmlFor="sm-onboarding" className={deskLabel}>
               {D06_DRAFT.termsOnboarding}
             </label>
             <AmountInput
               id="sm-onboarding"
               value={form.smOnboarding}
-              prefix="$"
+              prefix={currencySymbol(currency)}
               suffix=""
               error={errors.smOnboarding}
               onChange={(v) => onChange({ smOnboarding: v })}
@@ -836,15 +931,15 @@ function BillingSection({
 }) {
   const plan = modules.billingModel === "PLAN";
   return (
-    <AdminSection title={D06_DRAFT.billingTitle}>
+    <DeskSection title={D06_DRAFT.billingTitle}>
       <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusPill tone="todo">{plan ? D06_DRAFT.modelPlan : D06_DRAFT.modelModules}</StatusPill>
+            <DeskPill tone="todo">{plan ? D06_DRAFT.modelPlan : D06_DRAFT.modelModules}</DeskPill>
             {pastDue ? (
-              <StatusPill tone="danger">{D06_DRAFT.pastDue}</StatusPill>
+              <DeskPill tone="danger">{D06_DRAFT.pastDue}</DeskPill>
             ) : pastDue === null ? (
-              <StatusPill tone="done">{D06_DRAFT.paidUp}</StatusPill>
+              <DeskPill tone="done">{D06_DRAFT.paidUp}</DeskPill>
             ) : null}
           </div>
           <p className="font-saveful text-sm text-gray-600">{plan ? D06_DRAFT.modelPlanBody : D06_DRAFT.modelModulesBody}</p>
@@ -863,12 +958,12 @@ function BillingSection({
             type="button"
             onClick={onMove}
             disabled={busy}
-            className="inline-flex h-9 shrink-0 items-center rounded-lg border border-saveful-green px-3.5 font-saveful-semibold text-sm text-saveful-green disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 items-center rounded-[8px] border border-saveful-green px-[13px] font-saveful-semibold text-[12.5px] text-saveful-green disabled:opacity-50"
           >
             {D06_DRAFT.moveToModules}
           </button>
         ) : null}
       </div>
-    </AdminSection>
+    </DeskSection>
   );
 }
