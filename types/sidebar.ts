@@ -5,6 +5,8 @@ export interface SidebarLink {
   onClick?: () => void;
   children?: SidebarLink[];
   dividerBefore?: boolean;
+  /** Small pill after the label (Saveful Savers "NEW"). */
+  badge?: "NEW";
 }
 
 export interface SidebarConfig {

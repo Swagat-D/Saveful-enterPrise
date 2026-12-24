@@ -428,6 +428,9 @@ export function billingUserMessage(err: unknown, fallback = "We could not comple
   if (err.status === 404 && lower.includes("billing account")) {
     return "Your plan is managed by Saveful, so there is no billing portal to open. Contact Saveful support to change it.";
   }
+  if (err.code === "MODULE_BILLING_ACTIVE") {
+    return "You're billed per site, so plans can't be changed here.";
+  }
   if (err.status === 403 && lower.includes("organisation admin")) {
     return "Only an organisation admin can manage billing.";
   }

@@ -190,6 +190,11 @@ export type Entitlements = {
   pendingPlanDisplayName?: string | null;
   pendingBillingCycle?: BillingCycle | null;
   pendingChangeEffectiveAt?: string | null;
+  /**
+   * svforb S16: "PLAN" until the organisation opts in to pay per site ("MODULES"). Older backends omit it (= PLAN).
+   * Under MODULES, plan routes answer 409 MODULE_BILLING_ACTIVE, so the plan picker is hidden.
+   */
+  billingModel?: "PLAN" | "MODULES";
 };
 
 export const BUSINESS_ROLES: Record<

@@ -14,6 +14,7 @@ import {
   type InsightsDestination,
   type InsightsFilters,
   type InsightsPayload,
+  type InsightsSavers,
   type InsightsQuery,
   type KindOutcome,
   type LineOutcome,
@@ -428,6 +429,31 @@ function readFiltersApplied(value: unknown): Partial<InsightsQuery> {
   return out;
 }
 
+/** The optional `savers` block of GET /mfc/insights (S11b): null when absent or null. */
+export function normalizeSaversBlock(value: unknown): InsightsSavers | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  return {
+    foodSavedKg: kg(record.foodSavedKg),
+    soldToCustomersKg: kg(record.soldToCustomersKg),
+    donatedKg: kg(record.donatedKg),
+    discardedKg: kg(record.discardedKg),
+    withdrawnToRetailKg: kg(record.withdrawnToRetailKg),
+    otherKg: kg(record.otherKg),
+    noShowUnits: num(record.noShowUnits),
+    unknownWeightUnits: num(record.unknownWeightUnits),
+    weightBasis: str(record.weightBasis),
+    byPathway: asArray(record.byPathway).map((row) => {
+      const r = asRecord(row) ?? {};
+      return { pathway: str(r.pathway), units: num(r.units), kg: kg(r.kg) };
+    }),
+    bySite: asArray(record.bySite).map((row) => {
+      const r = asRecord(row) ?? {};
+      return { siteId: num(r.siteId), siteName: str(r.siteName, 'Site'), kg: kg(r.kg) };
+    }),
+  };
+}
+
 export function normalizeInsights(value: unknown): InsightsPayload {
   const body = asRecord(unwrapData(value)) ?? {};
   const overview = asRecord(body.overview) ?? {};
@@ -436,6 +462,7 @@ export function normalizeInsights(value: unknown): InsightsPayload {
   const redistributed = asRecord(body.redistributed) ?? {};
   return {
     filtersApplied: readFiltersApplied(body.filtersApplied),
+    savers: normalizeSaversBlock(body.savers),
     isDemo: Boolean(body.isDemo),
     overview: {
       recordedKg: kg(overview.recordedKg),

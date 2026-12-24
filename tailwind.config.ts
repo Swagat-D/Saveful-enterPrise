@@ -27,6 +27,21 @@ export default {
           black: "#1a1a1a",
           gray: "#6B6B6B",
         },
+        // Saveful Savers (docs/savers/DESIGN.md §1–§2); mirrors app/globals.css `--color-savers-*`.
+        savers: {
+          blue: {
+            DEFAULT: "#0060C7",
+            mid: "#B3D5F9",
+            tint: "#E6F2FF",
+          },
+          ribbon: "#007EFF",
+          green: {
+            DEFAULT: "#317248",
+            tint: "#E3F3E8",
+          },
+          "orange-tint": "#FFEBD6",
+          red: "#B3261E",
+        },
       },
       fontFamily: {
         saveful: ["Saveful", "system-ui", "sans-serif"],

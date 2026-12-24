@@ -32,6 +32,8 @@ import { AdminOrganisationStructure } from "@/components/admin/AdminOrganisation
 import { AdminOrgUsers } from "@/components/admin/AdminOrgUsers";
 import { listingPillStatus } from "@/components/admin/AdminRecordPanels";
 import { AdminOrgExportDialog } from "@/components/admin/AdminOrgExport";
+import { AdminPlanModulesPage } from "@/components/savers/AdminPlanModules";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import {
@@ -119,6 +121,23 @@ export function AdminOrganisationDetail({ id }: { id: string }) {
   const { org, profile } = model;
   const orgQuery = withTab(query, tab, org.id);
   const Icon = orgIcon(org.type);
+
+  // D06: this tab has its own header card (Cancel / Save changes) and tab row. Every other tab keeps the page below.
+  if (tab === "modules" && SAVERS_ENABLED) {
+    return (
+      <AdminPlanModulesPage
+        orgId={org.id}
+        orgName={org.name}
+        orgType={orgTypeLabel(org.type)}
+        status={org.status}
+        organisationsHref={`/admin/organisations${adminFiltersToQuery(lastAdminFilters())}`}
+        organisationHref={`${pathname}${query}`}
+        tabs={ORG_DETAIL_TABS}
+        tab={tab}
+        onTab={setTab}
+      />
+    );
+  }
 
   return (
     <AdminPortalShell>

@@ -3,12 +3,15 @@
 import { Suspense, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, Plus, Search, Upload } from "lucide-react";
+import { Blocks, Download, Plus, Search, Upload } from "lucide-react";
 import { AdminRowMenu } from "@/components/admin/AdminChrome";
 import { FilterResetButton, MoreFilters } from "@/components/network/FilterBar";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { SiteAdminPortalIntro } from "@/components/sites/SiteAdminPortalIntro";
+import { canSeeModules } from "@/components/savers/SitesModulesScreen";
+import { D07_DRAFT } from "@/lib/savers/modulesCopy";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { useSession } from "@/lib/auth";
 import { periodLabel } from "@/lib/dates";
@@ -147,6 +150,12 @@ function SitesDirectory() {
                 to={filters.to}
                 onChange={(next) => update(next)}
               />
+              {SAVERS_ENABLED && canSeeModules(user) ? (
+                <Link href="/settings/modules" className={headerBtn}>
+                  <Blocks className="h-3.5 w-3.5" />
+                  {D07_DRAFT.link}
+                </Link>
+              ) : null}
               {permissions.bulkUpload ? (
                 <Link href="/sites/upload" className={headerBtn}>
                   <Upload className="h-3.5 w-3.5" />

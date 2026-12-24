@@ -7,6 +7,7 @@ import { CircleHelp, LoaderCircle } from "lucide-react";
 import { AddressPicker } from "@/components/sites/AddressPicker";
 import { AdminPortalShell } from "@/components/layout/AdminPortalShell";
 import { PortalShell } from "@/components/layout/PortalShell";
+import { AdminSiteBillingCode } from "@/components/savers/AdminSiteBillingCode";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { listUsers, useUsersVersion } from "@/lib/users";
 import { listActiveUnits, useOrgStructureVersion } from "@/lib/orgStructure";
@@ -1269,6 +1270,9 @@ export function SiteForm({
             />
           </footer>
         </form>
+        {isAdmin && mode === "edit" && site && organisationId ? (
+          <AdminSiteBillingCode siteId={Number(site.id)} organisationId={organisationId} siteName={site.name} />
+        ) : null}
       </PortalPageShell>
     </Shell>
   );

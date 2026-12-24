@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, ClipboardList, CreditCard, Layers, MapPin, Sparkles, Store, TrendingUp, User } from "lucide-react";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { EnterpriseConsultModal } from "@/components/business/EnterpriseConsultForm";
+import { ModuleBillingPanel } from "@/components/business/ModuleBillingPanel";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
@@ -22,6 +23,7 @@ import {
 import { useBusinessSession } from "@/lib/businessAuth";
 import { parseLiveSiteId } from "@/lib/businessHqSite";
 import { useEntitlements } from "@/lib/businessBilling";
+import { SAVERS_ENABLED } from "@/lib/moduleBilling";
 import {
   ANNUAL_PILL,
   COMPLETE_LIST_HEADING,
@@ -342,7 +344,9 @@ function PlansInner() {
     }
   };
 
-  const noPlans = !loading && moduleCards.length + completeCards.length + enterpriseCards.length === 0;
+  // S16: once billed per site, the plan routes refuse (409 MODULE_BILLING_ACTIVE): no plan picker.
+  const perSite = entitlements?.billingModel === "MODULES";
+  const noPlans = !loading && !perSite && moduleCards.length + completeCards.length + enterpriseCards.length === 0;
 
   return (
     <PortalPageShell>
@@ -359,7 +363,7 @@ function PlansInner() {
                 : "Choose the plan that's right for your kitchen."}
           </>
         }
-        actions={<BillingCycleToggle cycle={cycle} onChange={setCycle} />}
+        actions={perSite ? undefined : <BillingCycleToggle cycle={cycle} onChange={setCycle} />}
       />
       <section className="flex flex-col gap-4">
         {(showCurrent && entitlements) || entitlements?.pendingPlanDisplayName ? (
@@ -419,7 +423,18 @@ function PlansInner() {
             </p>
           ) : null}
 
-          {!canManage ? (
+          {SAVERS_ENABLED && entitlements && !loading ? (
+            <ModuleBillingPanel
+              entitlements={entitlements}
+              canManage={canManage}
+              onChanged={async (message) => {
+                await refresh();
+                if (message) setNotice(message);
+              }}
+            />
+          ) : null}
+
+          {!canManage && !perSite ? (
             <p className="rounded-xl border border-[#E7E4DC] bg-[#F6F5F1] px-4 py-3 font-saveful text-sm text-[#4F4E4A]">
               Only your organisation&apos;s Super Admin can start or change a plan.
             </p>
@@ -440,7 +455,7 @@ function PlansInner() {
             </p>
           ) : null}
 
-          {!loading && upgradeOffer ? (
+          {perSite ? null : !loading && upgradeOffer ? (
             <UpgradeLayout
               offer={upgradeOffer}
               charge={currentCharge}
@@ -479,7 +494,7 @@ function PlansInner() {
             ) : null
           )}
 
-          {!loading
+          {!loading && !perSite
             ? enterpriseCards.map((plan) => (
                 <EnterprisePlanCard
                   key={plan.id}
@@ -490,7 +505,7 @@ function PlansInner() {
               ))
             : null}
 
-          {!loading && !noPlans ? (
+          {!loading && !noPlans && !perSite ? (
             <div className="flex flex-wrap gap-2">
               {TRUST_POINTS.filter((point) => point.key !== "trial" || anyTrial).map((point) => (
                 <span

@@ -295,6 +295,26 @@ export type InsightsPayload = {
   bySource: InsightsSourceRow[];
   whatHappened: InsightsWhatHappened;
   redistributed: InsightsRedistributed;
+  /**
+   * Saveful Savers line (svforb S11b, R-MFC-03). Null when the organisation never activated Savers. Its own panel:
+   * never added to Recorded / Recovered / Not recovered.
+   */
+  savers: InsightsSavers | null;
+};
+
+export type InsightsSaversPathway = { pathway: string; units: number; kg: number };
+export type InsightsSavers = {
+  foodSavedKg: number;
+  soldToCustomersKg: number;
+  donatedKg: number;
+  discardedKg: number;
+  withdrawnToRetailKg: number;
+  otherKg: number;
+  noShowUnits: number;
+  unknownWeightUnits: number;
+  weightBasis: string;
+  byPathway: InsightsSaversPathway[];
+  bySite: { siteId: number; siteName: string; kg: number }[];
 };
 
 export type SourceDrilldown = {

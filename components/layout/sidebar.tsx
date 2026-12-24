@@ -14,6 +14,7 @@ interface Links {
   onClick?: () => void;
   children?: Links[];
   dividerBefore?: boolean;
+  badge?: "NEW";
 }
 
 interface SidebarContextProps {
@@ -252,7 +253,8 @@ export const SidebarLink = ({
 
   const isPathActive = (targetHref: string) => {
     if (!targetHref || targetHref === "#") return false;
-    const currentPath = normalizePath(pathname || "/");
+    // Sites & modules (D07) lives under /settings but belongs to Sites.
+    const currentPath = pathname === "/settings/modules" ? "/sites" : normalizePath(pathname || "/");
     const targetPath = normalizePath(targetHref);
     const bestMatch = getBestMatchingHref(currentPath, knownHrefs);
 
@@ -361,6 +363,7 @@ export const SidebarLink = ({
           >
             {link.label}
           </motion.span>
+          {link.badge && (!animate || expanded) ? <NavBadge label={link.badge} /> : null}
         </Link>
       )}
 
@@ -423,3 +426,15 @@ export const SidebarLink = ({
     </div>
   );
 };
+
+/** Small "NEW" pill after a menu label (Saveful Savers). Colour and size from the client's desktop design (D01). */
+function NavBadge({ label }: { label: string }) {
+  return (
+    <span
+      className="ml-auto shrink-0 rounded-[6px] bg-[#007EFF] px-[7px] py-0.5 font-saveful-semibold text-[10.5px] leading-[normal] text-white"
+      data-testid="nav-badge"
+    >
+      {label}
+    </span>
+  );
+}
