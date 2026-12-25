@@ -224,6 +224,7 @@ describe("D01 Overview", () => {
     server.use(http.get(`${API}/savers/insights/weeks`, () => new HttpResponse(null, { status: 500 })));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByTestId("sold-by-day-chart")).toBeNull();
+    await topRows(); // the last requests are in, so none of them reach the next test
   });
 
   it("Top sellers: one listing type asks for that kind only", async () => {
