@@ -11,7 +11,8 @@ dashboard steps, rollback. Values are **never** written in this file: only names
    for staging, then production.
 2. sv1: indexes created (savers collections) → deploy with `SAVERS_ENABLED=false` → keys exchanged with svforb → flag on
    → svforb `SV1_EVENTS_URL` set and svforb restarted (exact steps: "sv1 release (V8)").
-3. Saveful-enterPrise + Saveful-Business: deploy with Savers flags off → turn on for pilot orgs.
+3. Saveful-enterPrise + Saveful-Business: deploy with Savers flags off → (portal, optional) `NEXT_PUBLIC_SAVERS_ENABLED=admin`
+   so platform admins can check `/admin/savers` by URL in production while nobody else sees Savers → turn on for pilot orgs.
 4. saveful-app: store build with native modules (A0) → sv1 redesign rule `savers` with `minAppVersion`, allow list for the
    pilot → percent rollout.
 5. saveful-india-web: deploy W-milestones → `SAVERS_ANALYTICS_ENABLED=true`.
@@ -64,7 +65,8 @@ then remove the old entry.
 | `EXPO_PUBLIC_SAVERS_ENABLED` | Saveful-Business | BA0 | Dev only; launch is `SAVERS_LAUNCHED` + OTA update |
 | `EXPO_PUBLIC_PORTAL_ORIGIN` | Saveful-Business | BA0 | = svforb `PORTAL_ORIGIN` |
 | `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | saveful-app | A0 | Stripe dashboard → Developers → API keys → Publishable key; Apple merchant id in `app.config.ts` |
-| `NEXT_PUBLIC_SAVERS_ENABLED`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Saveful-enterPrise | PF0 / PF2 | Flag you choose; publishable key as above |
+| `NEXT_PUBLIC_SAVERS_ENABLED` | Saveful-enterPrise | PF0 / PF8 | You choose, then **rebuild** (read at `npm run build`): unset or `0` = off, every Savers URL 404 · `admin` = admin-only preview: no Savers links anywhere, business/site/enterprise Savers URLs 404, `/admin/savers…` and the organisation `?tab=modules` open by URL for signed-in platform admins only · `1` or `true` = on for everyone. Admin pages show data only with svforb `SAVERS_ENABLED=true`, and their changes are real |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Saveful-enterPrise | PF2 | Publishable key as above |
 Unchanged existing variables (DB, Redis, Firebase, SMTP, AWS, Stripe secret key, …) keep their current values.
 
 ## Stripe dashboard (test first, then live)
