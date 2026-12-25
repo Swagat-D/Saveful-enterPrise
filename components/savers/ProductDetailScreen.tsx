@@ -35,6 +35,8 @@ import type { SaversProduct, UpdateProductRequest } from "@/lib/saversTypes";
 export const B04C = {
   title: "Product details",
   subtitle: "Saved once, used by every module.",
+  /** [DRAFT] The design shows an item only. */
+  bagSubtitle: "For Saveful Savers. Saver Bags can’t be sold on Sell More.",
   modules: ["Saveful Savers", "Sell More", "Saveful Connect", "Make Food Count"],
   netWeight: "Net weight per item",
   storage: "Storage",
@@ -137,11 +139,13 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
     }
   };
 
+  // Sell More sells single products by the carton or pallet, never bags, so a bag shows nothing of it.
+  const bag = product.kind === "BAG";
   const stock = product.stock;
   const n = (value: number | null | undefined) => (value === null || value === undefined ? "—" : String(value));
 
   return (
-    <SaversPage title={B04C.title} subtitle={B04C.subtitle} back={back}>
+    <SaversPage title={B04C.title} subtitle={bag ? B04C.bagSubtitle : B04C.subtitle} back={back}>
       <SaversNav />
       {lockedShared ? <SaversNotice tone="info" title={saversCopy.library.headOfficeOnly} /> : null}
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
@@ -158,7 +162,7 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
           {[product.sku ? `SKU ${product.sku}` : null, categoryLabel(product.categoryKey, taxonomy)].filter(Boolean).join(" · ")}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {B04C.modules.map((label) => (
+          {B04C.modules.filter((label) => !bag || label !== "Sell More").map((label) => (
             <span key={label} className="rounded-full border border-[#E7E4DC] px-2.5 py-0.5 font-saveful text-xs text-[#4F4E4A]">
               {label}
             </span>
@@ -182,18 +186,22 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
               }}
             />
           </Field>
-          <p className="flex items-center justify-between gap-2.5 border-t border-[#EFEDE7] pt-4 md:col-span-2">
-            <span className="font-saveful-bold text-[15px] text-[#1A1A1B]">{B04C.packaging}</span>
-            <span className="font-saveful text-[12.5px] text-[#6B6A65]">{B04C.optional}</span>
-          </p>
-          <Field label={B04C.itemsPerCarton} htmlFor="carton">
-            <input id="carton" className={inputClass} inputMode="numeric" value={perCarton} disabled={readOnly} onChange={(event) => setPerCarton(event.target.value.replace(/\D/g, ""))} />
-          </Field>
-          <Field label={B04C.cartonsPerPallet} htmlFor="pallet">
-            <input id="pallet" className={inputClass} inputMode="numeric" value={perPallet} disabled={readOnly} onChange={(event) => setPerPallet(event.target.value.replace(/\D/g, ""))} />
-          </Field>
+          {bag ? null : (
+            <>
+              <p className="flex items-center justify-between gap-2.5 border-t border-[#EFEDE7] pt-4 md:col-span-2">
+                <span className="font-saveful-bold text-[15px] text-[#1A1A1B]">{B04C.packaging}</span>
+                <span className="font-saveful text-[12.5px] text-[#6B6A65]">{B04C.optional}</span>
+              </p>
+              <Field label={B04C.itemsPerCarton} htmlFor="carton">
+                <input id="carton" className={inputClass} inputMode="numeric" value={perCarton} disabled={readOnly} onChange={(event) => setPerCarton(event.target.value.replace(/\D/g, ""))} />
+              </Field>
+              <Field label={B04C.cartonsPerPallet} htmlFor="pallet">
+                <input id="pallet" className={inputClass} inputMode="numeric" value={perPallet} disabled={readOnly} onChange={(event) => setPerPallet(event.target.value.replace(/\D/g, ""))} />
+              </Field>
+            </>
+          )}
         </div>
-        <p className="mt-2 font-saveful text-xs text-[#6B6A65]">{B04C.cartonHint}</p>
+        {bag ? null : <p className="mt-2 font-saveful text-xs text-[#6B6A65]">{B04C.cartonHint}</p>}
       </SaversSection>
 
       <SaversSection title={B04C.stockToday} action={stock?.onHandKg != null ? <span className="font-saveful-semibold text-sm text-[#1A1A1B]">{`${n(stock.onHandUnits)} · ${stock.onHandKg} kg`}</span> : null}>
@@ -201,7 +209,7 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
           <dl className="divide-y divide-[#EFEDE7]">
             {[
               [B04C.listedSavers, stock.listedSavers],
-              [B04C.listedSellMore, stock.listedSellMore],
+              ...(bag ? [] : [[B04C.listedSellMore, stock.listedSellMore]]),
               [B04C.offeredConnect, stock.offeredConnect],
               [B04C.notListed, stock.notListed],
             ].map(([label, value]) => (

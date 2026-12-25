@@ -265,6 +265,14 @@ describe("Copy from the design", () => {
     expect(screen.getAllByText(B04C.optional)).toHaveLength(1);
   });
 
+  it("B04C shows nothing of Sell More on a Saver Bag", async () => {
+    server.use(http.get(`${API}/savers/products/p1`, () => HttpResponse.json({ ...PRODUCT, kind: "BAG" })));
+    renderSavers(<ProductDetailScreen productId="p1" />);
+    expect(await screen.findByText(B04C.bagSubtitle)).toBeInTheDocument();
+    for (const text of ["Sell More", B04C.packaging, B04C.cartonHint, B04C.listedSellMore]) expect(screen.queryByText(text)).toBeNull();
+    expect(screen.getByText(B04C.listedSavers)).toBeInTheDocument();
+  });
+
   it("B11 uses the singular for one order and one item", () => {
     expect(B11.prepLine(1, 1)).toBe("1 order, 1 item to prepare");
     expect(B11.prepLine(7, 11)).toBe("7 orders, 11 items to prepare");
