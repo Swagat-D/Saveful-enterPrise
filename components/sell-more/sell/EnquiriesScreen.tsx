@@ -182,7 +182,7 @@ function OfferCard({
         </p>
         <ArrowRight className={cn("mb-1 h-4 w-4", MUTED)} aria-hidden />
         <p className="flex flex-col">
-          <span className={cn("font-saveful text-[11.5px]", MUTED)}>{M09.offer}</span>
+          <span className={cn("font-saveful text-[11.5px]", MUTED)}>{open && !mine ? O.yourCounter : M09.offer}</span>
           <span className="font-saveful-bold text-[19px] leading-[1.2] text-sell-more">{total === null ? "–" : money(total)}</span>
         </p>
         <span className={cn("ml-auto font-saveful text-[11.5px]", MUTED)}>{O.roundOf(offer.round, offer.maxRounds)}</span>

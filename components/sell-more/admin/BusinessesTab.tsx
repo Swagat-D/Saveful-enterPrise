@@ -12,6 +12,7 @@ import { useLoad } from "@/components/sell-more/useLoad";
 import { enumLabel } from "@/lib/savers/taxonomy";
 import { can } from "@/lib/sell-more/actions";
 import { organisationHref } from "@/lib/sell-more/admin";
+import { formatAbn } from "@/lib/sell-more/abn";
 import { BUSINESS_TYPE_LABELS, sellMoreCopy } from "@/lib/sell-more/copy";
 import { dayText, labelOf, STATE_NAME } from "@/lib/sell-more/format";
 import { decideSellMoreBusiness, getSellMoreBusiness, listSellMoreBusinesses, type BusinessDecision } from "@/lib/sellMoreApi";
@@ -124,7 +125,7 @@ function Businesses() {
 
 /** "51 824 753 556", with a mark when it isn't valid. */
 function Abn({ row }: { row: Pick<AdminBusinessRow, "abn" | "abnValid"> }) {
-  const text = (row.abn ?? "").replace(/\D/g, "").replace(/^(\d{2})(\d{3})(\d{3})(\d{3})$/, "$1 $2 $3 $4") || row.abn;
+  const text = formatAbn(row.abn) || row.abn;
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
       <span className="truncate">{text}</span>
@@ -203,7 +204,7 @@ function Details({ business }: { business: AdminBusiness }) {
               label: T.abn,
               value: business.abn ? (
                 <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                  {business.abn}
+                  {formatAbn(business.abn)}
                   <SmPill tone={business.abnValid ? "green" : "red"}>{business.abnValid ? T.abnValid : T.abnInvalid}</SmPill>
                 </span>
               ) : (

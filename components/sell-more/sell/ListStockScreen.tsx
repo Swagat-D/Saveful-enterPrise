@@ -92,6 +92,14 @@ export function ListStockScreen({ id }: { id: string | null }) {
   };
   const editable = listing ? can(listing, "EDIT") : true;
 
+  // Each step starts at its top; only the address changes, so the browser would keep the old position.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    document.documentElement.scrollTop = 0;
+  }, [step]);
+
   return (
     <SmPage
       crumbs={[

@@ -96,6 +96,7 @@ export function LotPicker({
   siteId,
   product,
   usable = (lot) => can(lot, "CREATE_LISTING"),
+  mayAdd = true,
   onPick,
   onClose,
 }: {
@@ -103,6 +104,8 @@ export function LotPicker({
   /** Only lots of this product. */
   product?: { id: string; name: string } | null;
   usable?: (lot: Lot) => boolean;
+  /** Offers to add a stock lot; a recall is about stock that exists. */
+  mayAdd?: boolean;
   onPick: (lot: Lot) => void;
   onClose: () => void;
 }) {
@@ -123,14 +126,16 @@ export function LotPicker({
       onClose={onClose}
       footer={
         <>
-          <SmLink
-            variant="outline"
-            href={ws.href(`/inventory/lots/new${productId ? `?product=${encodeURIComponent(productId)}` : ""}`)}
-            className="mr-auto"
-            icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
-          >
-            {T.newLot}
-          </SmLink>
+          {mayAdd ? (
+            <SmLink
+              variant="outline"
+              href={ws.href(`/inventory/lots/new${productId ? `?product=${encodeURIComponent(productId)}` : ""}`)}
+              className="mr-auto"
+              icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+            >
+              {T.newLot}
+            </SmLink>
+          ) : null}
           <SmButton variant="secondary" onClick={onClose}>
             {sellMoreCopy.cancel}
           </SmButton>

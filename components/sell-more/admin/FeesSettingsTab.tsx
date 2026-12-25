@@ -215,7 +215,8 @@ function Markets({ rows, selected, hrefOf }: { rows: SellMoreMarket[]; selected:
                 title={market.name}
                 className={cn("rounded-[4px] hover:underline", focusRing)}
               >
-                {market.name}
+                {/* The design's "NZ" and "UK": the column is narrow. */}
+                {market.name.includes(" ") ? (market.code === "GB" ? "UK" : market.code) : market.name}
               </Link>
               {market.scheduled.length ? <span className={cn("block truncate font-saveful text-[10.5px]", MUTED)}>{T.planned(market.scheduled.length)}</span> : null}
             </DashCell>

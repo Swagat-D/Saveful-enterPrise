@@ -127,11 +127,11 @@ export function AdminChargesTable({
         columns={[
           { label: T.date, width: "8%" },
           ...(oneOrder ? [] : [{ label: T.business, width: "17%" }]),
-          { label: T.fee, width: oneOrder ? "26%" : "20%" },
+          { label: T.fee, width: oneOrder ? "34%" : "28%" },
           { label: T.amount, width: "10%", right: true },
           { label: T.total, width: "11%", right: true },
           { label: T.statusLabel, width: "14%" },
-          { label: T.actions, width: "20%", right: true, hideLabel: true },
+          { label: T.actions, width: "12%", right: true, hideLabel: true },
         ]}
       >
         {rows.map((row) => {

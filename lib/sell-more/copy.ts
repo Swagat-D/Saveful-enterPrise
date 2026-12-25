@@ -396,6 +396,7 @@ export const sellMoreCopy = {
     offer: "Offer",
     status: { OPEN: "Open", ACCEPTED: "Accepted", DECLINED: "Declined", EXPIRED: "Expired", WITHDRAWN: "Withdrawn" } as Record<string, string>,
     yourAnswer: "Your answer",
+    yourCounter: "Your counter-offer",
     theirAnswer: "Waiting for an answer",
     asking: "Asking",
     now: "Offer now",

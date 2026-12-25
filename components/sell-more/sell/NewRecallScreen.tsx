@@ -82,7 +82,7 @@ export function NewRecallScreen() {
   );
   const pick = (
     <SmButton variant={batch ? "outline" : "primary"} small={Boolean(batch)} onClick={() => setPicking(true)}>
-      {batch ? sellMoreCopy.change : T.choose}
+      {batch ? sellMoreCopy.change : sellMoreCopy.listing.chooseLot}
     </SmButton>
   );
 
@@ -123,6 +123,7 @@ export function NewRecallScreen() {
           <LotPicker
             siteId={siteId}
             usable={() => true}
+            mayAdd={false}
             onClose={() => setPicking(false)}
             onPick={(lot) => {
               setPicking(false);

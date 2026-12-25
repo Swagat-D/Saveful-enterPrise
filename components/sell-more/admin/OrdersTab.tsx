@@ -100,7 +100,7 @@ function Orders() {
                       </DashCell>
                       <DashCell>{row.sellerName}</DashCell>
                       <DashCell>{row.buyerName}</DashCell>
-                      <DashCell right>{row.quantity.label}</DashCell>
+                      <DashCell right className="whitespace-normal">{row.quantity.label}</DashCell>
                       <DashCell right>{formatMoneyShort(row.goodsMinor, row.currency)}</DashCell>
                       <DashCell right>{row.commissionMinor === null ? "–" : formatMoneyShort(row.commissionMinor, row.currency)}</DashCell>
                       <DashCell right>
