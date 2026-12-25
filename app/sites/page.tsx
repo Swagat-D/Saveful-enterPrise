@@ -12,6 +12,7 @@ import { SiteAdminPortalIntro } from "@/components/sites/SiteAdminPortalIntro";
 import { canSeeModules } from "@/components/savers/SitesModulesScreen";
 import { D07_DRAFT } from "@/lib/savers/modulesCopy";
 import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { useSession } from "@/lib/auth";
 import { periodLabel } from "@/lib/dates";
@@ -150,7 +151,7 @@ function SitesDirectory() {
                 to={filters.to}
                 onChange={(next) => update(next)}
               />
-              {SAVERS_ENABLED && canSeeModules(user) ? (
+              {(SAVERS_ENABLED || SELL_MORE_ENABLED) && canSeeModules(user) ? (
                 <Link href="/settings/modules" className={headerBtn}>
                   <Blocks className="h-3.5 w-3.5" />
                   {D07_DRAFT.link}

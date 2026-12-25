@@ -13,6 +13,7 @@ import { foodInsights, organisationInsights } from "@/lib/insights";
 import { foodCategoryFor, impactOverTime, PATHWAY_LABEL } from "@/lib/networkQuery";
 import { isSiteAdminRole } from "@/lib/enterpriseRole";
 import { SAVERS_ADMIN_ONLY, SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SELL_MORE_ADMIN_ONLY, SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import { activityForSite } from "@/lib/siteWorkspace";
 import { formatCollectionHours } from "@/lib/siteForm";
 import { foodRecoveredKg, lookupLabel } from "@/lib/sitesDirectory";
@@ -291,7 +292,7 @@ const ALL_ORG_DETAIL_TABS = [
   { id: "sites", label: "Sites" },
   { id: "structure", label: "Structure" },
   { id: "users", label: "Users" },
-  // PF5 (D06): Saveful Savers only, hidden while NEXT_PUBLIC_SAVERS_ENABLED is off.
+  // PF5 (D06): hidden while both NEXT_PUBLIC_SAVERS_ENABLED and NEXT_PUBLIC_SELL_MORE_ENABLED are off.
   { id: "modules", label: "Plan & modules" },
   { id: "listings", label: "Listings" },
   { id: "collections", label: "Collections" },
@@ -303,7 +304,7 @@ const ALL_ORG_DETAIL_TABS = [
 export type OrgDetailTab = (typeof ALL_ORG_DETAIL_TABS)[number]["id"];
 
 export const ORG_DETAIL_TABS: readonly { id: OrgDetailTab; label: string }[] = ALL_ORG_DETAIL_TABS.filter(
-  (item) => item.id !== "modules" || SAVERS_ENABLED,
+  (item) => item.id !== "modules" || SAVERS_ENABLED || SELL_MORE_ENABLED,
 );
 
 type Overlay = Partial<Pick<AdminOrganisation, "type" | "roles" | "status" | "plan">>;
@@ -1942,8 +1943,8 @@ export function planLabel(plan: OrgPlanId) {
 }
 
 export function parseOrgDetailTab(value: string | null): OrgDetailTab {
-  // Admin-only Savers preview: `?tab=modules` opens by URL although the tab row does not show it (no link to it).
-  if (value === "modules" && SAVERS_ADMIN_ONLY) return "modules";
+  // Admin-only preview of Savers or Sell More: `?tab=modules` opens by URL although the tab row does not show it (no link to it).
+  if (value === "modules" && (SAVERS_ADMIN_ONLY || SELL_MORE_ADMIN_ONLY)) return "modules";
   return ORG_DETAIL_TABS.some((item) => item.id === value) ? (value as OrgDetailTab) : "overview";
 }
 

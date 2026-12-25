@@ -27,6 +27,7 @@ import {
   deskSuffix,
 } from "@/components/savers/deskKit";
 import { feeText, ModulesBySiteTable, ModuleSwitch, OrgSwitchRow } from "@/components/savers/ModulesShared";
+import { TierEditor } from "@/components/sell-more/TierEditor";
 import { SaversError, SaversLoading, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { getSaversError } from "@/lib/savers/errors";
 import { parseMoneyInput } from "@/lib/savers/listingForm";
@@ -54,6 +55,7 @@ import {
   setSiteBillingCode,
   updateOrgModules,
 } from "@/lib/saversApi";
+import { SAVERS_ADMIN_ONLY, SAVERS_ENABLED } from "@/lib/saversFlag";
 import { currencySymbol, formatInZone, formatLocalDate, formatMoneyShort, localDateInZone, percent } from "@/lib/saversFormat";
 import type {
   ModulePriceKey,
@@ -66,7 +68,16 @@ import type {
   SellMoreAgreement,
   SiteId,
 } from "@/lib/saversTypes";
+import { SELL_MORE_MODE } from "@/lib/sellMoreFlag";
+import type { Commission } from "@/lib/sellMoreTypes";
+import { sellMoreCopy } from "@/lib/sell-more/copy";
+import { commissionDraft, commissionText, readCommission, sameCommission, type CommissionDraft, type TierErrors } from "@/lib/sell-more/tiers";
 import { cn } from "@/lib/utils";
+
+/** Flat or tiered terms and their start date (PM5). Off = the terms form of PF5, unchanged. */
+const SELL_MORE_TERMS = SELL_MORE_MODE !== "off";
+/** The tab can be open for Sell More alone; Savers is then not mentioned on it. */
+const SHOW_SAVERS = SAVERS_ENABLED || SAVERS_ADMIN_ONLY || !SELL_MORE_TERMS;
 
 const fieldInput =
   "h-10 w-full rounded-lg border border-gray-200 bg-white px-3 font-saveful text-sm text-gray-900 outline-none focus:border-saveful-green/50 aria-[invalid=true]:border-savers-red";
@@ -222,6 +233,8 @@ type PriceForm = {
   smFee: string;
   smCredited: boolean;
   smCommission: string;
+  /** The same commission as flat or brackets; used instead of `smCommission` while Sell More is on here. */
+  smTiers: CommissionDraft;
   smOnboarding: string;
 };
 
@@ -231,7 +244,16 @@ function currentOrgPrice(prices: OrgPrices, key: ModulePriceKey): number | null 
   return prices.current.items.find((item) => item.priceKey === key && item.siteId == null)?.amountMinor ?? null;
 }
 
-function formFrom(prices: OrgPrices, preview: MonthlyFeePreview, dates: string[]): PriceForm {
+/** The agreed commission: from the agreement's own brackets, the terms in effect, or its flat rate. */
+function agreedCommission(prices: OrgPrices, modules: SaversModules): Commission | null {
+  const sm = prices.current.sellMoreAgreement;
+  if (!sm) return null;
+  if (sm.tiers?.length) return { calc: "TIERED", rateBps: null, tiers: sm.tiers };
+  const current = modules.sellMore.terms?.commission;
+  return current?.calc === "TIERED" ? current : { calc: "FLAT", rateBps: sm.commissionBps, tiers: [] };
+}
+
+function formFrom(prices: OrgPrices, preview: MonthlyFeePreview, dates: string[], modules: SaversModules): PriceForm {
   const sm = prices.current.sellMoreAgreement;
   const commission = prices.current.saversCommissionBps;
   return {
@@ -244,16 +266,20 @@ function formFrom(prices: OrgPrices, preview: MonthlyFeePreview, dates: string[]
     smFee: minorToInput(sm?.monthlyFeeMinor),
     smCredited: sm?.creditAgainstCommission ?? true,
     smCommission: sm ? bpsToPercentText(sm.commissionBps) : "",
+    smTiers: commissionDraft(agreedCommission(prices, modules)),
     smOnboarding: minorToInput(sm?.onboardingFeeMinor),
   };
 }
 
-type PriceErrors = Partial<Record<"CONNECT" | "MFC" | "MFC_CONNECT" | "commission" | "smFee" | "smCommission" | "smOnboarding", string>>;
+type PriceErrors = Partial<Record<"CONNECT" | "MFC" | "MFC_CONNECT" | "commission" | "smFee" | "smCommission" | "smOnboarding", string>> & {
+  smTiers?: TierErrors;
+};
 
 /** The prices POST body without `reason` (only what changed), plus field errors. */
 function buildPriceChange(
   prices: OrgPrices,
   form: PriceForm,
+  agreed: Commission | null,
 ): { body: Omit<OrgPricesRequest, "reason"> | null; errors: PriceErrors } {
   const errors: PriceErrors = {};
   const items: NonNullable<OrgPricesRequest["items"]> = [];
@@ -275,23 +301,30 @@ function buildPriceChange(
   if (form.termsOpen) {
     const fee = parseMoneyInput(form.smFee.trim() || "0");
     const onboarding = parseMoneyInput(form.smOnboarding.trim() || "0");
-    const commissionBps = parsePercentToBps(form.smCommission.trim() || "0");
+    const typed = SELL_MORE_TERMS ? readCommission(form.smTiers) : null;
+    const tiers = typed?.commission?.calc === "TIERED" ? typed.commission.tiers : undefined;
+    // `commissionBps` is still required beside `tiers`, which replace it: the first bracket's rate is sent.
+    const commissionBps = typed
+      ? (typed.commission?.rateBps ?? tiers?.[0]?.rateBps ?? null)
+      : parsePercentToBps(form.smCommission.trim() || "0");
     if (fee == null) errors.smFee = D06_DRAFT.invalidAmount;
     if (onboarding == null) errors.smOnboarding = D06_DRAFT.invalidAmount;
-    if (commissionBps == null) errors.smCommission = D06_DRAFT.invalidPercent;
+    if (typed && !typed.commission) errors.smTiers = typed.errors;
+    else if (commissionBps == null) errors.smCommission = D06_DRAFT.invalidPercent;
     if (fee != null && onboarding != null && commissionBps != null) {
       const next: SellMoreAgreement = {
         monthlyFeeMinor: fee,
         creditAgainstCommission: form.smCredited,
         commissionBps,
         onboardingFeeMinor: onboarding,
+        ...(tiers ? { tiers } : {}),
       };
       const cur = prices.current.sellMoreAgreement;
       const same =
         cur &&
         cur.monthlyFeeMinor === next.monthlyFeeMinor &&
         cur.creditAgainstCommission === next.creditAgainstCommission &&
-        cur.commissionBps === next.commissionBps &&
+        (typed ? sameCommission(typed.commission, agreed) : cur.commissionBps === next.commissionBps) &&
         cur.onboardingFeeMinor === next.onboardingFeeMinor;
       if (!same) sellMoreAgreement = next;
     }
@@ -432,7 +465,7 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
   // Prefill the prices form whenever fresh data arrives (adjusting state during render, not in an effect).
   if (data && formFor !== data) {
     setFormFor(data);
-    setForm(formFrom(data.prices, data.preview, data.dates));
+    setForm(formFrom(data.prices, data.preview, data.dates, data.modules));
     setDraft(EMPTY_DRAFT);
   }
 
@@ -443,7 +476,8 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
 
   const { modules, prices, preview } = data;
   const modulesUpdate = buildModulesUpdate(modules, draft);
-  const priceChange = buildPriceChange(prices, form);
+  const agreed = agreedCommission(prices, modules);
+  const priceChange = buildPriceChange(prices, form, agreed);
   const hasErrors = Object.keys(priceChange.errors).length > 0;
   const dirty = Boolean(modulesUpdate || priceChange.body);
   const setField = (patch: Partial<PriceForm>) => setForm({ ...form, ...patch });
@@ -530,7 +564,7 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
   };
 
   const reset = () => {
-    setForm(formFrom(prices, preview, data.dates));
+    setForm(formFrom(prices, preview, data.dates, modules));
     setDraft(EMPTY_DRAFT);
   };
 
@@ -560,6 +594,8 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
         modules={modules}
         prices={prices}
         draft={draft}
+        agreed={agreed}
+        dates={data.dates}
         form={form}
         errors={priceChange.errors}
         onToggle={(value) => setDraft((d) => setOrgSwitch(modules, d, "SELL_MORE", value))}
@@ -575,12 +611,14 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
             data={modules}
             draft={draft}
             canEdit
+            showSavers={SHOW_SAVERS}
             onOrg={(module, value) => setDraft((d) => setOrgSwitch(modules, d, module, value))}
           />
           <ModulesBySiteTable
             data={modules}
             draft={draft}
             canEdit
+            showSavers={SHOW_SAVERS}
             onSite={(site, module, value) => setDraft((d) => setSiteSwitch(site, d, module, value))}
             siteNote={(site) =>
               Object.entries(site.offFrom ?? {}).map(([module, at]) =>
@@ -667,6 +705,7 @@ function AmountInput({
   suffix,
   prefix,
   error,
+  disabled,
   onChange,
 }: {
   id: string;
@@ -674,6 +713,7 @@ function AmountInput({
   suffix: string;
   prefix?: string;
   error?: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
@@ -684,6 +724,7 @@ function AmountInput({
           id={id}
           inputMode="decimal"
           value={value}
+          disabled={disabled}
           aria-invalid={error ? true : undefined}
           placeholder={D06_DRAFT.priceNotSet}
           onChange={(event) => onChange(event.target.value)}
@@ -742,18 +783,20 @@ function PricesSection({
           ))}
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-[5px]">
-            <label htmlFor="price-commission" className={deskLabel}>
-              {D06.commission}
-            </label>
-            <AmountInput
-              id="price-commission"
-              value={form.commission}
-              suffix={form.commission ? D06.percentSuffix : `${D06.percentSuffix} (${D06_DRAFT.marketRate})`}
-              error={errors.commission}
-              onChange={(value) => onChange({ commission: value })}
-            />
-          </div>
+          {SHOW_SAVERS ? (
+            <div className="flex min-w-0 flex-col gap-[5px]">
+              <label htmlFor="price-commission" className={deskLabel}>
+                {D06.commission}
+              </label>
+              <AmountInput
+                id="price-commission"
+                value={form.commission}
+                suffix={form.commission ? D06.percentSuffix : `${D06.percentSuffix} (${D06_DRAFT.marketRate})`}
+                error={errors.commission}
+                onChange={(value) => onChange({ commission: value })}
+              />
+            </div>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-[5px]">
             <label htmlFor="price-from" className={deskLabel}>
               {D06.appliesFrom}
@@ -812,10 +855,12 @@ function MonthlyFeeSection({ preview, prices }: { preview: MonthlyFeePreview; pr
               {lineText(group.priceKey, group.count, feeText(group.feeMinor, preview.currency, D06_DRAFT.priceNotSet))}
             </li>
           ))}
-          <li className="flex justify-between gap-3 font-saveful">
-            <span>{D06.lineSavers(saversSites)}</span>
-            <span className="font-saveful-semibold">{rate != null ? D06.ofSales(percent(rate / 100)) : D06_DRAFT.marketRate}</span>
-          </li>
+          {SHOW_SAVERS ? (
+            <li className="flex justify-between gap-3 font-saveful">
+              <span>{D06.lineSavers(saversSites)}</span>
+              <span className="font-saveful-semibold">{rate != null ? D06.ofSales(percent(rate / 100)) : D06_DRAFT.marketRate}</span>
+            </li>
+          ) : null}
         </ul>
       </div>
     </DeskSection>
@@ -826,6 +871,8 @@ function SellMoreSection({
   modules,
   prices,
   draft,
+  agreed,
+  dates,
   form,
   errors,
   onToggle,
@@ -834,6 +881,8 @@ function SellMoreSection({
   modules: SaversModules;
   prices: OrgPrices;
   draft: ModulesDraft;
+  agreed: Commission | null;
+  dates: string[];
   form: PriceForm;
   errors: PriceErrors;
   onToggle: (value: boolean) => void;
@@ -846,10 +895,13 @@ function SellMoreSection({
     ? D06.sellMoreAgreed(
         formatMoneyShort(sm.monthlyFeeMinor, currency),
         sm.creditAgainstCommission,
-        percent(sm.commissionBps / 100),
+        agreed?.calc === "TIERED" ? commissionText(agreed, currency) : percent(sm.commissionBps / 100),
         formatMoneyShort(sm.onboardingFeeMinor, currency),
       )
     : D06_DRAFT.sellMoreNoTerms;
+  const scheduled = SELL_MORE_TERMS
+    ? [...new Set((prices.scheduled.sellMoreAgreements ?? []).map((item) => String(item.effectiveFrom).slice(0, 10)))]
+    : [];
   return (
     <div className="rounded-xl border border-sell-more-border bg-sell-more-tint px-3.5 py-3">
       <div className="flex items-center gap-3">
@@ -859,8 +911,14 @@ function SellMoreSection({
         <div className="min-w-0 flex-1">
           <p className="font-saveful-bold text-sm text-gray-900">{D06.sellMoreTitle}</p>
           <p className="mt-0.5 font-saveful text-xs text-gray-600">{text}</p>
+          {scheduled.map((date) => (
+            <p key={date} className="mt-0.5 font-saveful text-xs text-gray-600">
+              {sellMoreCopy.modules.termsScheduled(formatLocalDate(date))}
+            </p>
+          ))}
           <button
             type="button"
+            aria-expanded={form.termsOpen}
             onClick={() => onChange({ termsOpen: !form.termsOpen })}
             className="mt-1 font-saveful-semibold text-xs text-sell-more hover:underline"
           >
@@ -882,13 +940,24 @@ function SellMoreSection({
             <label htmlFor="sm-commission" className={deskLabel}>
               {D06_DRAFT.termsCommission}
             </label>
-            <AmountInput
-              id="sm-commission"
-              value={form.smCommission}
-              suffix={D06.percentSuffix}
-              error={errors.smCommission}
-              onChange={(v) => onChange({ smCommission: v })}
-            />
+            {SELL_MORE_TERMS ? (
+              <AmountInput
+                id="sm-commission"
+                value={form.smTiers.rate}
+                suffix={D06.percentSuffix}
+                disabled={form.smTiers.tiered}
+                error={errors.smTiers?.rate}
+                onChange={(rate) => onChange({ smTiers: { ...form.smTiers, rate } })}
+              />
+            ) : (
+              <AmountInput
+                id="sm-commission"
+                value={form.smCommission}
+                suffix={D06.percentSuffix}
+                error={errors.smCommission}
+                onChange={(v) => onChange({ smCommission: v })}
+              />
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="sm-onboarding" className={deskLabel}>
@@ -912,6 +981,39 @@ function SellMoreSection({
             />
             {D06_DRAFT.termsCredited}
           </label>
+          {SELL_MORE_TERMS ? (
+            <>
+              <div className="rounded-[10px] border border-[#E6E2DA] bg-white px-3 py-2.5 sm:col-span-4">
+                <TierEditor
+                  value={form.smTiers}
+                  currency={currency}
+                  errors={errors.smTiers}
+                  onChange={(smTiers) => onChange({ smTiers })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <label htmlFor="sm-from" className={deskLabel}>
+                  {sellMoreCopy.modules.termsFrom}
+                </label>
+                <div className={cn(deskBox, "relative")}>
+                  <select
+                    id="sm-from"
+                    value={form.effectiveFrom}
+                    onChange={(event) => onChange({ effectiveFrom: event.target.value })}
+                    className={cn(deskInput, "cursor-pointer appearance-none pr-6")}
+                  >
+                    {dates.map((date) => (
+                      <option key={date} value={date}>
+                        {formatLocalDate(date)}
+                      </option>
+                    ))}
+                  </select>
+                  <DeskIcon name="calendar" className="pointer-events-none absolute right-2.5 text-[#77727A]" />
+                </div>
+                <p className="font-saveful text-xs text-gray-600">{sellMoreCopy.modules.termsFromHint}</p>
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

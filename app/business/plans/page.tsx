@@ -5,6 +5,7 @@ import { Check, ClipboardList, CreditCard, Layers, MapPin, Sparkles, Store, Tren
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { EnterpriseConsultModal } from "@/components/business/EnterpriseConsultForm";
 import { ModuleBillingPanel } from "@/components/business/ModuleBillingPanel";
+import { AskForSellMoreCard } from "@/components/sell-more/AskForSellMore";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
@@ -24,6 +25,7 @@ import { useBusinessSession } from "@/lib/businessAuth";
 import { parseLiveSiteId } from "@/lib/businessHqSite";
 import { useEntitlements } from "@/lib/businessBilling";
 import { SAVERS_ENABLED } from "@/lib/moduleBilling";
+import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import {
   ANNUAL_PILL,
   COMPLETE_LIST_HEADING,
@@ -422,6 +424,8 @@ function PlansInner() {
               {MULTI_SITE_SUCCESS_BANNER}
             </p>
           ) : null}
+
+          {SELL_MORE_ENABLED && canManage && !loading ? <AskForSellMoreCard sites={locationCount} /> : null}
 
           {SAVERS_ENABLED && entitlements && !loading ? (
             <ModuleBillingPanel

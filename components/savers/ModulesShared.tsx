@@ -73,14 +73,17 @@ export function OrgSwitchRow({
   draft,
   canEdit,
   onOrg,
+  showSavers = true,
 }: {
   data: SaversModules;
   draft: ModulesDraft;
   canEdit: boolean;
   onOrg: (module: ModuleKey, value: boolean) => void;
+  /** False only while Savers is off in this portal and the page is open for Sell More. */
+  showSavers?: boolean;
 }) {
   const items: { module: ModuleKey; label: string }[] = [
-    { module: "SAVERS", label: MODULES_TABLE.orgSavers },
+    ...(showSavers ? [{ module: "SAVERS" as const, label: MODULES_TABLE.orgSavers }] : []),
     { module: "CONNECT", label: MODULES_TABLE.orgConnect },
     { module: "MFC", label: MODULES_TABLE.orgMfc },
   ];
@@ -126,6 +129,7 @@ export function ModulesBySiteTable({
   onSite,
   extraColumn,
   siteNote,
+  showSavers = true,
 }: {
   data: SaversModules;
   draft: ModulesDraft;
@@ -133,9 +137,13 @@ export function ModulesBySiteTable({
   onSite: (site: ModulesSite, module: SiteModule, value: boolean) => void;
   extraColumn?: ExtraColumn;
   siteNote?: (site: ModulesSite) => ReactNode;
+  /** False only while Savers is off in this portal and the page is open for Sell More. */
+  showSavers?: boolean;
 }) {
+  const shown = showSavers ? SITE_MODULES : SITE_MODULES.filter((module) => module !== "SAVERS");
   // Design widths (30/17/17/18/18); the extra column takes its share from the site name.
-  const widths = extraColumn ? ["18%", "14%", "17%", "17%", "17%", "17%"] : ["30%", "17%", "17%", "18%", "18%"];
+  const all = extraColumn ? ["18%", "14%", "17%", "17%", "17%", "17%"] : ["30%", "17%", "17%", "18%", "18%"];
+  const widths = showSavers ? all : all.filter((_, index) => index !== (extraColumn ? 2 : 1));
   const { total, note } = totalText(data);
   return (
     <div className="overflow-x-auto">
@@ -149,7 +157,7 @@ export function ModulesBySiteTable({
           <tr>
             <th className={deskTh("left")}>{MODULES_TABLE.site}</th>
             {extraColumn ? <th className={deskTh("left")}>{extraColumn.header}</th> : null}
-            {SITE_MODULES.map((module) => (
+            {shown.map((module) => (
               <th key={module} className={deskTh("center")}>
                 {MODULE_LABEL[module]}
               </th>
@@ -165,7 +173,7 @@ export function ModulesBySiteTable({
                 {siteNote ? siteNote(site) : null}
               </td>
               {extraColumn ? <td className={deskTd("left")}>{extraColumn.render(site)}</td> : null}
-              {SITE_MODULES.map((module) => {
+              {shown.map((module) => {
                 const on = siteValue(site, draft, module);
                 return (
                   <td key={module} className={deskTd("center")}>
@@ -187,7 +195,7 @@ export function ModulesBySiteTable({
           <tr data-testid="modules-row">
             <td className={cn(deskTd(), "font-saveful-bold text-saveful-green")}>{MODULES_TABLE.allSites(data.sites.length)}</td>
             {extraColumn ? <td className={deskTd()} /> : null}
-            {SITE_MODULES.map((module) => (
+            {shown.map((module) => (
               <td key={module} className={cn(deskTd("center"), "font-saveful-bold")}>
                 {MODULES_TABLE.on(countOn(data, draft, module))}
               </td>
@@ -204,21 +212,22 @@ export function ModulesBySiteTable({
 }
 
 /** The Excel sheet for the table as shown: one row per table row (sites, then "All sites"). */
-export function modulesExcelSheet(data: SaversModules, draft: ModulesDraft): ExcelSheet {
+export function modulesExcelSheet(data: SaversModules, draft: ModulesDraft, showSavers = true): ExcelSheet {
+  const shown = showSavers ? SITE_MODULES : SITE_MODULES.filter((module) => module !== "SAVERS");
   const onOff = (on: boolean) => (on ? MODULES_TABLE.onLabel : D07_DRAFT.off);
   const { total, note } = totalText(data);
   return {
     name: D07_DRAFT.excelSheet,
-    header: [MODULES_TABLE.site, MODULES_TABLE.savers, MODULES_TABLE.connect, MODULES_TABLE.mfc, MODULES_TABLE.monthly],
+    header: [MODULES_TABLE.site, ...shown.map((module) => MODULE_LABEL[module]), MODULES_TABLE.monthly],
     rows: [
       ...data.sites.map((site) => [
         site.name,
-        ...SITE_MODULES.map((module) => onOff(siteValue(site, draft, module))),
+        ...shown.map((module) => onOff(siteValue(site, draft, module))),
         feeText(site.monthlyFeeMinor, data.currency),
       ]),
       [
         MODULES_TABLE.allSites(data.sites.length),
-        ...SITE_MODULES.map((module) => MODULES_TABLE.on(countOn(data, draft, module))),
+        ...shown.map((module) => MODULES_TABLE.on(countOn(data, draft, module))),
         note ? `${total} (${note})` : total,
       ],
     ],

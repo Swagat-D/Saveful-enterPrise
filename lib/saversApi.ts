@@ -324,8 +324,17 @@ export const insightsExportPath = (section: InsightsExportSection, query: Insigh
 
 // ─── B.8 Modules (D07) and module billing (S16) ────────────────────────────────────────────────────
 
-export const getModules = () => shared.get<SaversModules>("/savers/modules");
-export const updateModules = (body: UpdateModulesRequest) => shared.put<SaversModules>("/savers/modules", body);
+/** The sites-only subtotal comes with svforb SG1. Its name isn't settled yet, so the likely ones are read here only. */
+function withSitesSubtotal(raw: SaversModules): SaversModules {
+  const more = raw as SaversModules & Record<string, unknown>;
+  const value = [more.sitesMonthlyFeeMinor, more.sitesFeeMinor, more.sitesSubtotalMinor, more.sitesTotalMinor].find(
+    (item): item is number => typeof item === "number",
+  );
+  return value === undefined ? raw : { ...raw, sitesMonthlyFeeMinor: value };
+}
+export const getModules = () => shared.get<SaversModules>("/savers/modules").then(withSitesSubtotal);
+export const updateModules = (body: UpdateModulesRequest) =>
+  shared.put<SaversModules>("/savers/modules", body).then(withSitesSubtotal);
 export const switchToModuleBilling = (body: ModuleBillingSwitchRequest) =>
   post<ModuleBillingSwitchResponse>("/billing/modules/switch", body);
 

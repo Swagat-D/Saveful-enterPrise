@@ -40,6 +40,8 @@ export const D07 = {
   sitesOf: (on: number, total: number) => `${on} of ${total} sites`,
   perSite: (price: string) => `${price} per site`,
   perSiteWithMfc: (price: string, both: string) => `${price} per site, ${both} with MFC`,
+  /** Under the fee when the API sends the sites-only subtotal (SG1). */
+  feeSplit: (sites: string, sellMore: string) => `${sites} sites + ${sellMore} Sell More`,
   sellMoreTitle: "Sell More",
   sellMoreLead: "Organisation-wide: any site can list stock or buy.",
   sellMoreFee: (fee: string) => `${fee} a month.`,

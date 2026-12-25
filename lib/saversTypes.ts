@@ -10,6 +10,8 @@
  * dates without time are `YYYY-MM-DD`; local times are `HH:mm`.
  */
 
+import type { CommissionTier, FeeTerms } from "@/lib/sellMoreTypes";
+
 // ─── §A conventions ────────────────────────────────────────────────────────────────────────────────
 
 export type IsoDateTime = string;
@@ -858,9 +860,20 @@ export type SaversModules = {
   timezone: TimeZone;
   org: Record<ModuleKey, boolean>;
   sites: ModulesSite[];
-  sellMore: { enabled: boolean; monthlyFeeMinor: number | null };
+  /** `terms`, `termsActive` and `startsOn` come with Sell More (sell-more/CONTRACT B.11); null while it has no terms. */
+  sellMore: {
+    enabled: boolean;
+    monthlyFeeMinor: number | null;
+    terms?: FeeTerms | null;
+    /** False until the market's launch rate is switched on. */
+    termsActive?: boolean;
+    /** Local date the first monthly fee can start. */
+    startsOn?: LocalDate | null;
+  };
   prices: Record<ModulePriceKey | "SELL_MORE", number | null>;
   monthlyFeeMinor: number | null;
+  /** The sites' part of `monthlyFeeMinor`, without Sell More (svforb SG1, field name still open: read in `saversApi`). */
+  sitesMonthlyFeeMinor?: number | null;
   monthlyFeeFrom: LocalDate;
   complete: boolean;
   /** Under MODULES, after a paid module was switched on. */
@@ -1251,6 +1264,8 @@ export type SellMoreAgreement = {
   creditAgainstCommission: boolean;
   commissionBps: number;
   onboardingFeeMinor: number;
+  /** Tiered commission; replaces `commissionBps` when sent (sell-more/CONTRACT B.11). */
+  tiers?: CommissionTier[];
 };
 export type OrgPriceItem = {
   priceKey: PriceKey;
@@ -1298,6 +1313,8 @@ export type MonthlyFeePreview = {
   current: MonthlyFeeLines;
   next: MonthlyFeeLines;
   changeMinor: number | null;
+  /** Sell More terms on the admin preview (sell-more/CONTRACT B.11). */
+  sellMore?: Omit<SaversModules["sellMore"], "monthlyFeeMinor">;
 };
 
 export type SiteBillingCodeRequest = AdminReason & { billingCode: string | null };

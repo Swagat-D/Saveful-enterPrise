@@ -113,6 +113,53 @@ export const sellMoreCopy = {
     people: "People",
   },
 
+  /** D07 and D06: switching Sell More, and its terms. */
+  modules: {
+    bannerBody: "Sell More works for the whole organisation. Prices for your sites are set by Saveful.",
+    monthlyFee: (fee: string) => `${fee} a month, credited against`,
+    noMonthlyFee: "No monthly fee,",
+    onTitle: "Sell More will be switched on when you save",
+    onNoCharge: "Nothing is charged today.",
+    onFee: (fee: string, date: string) =>
+      `The ${fee} monthly fee can start on ${date} at the earliest, and only once Saveful has approved you to sell.`,
+    onFeeNoDate: (fee: string) => `The ${fee} monthly fee starts only once Saveful has approved you to sell.`,
+    onNoFee: "There is no monthly fee.",
+    onCommission: (rate: string) => `Commission is ${rate} of goods sold, charged when a buyer confirms delivery. Buyers pay nothing.`,
+    offTitle: "Sell More will be switched off when you save",
+    offBody: "Your live listings are paused and your people can’t list stock. Orders that are already confirmed continue.",
+    offChecking: "Checking your live listings…",
+    offNone: "You have no live listings.",
+    offCount: (n: number) => (n === 1 ? "1 live listing will be paused:" : `${n} live listings will be paused:`),
+    offMore: (n: number) => `and ${n} more`,
+    termsFrom: "Sell More terms apply from",
+    termsFromHint: "Saved together with the prices, so they start on the same date.",
+    termsScheduled: (date: string) => `New terms start on ${date}`,
+    invoiced: "Invoiced monthly",
+  },
+
+  /** Single-site businesses ask Saveful for the module; it is sent as a normal enquiry. */
+  ask: {
+    title: "Sell surplus stock to other businesses",
+    body: "Sell More is a marketplace for verified food businesses. Buying is free. To sell, ask Saveful to switch it on.",
+    button: "Ask Saveful to switch on Sell More",
+    dialogBody: "We’ll use the details of your account. Someone from Saveful will contact you.",
+    name: "Your name",
+    business: "Business",
+    mobile: "Mobile*",
+    mobileMissing: "Enter a mobile number so Saveful can reach you.",
+    when: "When can we call you?*",
+    windows: { ASAP: "As soon as possible", MORNING: "Morning", AFTERNOON: "Afternoon", ANY_TIME: "Any time" } as Record<string, string>,
+    note: "Anything you’d like us to know? (optional)",
+    send: "Send request",
+    sending: "Sending…",
+    sentTitle: "Request sent",
+    sentBody: "Saveful has your request and will contact you. You can set up your business for Sell More in the meantime.",
+    failed: "We couldn’t send your request. Please try again. What you typed is still here.",
+    done: "Done",
+    message: (sites: number | null) =>
+      `Request to switch on the Sell More module (sent from the portal).${sites ? ` Number of sites: ${sites}.` : ""}`,
+  },
+
   /** Pages that stand in for a screen the person can’t use. */
   gate: {
     unavailableTitle: "Sell More isn’t available for your account",

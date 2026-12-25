@@ -25,12 +25,14 @@ import {
   MODULE_LABEL,
   OrgSwitchRow,
 } from "@/components/savers/ModulesShared";
+import { SellMoreSwitchNotice, sellMoreModuleText } from "@/components/sell-more/ModuleSwitchNotice";
 import { useSession } from "@/lib/auth";
 import { getSaversError } from "@/lib/savers/errors";
 import {
   buildModulesUpdate,
   countOn,
   EMPTY_DRAFT,
+  orgValue,
   saversSwitchedOff,
   setOrgSwitch,
   setSiteSwitch,
@@ -39,11 +41,17 @@ import {
 import { D07, D07_DRAFT, MODULES_TABLE, S16 } from "@/lib/savers/modulesCopy";
 import { getModules, updateModules } from "@/lib/saversApi";
 import { downloadSaversExcel } from "@/lib/saversExcel";
+import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { formatInZone, formatLocalDate, formatMoneyShort } from "@/lib/saversFormat";
 import type { ModulesSite, SaversModules } from "@/lib/saversTypes";
+import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
+import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { cn } from "@/lib/utils";
 
 type Access = "edit" | "view" | "none";
+
+/** The page can be open for Sell More alone; Savers is then not mentioned on it. */
+const SHOW_SAVERS = SAVERS_ENABLED || !SELL_MORE_ENABLED;
 
 function accessFor(user: ReturnType<typeof useSession>): Access {
   if (!user) return "none";
@@ -160,7 +168,7 @@ export function SitesModulesScreen() {
         </span>
         <div className="flex min-w-0 flex-col gap-[3px]">
           <p className="font-saveful-bold text-sm leading-[1.3] text-white">{D07.bannerTitle}</p>
-          <p className="font-saveful text-xs leading-[1.3] text-[#DDEBE2]">{D07.bannerBody}</p>
+          <p className="font-saveful text-xs leading-[1.3] text-[#DDEBE2]">{SHOW_SAVERS ? D07.bannerBody : sellMoreCopy.modules.bannerBody}</p>
         </div>
       </div>
 
@@ -185,13 +193,22 @@ export function SitesModulesScreen() {
       {data ? (
         <>
           <SummaryCards data={data} draft={draft} />
-          <SellMoreCard data={data} />
+          <SellMoreCard
+            data={data}
+            draft={draft}
+            onToggle={
+              SELL_MORE_ENABLED && canEdit
+                ? (value) => setDraft((d) => setOrgSwitch(data, d, "SELL_MORE", value))
+                : undefined
+            }
+          />
+          {draft.org.SELL_MORE !== undefined ? <SellMoreSwitchNotice data={data} turningOn={draft.org.SELL_MORE} /> : null}
           <DeskSection
             title={MODULES_TABLE.title}
             action={
               <button
                 type="button"
-                onClick={() => downloadSaversExcel(D07_DRAFT.excelFile, [modulesExcelSheet(data, draft)])}
+                onClick={() => downloadSaversExcel(D07_DRAFT.excelFile, [modulesExcelSheet(data, draft, SHOW_SAVERS)])}
                 className={cn(deskSectionLink, "hover:underline")}
               >
                 {D07.downloadExcel}
@@ -203,12 +220,14 @@ export function SitesModulesScreen() {
                 data={data}
                 draft={draft}
                 canEdit={canEdit}
+                showSavers={SHOW_SAVERS}
                 onOrg={(module, value) => setDraft((d) => setOrgSwitch(data, d, module, value))}
               />
               <ModulesBySiteTable
                 data={data}
                 draft={draft}
                 canEdit={canEdit}
+                showSavers={SHOW_SAVERS}
                 onSite={(site, module, value) => setDraft((d) => setSiteSwitch(site, d, module, value))}
                 siteNote={(site) => (
                   <OffFromNote site={site} data={data} canEdit={canEdit} busy={saving} onKeep={keepIt} />
@@ -292,12 +311,16 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
   const total = data.sites.length;
   const sellMoreFee =
     data.sellMore.enabled && data.sellMore.monthlyFeeMinor ? formatMoneyShort(data.sellMore.monthlyFeeMinor, data.currency) : null;
-  const feeSub = [D07_DRAFT.feesFrom(formatLocalDate(data.monthlyFeeFrom)), sellMoreFee ? D07_DRAFT.inclSellMore(sellMoreFee) : null]
-    .filter(Boolean)
-    .join(" · ");
+  // "$882 sites + $99 Sell More" needs the API's sites-only subtotal; it is never worked out here.
+  const split = sellMoreFee && data.sitesMonthlyFeeMinor != null;
+  const feeSub = split
+    ? D07.feeSplit(formatMoneyShort(data.sitesMonthlyFeeMinor ?? 0, data.currency), sellMoreFee)
+    : [D07_DRAFT.feesFrom(formatLocalDate(data.monthlyFeeFrom)), sellMoreFee ? D07_DRAFT.inclSellMore(sellMoreFee) : null]
+        .filter(Boolean)
+        .join(" · ");
   const price = (minor: number | null) => feeText(minor, data.currency);
   return (
-    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+    <div className={cn("grid grid-cols-1 gap-2.5 sm:grid-cols-2", SHOW_SAVERS ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       <SummaryCard
         label={D07.monthlyFee}
         value={<span data-testid="d07-monthly-fee">{feeText(data.monthlyFeeMinor, data.currency)}</span>}
@@ -305,12 +328,14 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
         tint="bg-[#F1EAF8] text-[#4B2176]"
         icon="card"
       />
-      <SummaryCard
-        label={D07.saversCard}
-        value={D07.sitesOf(countOn(data, draft, "SAVERS"), total)}
-        tint="bg-savers-blue-tint text-savers-blue"
-        icon="bag"
-      />
+      {SHOW_SAVERS ? (
+        <SummaryCard
+          label={D07.saversCard}
+          value={D07.sitesOf(countOn(data, draft, "SAVERS"), total)}
+          tint="bg-savers-blue-tint text-savers-blue"
+          icon="bag"
+        />
+      ) : null}
       <SummaryCard
         label={D07.connectCard}
         value={D07.sitesOf(countOn(data, draft, "CONNECT"), total)}
@@ -335,13 +360,26 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
   );
 }
 
-/** Sell More: read-only here (organisation-wide, agreed with Saveful); "On"/"Off" as returned. */
-function SellMoreCard({ data }: { data: SaversModules }) {
+/**
+ * Sell More, organisation-wide. The Super Admin switches it here once Sell More is on in this portal (`onToggle`);
+ * otherwise, and for viewers, the switch shows the saved value and can't be changed.
+ */
+function SellMoreCard({
+  data,
+  draft,
+  onToggle,
+}: {
+  data: SaversModules;
+  draft: ModulesDraft;
+  onToggle?: (value: boolean) => void;
+}) {
   const fee = data.sellMore.enabled && data.sellMore.monthlyFeeMinor ? data.sellMore.monthlyFeeMinor : data.prices.SELL_MORE;
-  const text = [D07.sellMoreLead, fee != null ? D07.sellMoreFee(formatMoneyShort(fee, data.currency)) : null, D07.sellMoreTail]
-    .filter(Boolean)
-    .join(" ");
-  const on = data.sellMore.enabled;
+  const text = data.sellMore.terms
+    ? sellMoreModuleText(data.sellMore.terms)
+    : [D07.sellMoreLead, fee != null ? D07.sellMoreFee(formatMoneyShort(fee, data.currency)) : null, D07.sellMoreTail]
+        .filter(Boolean)
+        .join(" ");
+  const on = onToggle ? orgValue(data, draft, "SELL_MORE") : data.sellMore.enabled;
   return (
     <div className="flex items-center gap-3 rounded-[12px] border border-sell-more-border bg-sell-more-tint px-3.5 py-3">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-sell-more">
@@ -354,7 +392,11 @@ function SellMoreCard({ data }: { data: SaversModules }) {
       <span className="font-saveful-semibold text-xs text-gray-900" data-testid="sell-more-state">
         {on ? MODULES_TABLE.onLabel : D07_DRAFT.off}
       </span>
-      <ModuleSwitch checked={on} label={`${D07.sellMoreTitle}: ${D07_DRAFT.sellMoreReadOnly}`} disabled />
+      {onToggle ? (
+        <ModuleSwitch checked={on} label={D07_DRAFT.orgSwitchLabel(D07.sellMoreTitle)} onChange={onToggle} />
+      ) : (
+        <ModuleSwitch checked={on} label={`${D07.sellMoreTitle}: ${D07_DRAFT.sellMoreReadOnly}`} disabled />
+      )}
     </div>
   );
 }
