@@ -19,7 +19,7 @@ function read<T extends object>(key: string, initial: T): T {
 }
 
 export function useDraft<T extends object>(key: string, initial: T) {
-  const [base] = useState(initial);
+  const [base, setBase] = useState(initial);
   const [value, setValue] = useState<T>(() => read(key, initial));
   const dirty = JSON.stringify(value) !== JSON.stringify(base);
 
@@ -41,5 +41,26 @@ export function useDraft<T extends object>(key: string, initial: T) {
       // Nothing was stored.
     }
   }, [key]);
-  return { value, setValue, patch, dirty, clear };
+  /** These values are saved now. What was typed after they were sent stays, and still counts as a change. */
+  const settle = useCallback((saved: T) => setBase(saved), []);
+  /** The record as saved, dropping what was typed. */
+  const reset = useCallback((next: T) => {
+    setBase(next);
+    setValue(next);
+  }, []);
+  /** Someone else changed the record: take their values, keep the fields changed here. */
+  const rebase = useCallback(
+    (next: T) => {
+      setValue((current) => {
+        const merged = { ...next };
+        for (const field of Object.keys(next) as (keyof T)[]) {
+          if (JSON.stringify(current[field]) !== JSON.stringify(base[field])) merged[field] = current[field];
+        }
+        return merged;
+      });
+      setBase(next);
+    },
+    [base],
+  );
+  return { value, setValue, patch, dirty, clear, settle, reset, rebase };
 }

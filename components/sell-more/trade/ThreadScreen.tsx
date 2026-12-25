@@ -18,6 +18,7 @@ import {
   SmButton,
   SmEmpty,
   SmField,
+  SmLink,
   SmNotice,
   SmPage,
   SmPill,
@@ -41,10 +42,12 @@ const PAGE = 20;
 export function ThreadScreen({ id }: { id: string }) {
   const ws = useSellMore();
   const params = useSearchParams();
-  const seller = params.get("side") === "seller" || (!params.get("side") && ws.sells && !ws.buys);
   const state = useLoad(ws.setup ? `thread-${id}` : null, () => getThread(id));
   usePolling(() => void state.reload(), 15000, state.data !== null);
   const thread = state.data;
+  // The server says which side this business is on; until it answers, the address or the workspace does.
+  const asked = params.get("side");
+  const seller = thread?.role ? thread.role === "SELLER" : asked === "seller" || (!asked && ws.sells && !ws.buys);
   const list = ws.href(seller ? "/enquiries?tab=questions" : "/offers?tab=questions");
 
   // Reading it is what marks it read. A failure changes nothing the reader can see, so it isn't shown.
@@ -64,7 +67,22 @@ export function ThreadScreen({ id }: { id: string }) {
       ]}
       title={thread?.title ?? T.title}
       subtitle={thread ? <PartyLine party={thread.other} /> : null}
-      actions={thread ? <SmPill tone="grey">{thread.kind === "ORDER" ? T.orderMessages : T.question}</SmPill> : null}
+      actions={
+        thread ? (
+          <>
+            <SmPill tone="grey">{thread.kind === "ORDER" ? T.orderMessages : T.question}</SmPill>
+            {thread.orderId ? (
+              <SmLink small variant="outline" href={ws.href(`/${seller ? "orders" : "purchases"}/${encodeURIComponent(thread.orderId)}`)}>
+                {sellMoreCopy.offers.seeOrder}
+              </SmLink>
+            ) : thread.listingId ? (
+              <SmLink small variant="outline" href={ws.href(`/${seller ? "listings" : "market"}/${encodeURIComponent(thread.listingId)}`)}>
+                {sellMoreCopy.offers.seeListing}
+              </SmLink>
+            ) : null}
+          </>
+        ) : null
+      }
     >
       <SellMoreGate need="trade">
         <Loaded state={state} back={{ href: list, label: sellMoreCopy.back }}>
@@ -111,7 +129,7 @@ function Conversation({ thread, reload }: { thread: Thread; reload: () => Promis
     if (!first) return;
     void history.run("earlier", first.id, () => getThread(thread.id, { before: first.id }), {
       onDone: (page) => {
-        if (page.messages.length === 0) setNoMore(true);
+        if (page.messages.length === 0 || page.hasMore === false) setNoMore(true);
         setOlder((list) => {
           const ids = new Set(list.map((message) => message.id));
           return [...page.messages.filter((message) => !ids.has(message.id)), ...list];
@@ -123,7 +141,7 @@ function Conversation({ thread, reload }: { thread: Thread; reload: () => Promis
   return (
     <section aria-label={T.title} className={cn(card, "flex flex-col overflow-hidden")}>
       <div className="flex max-h-[min(60vh,620px)] min-h-[220px] flex-col gap-3 overflow-y-auto px-4 py-4" tabIndex={0} role="log" aria-label={T.title}>
-        {!noMore && thread.messages.length >= PAGE ? (
+        {!noMore && (thread.hasMore ?? thread.messages.length >= PAGE) ? (
           <div className="flex flex-col items-center gap-1">
             <button type="button" disabled={history.busy !== null} onClick={earlier} className={textLink}>
               {T.earlier}

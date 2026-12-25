@@ -10,6 +10,7 @@ import { FileText, MessageSquare } from "lucide-react";
 import { card, INK, MUTED } from "@/components/savers/dashboard/kit";
 import { usePolling } from "@/components/savers/ui";
 import { BuyerOrderActions } from "@/components/sell-more/buy/BuyerOrderActions";
+import { SellerOrderActions } from "@/components/sell-more/sell/SellerOrderActions";
 import { SellMoreGate } from "@/components/sell-more/Gate";
 import {
   ActionError,
@@ -29,7 +30,7 @@ import {
   useDone,
 } from "@/components/sell-more/kit";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
-import { useOpenDocument } from "@/components/sell-more/trade/Documents";
+import { DocumentList, useOpenDocument } from "@/components/sell-more/trade/Documents";
 import { OrderSteps, orderTone, reasonLabel } from "@/components/sell-more/trade/orderParts";
 import { useAction } from "@/components/sell-more/useAction";
 import { useLoad } from "@/components/sell-more/useLoad";
@@ -123,6 +124,7 @@ export function OrderScreen({ id, side }: { id: string; side: TradeRole }) {
               <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <Facts order={data} buyer={buyer} />
+                  <Handover order={data} />
                   {data.delivery ? <DeliveryReport order={data} /> : null}
                 </div>
                 <div className="flex w-full shrink-0 flex-col gap-3 lg:w-[340px]">
@@ -144,6 +146,7 @@ export function OrderScreen({ id, side }: { id: string; side: TradeRole }) {
 function Facts({ order, buyer }: { order: SellMoreOrder; buyer: boolean }) {
   const { open, opening, error } = useOpenDocument();
   const invoice = order.invoice;
+  const invoiceFile = invoice?.documentId ?? null;
   const money = (minor: number) => formatMoney(minor, order.money.currency);
   return (
     <SmSection title={T.details}>
@@ -166,21 +169,26 @@ function Facts({ order, buyer }: { order: SellMoreOrder; buyer: boolean }) {
             label: order.deliveryMethod === "BUYER_COLLECTS" ? T.deliverySeller : T.deliveryBuyer,
             value: order.deliveryText || (order.agreedFor ? momentText(order.agreedFor, order.siteTimezone) : "–"),
           },
+          order.carrier || order.tracking ? { label: T.carrier, value: [order.carrier, order.tracking].filter(Boolean).join(" · ") } : null,
+          order.note ? { label: buyer ? T.yourNote : T.buyerNote, value: order.note } : null,
+          order.closeReason ? { label: T.closeReason, value: order.closeReason } : null,
           {
             label: T.invoice,
             value: invoice ? (
               <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                 <span>{[invoice.number, invoice.terms].filter(Boolean).join(" · ")}</span>
-                <button
-                  type="button"
-                  disabled={opening !== null}
-                  onClick={() => void open(invoice.documentId)}
-                  className="inline-flex items-center gap-1 rounded-[4px] font-saveful-semibold text-[12px] text-sell-more outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sell-more/40 disabled:opacity-60"
-                >
-                  <FileText className="h-3.5 w-3.5" aria-hidden />
-                  {T.openInvoice}
-                  <span className="sr-only">{sellMoreCopy.newTab}</span>
-                </button>
+                {invoiceFile ? (
+                  <button
+                    type="button"
+                    disabled={opening !== null}
+                    onClick={() => void open(invoiceFile)}
+                    className="inline-flex items-center gap-1 rounded-[4px] font-saveful-semibold text-[12px] text-sell-more outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sell-more/40 disabled:opacity-60"
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden />
+                    {T.openInvoice}
+                    <span className="sr-only">{sellMoreCopy.newTab}</span>
+                  </button>
+                ) : null}
               </span>
             ) : buyer ? (
               <span className={cn("font-saveful text-[12px]", MUTED)}>{T.noInvoice}</span>
@@ -191,6 +199,51 @@ function Facts({ order, buyer }: { order: SellMoreOrder; buyer: boolean }) {
         ]}
       />
       <ActionError error={error} />
+    </SmSection>
+  );
+}
+
+/** Who to call, where the stock is or goes, and its papers. The API sends these only once the order is confirmed. */
+function Handover({ order }: { order: SellMoreOrder }) {
+  const { contact, pickup, deliverTo, documents } = order;
+  const person = contact && (contact.name || contact.phone || contact.email) ? contact : null;
+  if (!person && !pickup && !deliverTo && !documents?.length) return null;
+  const link = "min-w-0 break-all text-sell-more hover:underline";
+  return (
+    <SmSection title={T.handover}>
+      <InfoRows
+        rows={[
+          person
+            ? {
+                label: T.contact,
+                value: (
+                  <span className="flex flex-col items-end gap-0.5">
+                    {person.name ? <span>{person.name}</span> : null}
+                    {person.phone ? (
+                      <a className={link} href={`tel:${person.phone.replace(/[^\d+]/g, "")}`}>
+                        {person.phone}
+                      </a>
+                    ) : null}
+                    {person.email ? (
+                      <a className={link} href={`mailto:${person.email}`}>
+                        {person.email}
+                      </a>
+                    ) : null}
+                  </span>
+                ),
+              }
+            : null,
+          pickup ? { label: T.pickupFrom, value: [pickup.siteName, pickup.address].filter(Boolean).join(", ") } : null,
+          pickup?.times ? { label: T.pickupTimes, value: pickup.times } : null,
+          pickup?.loadingNotes ? { label: sellMoreCopy.buy.loading, value: pickup.loadingNotes } : null,
+          deliverTo ? { label: T.deliverTo, value: [deliverTo.siteName, deliverTo.address].filter(Boolean).join(", ") } : null,
+        ]}
+      />
+      {documents?.length ? (
+        <div className="mt-2">
+          <DocumentList documents={documents} />
+        </div>
+      ) : null}
     </SmSection>
   );
 }
@@ -210,9 +263,9 @@ function DeliveryReport({ order }: { order: SellMoreOrder }) {
     <SmSection title={T.delivery}>
       <InfoRows
         rows={[
-          { label: T.accepted, value: quantity(delivery.acceptedUnits) },
+          { label: T.accepted, value: delivery.accepted?.label ?? quantity(delivery.acceptedUnits) },
           delivery.notAcceptedUnits > 0
-            ? { label: T.notAccepted, value: <span className="text-[#9A4A00]">{quantity(delivery.notAcceptedUnits)}</span> }
+            ? { label: T.notAccepted, value: <span className="text-[#9A4A00]">{delivery.notAccepted?.label ?? quantity(delivery.notAcceptedUnits)}</span> }
             : null,
           delivery.reason ? { label: T.reason, value: reasonLabel(delivery.reason) } : null,
           delivery.details ? { label: T.moreDetails, value: delivery.details } : null,
@@ -271,7 +324,7 @@ function SideActions({ order, buyer, onDone, reload }: OrderActionProps & { buye
         variant="outline"
         className="h-9 w-full"
         icon={<MessageSquare className="h-4 w-4" aria-hidden />}
-        href={ws.href(`/threads/${encodeURIComponent(thread)}`)}
+        href={ws.href(`/threads/${encodeURIComponent(thread)}?side=${buyer ? "buyer" : "seller"}`)}
       >
         {buyer ? T.message : T.messageBuyer}
       </SmLink>
@@ -284,7 +337,7 @@ function SideActions({ order, buyer, onDone, reload }: OrderActionProps & { buye
   ];
   return (
     <section aria-label={sellMoreCopy.nav.label} className={cn(card, "flex flex-col gap-2 p-3.5")}>
-      {buyer ? <BuyerOrderActions order={order} onDone={onDone} reload={reload} /> : null}
+      {buyer ? <BuyerOrderActions order={order} onDone={onDone} reload={reload} /> : <SellerOrderActions order={order} onDone={onDone} reload={reload} />}
       {both}
       {buyer ? <p className={cn("pt-1 text-center font-saveful text-[11.5px] leading-[1.45]", MUTED)}>{T.payDirect}</p> : null}
       {cancelling ? <CancelDialog order={order} onDone={onDone} reload={reload} onClose={() => setCancelling(false)} /> : null}

@@ -8,12 +8,15 @@ import { http, HttpResponse } from "msw";
 import taxonomy from "@/docs/savers/contracts/fixtures/business/taxonomy.json";
 import { SellMoreWorkspaceProvider, type SellMoreWorkspaceProps } from "@/components/sell-more/SellMoreWorkspace";
 import type {
+  Leftover,
+  Lot,
   MarketCard,
   MarketListing,
   Offer,
   Party,
   Quantity,
   SellMoreOrder,
+  SellerListing,
   SellMoreSetup,
   Thread,
 } from "@/lib/sellMoreTypes";
@@ -155,7 +158,7 @@ export const ORDER: SellMoreOrder = {
   recallId: null,
   currency: "AUD",
   siteTimezone: "Australia/Melbourne",
-  actions: ["RECEIVE", "MESSAGE"],
+  actions: ["RECEIVE", "REJECT", "MESSAGE"],
 };
 
 export const OFFER: Offer = {
@@ -171,8 +174,10 @@ export const OFFER: Offer = {
   turn: "BUYER",
   round: 2,
   maxRounds: 3,
-  askingMinor: 1200,
-  currentMinor: 1120,
+  askingMinor: 36000,
+  currentMinor: 33600,
+  askingPriceMinor: 1200,
+  currentPriceMinor: 1120,
   rounds: [
     { by: "BUYER", priceMinor: 1050, totalMinor: 31500, note: null, at: "2026-12-12T01:00:00.000Z" },
     { by: "SELLER", priceMinor: 1120, totalMinor: 33600, note: null, at: "2026-12-12T03:00:00.000Z" },
@@ -192,6 +197,105 @@ export const THREAD: Thread = {
   lastMessage: null,
   messages: [],
   actions: ["REPLY"],
+};
+
+export const BUYER: Party = {
+  hidden: false,
+  name: "Harbour Wholesale",
+  description: "Wholesaler",
+  businessType: "WHOLESALER",
+  suburb: "Port Melbourne",
+  state: "VIC",
+  verified: true,
+};
+
+const none = cartons(0);
+export const LOT: Lot = {
+  id: "lot_1",
+  version: 1,
+  product: LISTING.product,
+  siteId: 1,
+  siteName: "Port Melbourne",
+  locationNote: null,
+  batchNumber: "L2391",
+  foodDateType: "BEST_BEFORE",
+  foodDate: "2027-01-14",
+  conditionNote: null,
+  condition: "GOOD",
+  surplusReason: "PRODUCTION_OVERRUN",
+  unitsPerCarton: 12,
+  cartonsPerPallet: 40,
+  total: cartons(800),
+  listed: none,
+  sold: none,
+  movedOut: none,
+  available: cartons(800),
+  netWeightKg: 9600,
+  documents: [],
+  openListingId: null,
+  actions: ["EDIT", "DELETE", "CREATE_LISTING", "RECALL"],
+};
+
+/** A listing as its seller sees it. */
+export const OWN_LISTING: SellerListing = {
+  id: "own_1",
+  version: 4,
+  status: "LIVE",
+  statusLabel: "Live",
+  step: 4,
+  lot: LOT,
+  product: LOT.product,
+  total: cartons(800),
+  available: cartons(240),
+  held: cartons(160),
+  sold: cartons(400),
+  foodUse: "HUMAN",
+  formats: LISTING.formats,
+  buyersCan: ["BUY_NOW", "OFFER"],
+  minimumOrderMinor: 25000,
+  platformMinimumMinor: 25000,
+  comparison: { type: "NORMAL_WHOLESALE", format: "CARTON", priceMinor: 1800, genuineConfirmed: true },
+  saving: LISTING.saving,
+  youKeep: [{ format: "CARTON", amountMinor: 1080 }],
+  availableFrom: "2026-12-12",
+  availableUntil: "2027-01-10",
+  pickupTimes: { days: ["MON", "TUE", "WED", "THU", "FRI"], from: "06:00", to: "14:00" },
+  deliveryMethods: ["BUYER_COLLECTS"],
+  freightPaidBy: "BUYER",
+  loadingNotes: null,
+  buyerStates: [],
+  hideSellerName: true,
+  hiddenDescription: "Victorian dairy manufacturer",
+  resaleLimits: [],
+  currency: "AUD",
+  commissionText: "10% commission",
+  siteTimezone: "Australia/Melbourne",
+  actions: ["EDIT", "PAUSE", "END", "RECALL"],
+};
+
+export const LEFTOVER: Leftover = {
+  title: "Greek Yoghurt 1 kg",
+  batchNumber: "L2340",
+  endedAt: "2026-12-08T03:00:00.000Z",
+  listed: cartons(800),
+  soldAndDelivered: cartons(640),
+  inOpenOrders: none,
+  cancelledOrReturned: none,
+  leftOver: cartons(160),
+  weightKg: 1920,
+  foodDate: "2027-01-02",
+  foodDateType: "BEST_BEFORE",
+  unitsPerCarton: 12,
+  netWeightKg: 1,
+  siteTimezone: "Australia/Melbourne",
+  resaleLimits: [],
+  options: [
+    { key: "SELL_AGAIN", available: true, reasons: [] },
+    { key: "SAVERS", available: false, reasons: ["Switch on Saveful Savers for a site first."] },
+    { key: "CONNECT", available: true, reasons: [] },
+    { key: "RECORD", available: true, reasons: [] },
+  ],
+  handled: [],
 };
 
 export const paged = <Row,>(rows: Row[]) => ({ rows, pagination: { page: 1, pageSize: 25, total: rows.length, totalPages: 1 } });

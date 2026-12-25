@@ -48,7 +48,18 @@ export type UploadItem = {
   previewUrl: string | null;
 };
 
-export function useUploads({ purpose, max, photosOnly = false }: { purpose: DocumentPurpose; max: number; photosOnly?: boolean }) {
+export function useUploads({
+  purpose,
+  max,
+  photosOnly = false,
+  onUploaded,
+}: {
+  purpose: DocumentPurpose;
+  max: number;
+  photosOnly?: boolean;
+  /** Hands over each finished file and takes it off this list, for a form that keeps its own list of documents. */
+  onUploaded?: (doc: SellMoreDoc) => void;
+}) {
   const [items, setItems] = useState<UploadItem[]>([]);
   /** Names of files that can't be used, from the last choice. */
   const [refused, setRefused] = useState<string[]>([]);
@@ -58,12 +69,24 @@ export function useUploads({ purpose, max, photosOnly = false }: { purpose: Docu
     return () => open.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  const handOver = useRef(onUploaded);
+  useEffect(() => {
+    handOver.current = onUploaded;
+  });
+
   const send = useCallback(
     (item: UploadItem) => {
       const patch = (next: Partial<UploadItem>) =>
         setItems((list) => list.map((row) => (row.key === item.key ? { ...row, ...next } : row)));
       uploadDocument(item.file, purpose, item.kind).then(
-        (doc) => patch({ status: "done", doc, error: null }),
+        (doc) => {
+          if (!handOver.current) {
+            patch({ status: "done", doc, error: null });
+            return;
+          }
+          setItems((list) => list.filter((row) => row.key !== item.key));
+          handOver.current(doc);
+        },
         (err: unknown) => patch({ status: "failed", error: getSellMoreError(err) }),
       );
     },

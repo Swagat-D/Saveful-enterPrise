@@ -26,7 +26,7 @@ type OfferTab = "open" | "closed" | "questions";
 export const offerTone = (status: OfferStatus): SmTone =>
   status === "ACCEPTED" ? "green" : status === "OPEN" ? "purple" : status === "DECLINED" ? "red" : "grey";
 /** The total of the latest round, from the server. */
-export const latestTotal = (offer: Offer): number | null => offer.rounds[offer.rounds.length - 1]?.totalMinor ?? null;
+export const latestTotal = (offer: Offer): number | null => offer.rounds[offer.rounds.length - 1]?.totalMinor ?? offer.currentMinor ?? null;
 
 export function BuyerOffersScreen() {
   const ws = useSellMore();

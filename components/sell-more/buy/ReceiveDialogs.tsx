@@ -17,11 +17,12 @@ import { DELIVERY_REASONS } from "@/components/sell-more/trade/orderParts";
 import { PhotoPicker } from "@/components/sell-more/trade/PhotoPicker";
 import { useUploads, type Uploads } from "@/components/sell-more/trade/useUploads";
 import { useAction } from "@/components/sell-more/useAction";
+import { can } from "@/lib/sell-more/actions";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { isStale, sellMoreErrorMessage } from "@/lib/sell-more/errors";
 import { formatCount, formatWord, momentText, PER_FORMAT } from "@/lib/sell-more/format";
 import { previewReceive, receiveOrder, rejectDelivery } from "@/lib/sellMoreApi";
-import type { DeliveryReason, FormatKey, ReceivePreview, SellMoreOrder } from "@/lib/sellMoreTypes";
+import type { DeliveryReason, FormatKey, ReceivePreview, RejectDeliveryRequest, SellMoreOrder } from "@/lib/sellMoreTypes";
 import { formatMoney } from "@/lib/saversFormat";
 import { cn } from "@/lib/utils";
 
@@ -248,6 +249,11 @@ export function RejectDialog({
   const [tried, setTried] = useState(false);
   const { run, busy, error } = useAction();
   const reason = draft.reason;
+  // Before the seller marks it delivered there is no REJECT action; accepting 0 is then the same thing (R-SM-ORD-08).
+  const send = (body: RejectDeliveryRequest, key: string) =>
+    can(order, "REJECT")
+      ? rejectDelivery(order.id, body, key)
+      : receiveOrder(order.id, { ...body, acceptedQuantity: 0, format: countedIn(order).format }, key);
 
   if (step === "sure" && reason) {
     const body = {
@@ -271,7 +277,7 @@ export function RejectDialog({
               variant="danger"
               busy={busy !== null}
               onClick={() =>
-                void run("reject", body, (key) => rejectDelivery(order.id, body, key), {
+                void run("reject", body, (key) => send(body, key), {
                   onDone,
                   onError: (e) => {
                     if (isStale(e)) void reload();

@@ -92,6 +92,15 @@ export const bigWeightText = (kg: number) => (kg >= 10000 ? `${weightFormat.form
 export const priceText = (minor: number, currency: string) =>
   minor >= 10000 ? formatMoneyShort(minor, currency) : formatMoney(minor, currency);
 
+/** "1,000" or "1000" → 1000; null for anything that isn't a whole number. */
+export function parseCount(text: string): number | null {
+  const t = text.replace(/[,\s]/g, "");
+  return /^\d{1,9}$/.test(t) ? Number(t) : null;
+}
+
+/** M05: the order of the ways to sell. */
+export const FORMAT_ORDER: readonly FormatKey[] = ["CARTON", "PALLET", "WHOLE_LOT", "UNIT"];
+
 export const FORMAT_LABEL: Record<FormatKey, string> = {
   CARTON: "Carton",
   PALLET: "Pallet",

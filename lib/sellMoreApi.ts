@@ -213,7 +213,8 @@ const orderPost =
   (id: PublicId, body: Body, idempotencyKey: string) =>
     post<SellMoreOrder>(`/sell-more/orders/${enc(id)}/${step}`, body, idempotencyKey);
 
-export const confirmOrder = orderPost<{ version: number; agreedFor?: string }>("confirm");
+/** `agreedFrom` and `agreedTo` ("HH:mm") are svforb's (SM7). */
+export const confirmOrder = orderPost<{ version: number; agreedFor?: string; agreedFrom?: string; agreedTo?: string }>("confirm");
 export const declineOrder = orderPost<{ version: number; reason?: string }>("decline");
 export const markCollected = orderPost<{ version: number }>("collected");
 export const markDispatched = orderPost<{ version: number; carrier?: string; tracking?: string }>("dispatched");
@@ -243,6 +244,15 @@ export const sellAgain = (id: PublicId, body: SellAgainRequest, idempotencyKey: 
   post<SellerListing>(leftover(id, "/sell-again"), body, idempotencyKey);
 export const leftoverToSavers = (id: PublicId, body: LeftoverSaversRequest, idempotencyKey: string) =>
   post<{ prefillToken: string; saversListing: unknown }>(leftover(id, "/savers"), body, idempotencyKey);
+/**
+ * Starts the Savers listing with the details of the leftover stock. The contract says the answer "opens B06", not how;
+ * the web form opens saved drafts, so the draft is made here with the token that ties it to this stock (svforb SM9 takes
+ * `prefillToken` on `POST /savers/listings`). The stock moves when that draft is published.
+ */
+export async function startSaversListing(answer: { prefillToken: string; saversListing: unknown }): Promise<{ id: PublicId; siteId?: SiteId }> {
+  const details = answer.saversListing && typeof answer.saversListing === "object" ? answer.saversListing : {};
+  return post<{ id: PublicId; siteId?: SiteId }>("/savers/listings", { ...details, prefillToken: answer.prefillToken });
+}
 export const donateLeftover = (id: PublicId, body: LeftoverDonateRequest, idempotencyKey: string) =>
   post<{ foodListingId: string | number }>(leftover(id, "/donate"), body, idempotencyKey);
 export const recordLeftover = (id: PublicId, body: LeftoverRecordRequest, idempotencyKey: string) =>
@@ -252,8 +262,8 @@ export const previewRecall = (body: { productId: PublicId; batchNumber: string }
   post<RecallPreview>("/sell-more/recalls/preview", body);
 export const createRecall = (body: RecallRequest, idempotencyKey: string) =>
   post<SellMoreRecall>("/sell-more/recalls", body, idempotencyKey);
-export const listRecalls = async (query: { role: TradeRole }) =>
-  rowsOf(await get<RowsResponse<SellMoreRecall>>("/sell-more/recalls", query));
+export const listRecalls = async (query: { role: TradeRole; page?: number }) =>
+  pageOf(await get<RowsResponse<SellMoreRecall>>("/sell-more/recalls", query));
 export const getRecall = (id: PublicId) => get<SellMoreRecall>(`/sell-more/recalls/${enc(id)}`);
 export const acknowledgeRecall = (id: PublicId, idempotencyKey: string) =>
   post<SellMoreRecall>(`/sell-more/recalls/${enc(id)}/acknowledge`, undefined, idempotencyKey);

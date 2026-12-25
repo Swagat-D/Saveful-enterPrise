@@ -191,8 +191,7 @@ function OfferRow({ offer }: { offer: Offer }) {
   const countered = offer.turn === "BUYER";
   const mine = [...offer.rounds].reverse().find((round) => round.by === "BUYER");
   const total = (minor: number) => formatMoneyShort(minor, offer.currency);
-  // `currentMinor` is the price now; the total of the latest round is the server's.
-  const latest = offer.rounds[offer.rounds.length - 1]?.totalMinor ?? null;
+  const latest = offer.rounds[offer.rounds.length - 1]?.totalMinor ?? offer.currentMinor ?? null;
   return (
     <TradeRow
       href={href}

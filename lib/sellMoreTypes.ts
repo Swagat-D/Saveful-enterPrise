@@ -275,15 +275,15 @@ export type LotRequest = {
   pallets?: number;
   cartons?: number;
   units?: number;
-  unitsPerCarton?: number;
-  cartonsPerPallet?: number;
+  unitsPerCarton?: number | null;
+  cartonsPerPallet?: number | null;
   batchNumber: string;
   foodDateType: LotDateType;
-  foodDate?: LocalDate;
-  conditionNote?: string;
+  foodDate?: LocalDate | null;
+  conditionNote?: string | null;
   condition: LotCondition;
   surplusReason: SurplusReason;
-  locationNote?: string;
+  locationNote?: string | null;
   documentIds?: PublicId[];
 };
 export type UpdateLotRequest = Partial<Omit<LotRequest, "productId" | "siteId">> & { version: number };
@@ -315,6 +315,11 @@ export type ListingRow = {
   endsAt: IsoDateTime | null;
   leftover: Quantity | null;
   actions: ActionKey[];
+  /** Not in the contract (svforb SM4 sends them). */
+  version?: number;
+  siteId?: SiteId;
+  siteName?: string;
+  siteTimezone?: string;
 };
 export type ListingsResponse = Paginated<ListingRow> & { counts: { live: number; drafts: number; ended: number } };
 
@@ -357,17 +362,31 @@ export type SellerListing = {
   resaleLimits: ResaleLimit[];
   currency: string;
   actions: ActionKey[];
+  /** Not in the contract (svforb SM4 sends them). */
+  statusLabel?: string;
+  pauseReason?: "SELLER" | "MODULE_OFF" | "SUSPENDED" | "FEES_OVERDUE" | null;
+  weightKg?: number | null;
+  platformMinimumMinor?: number | null;
+  /** The "This food is" choice of M04 is shown only when this is true. */
+  notHumanAvailable?: boolean;
+  /** "10% commission" */
+  commissionText?: string | null;
+  endsAt?: IsoDateTime | null;
+  siteTimezone?: string;
 };
 export type CreateListingRequest = { lotId: PublicId; quantity: { format: FormatKey; amount: number } };
 export type ListingFormatInput = {
   format: FormatKey;
   enabled: boolean;
-  priceMinor: number | null;
-  minQuantity: number | null;
-  multipleOf: number | null;
+  /** What is left out keeps its value. */
+  priceMinor?: number | null;
+  minQuantity?: number | null;
+  multipleOf?: number | null;
 };
 export type PatchListingRequest = {
   version: number;
+  /** Not in the contract (svforb SM4 takes it): how far a draft has come, 1–4. */
+  step?: number;
   quantity?: { format: FormatKey; amount: number };
   foodUse?: "HUMAN" | "NOT_HUMAN";
   formats?: ListingFormatInput[];
@@ -388,8 +407,12 @@ export type ListingCheckKey = "BUSINESS" | "QUANTITY" | "PRICES" | "DATES" | "DE
 export type ListingCheck = {
   ok: boolean;
   checks: { key: ListingCheckKey | string; ok: boolean; text: string }[];
-  buyerPreview: MarketCard | null;
-  commissionText: string;
+  buyerPreview: (MarketCard & Partial<Pick<MarketListing, "formats" | "saving">>) | null;
+  /** "10% commission"; null while there is no rate. */
+  commissionText: string | null;
+  /** Not in the contract (svforb SM4 sends them). */
+  termsVersion?: string | null;
+  termsUrl?: string | null;
 };
 export type WholeLotPriceRequest = { version: number; priceMinor: number } | { version: number; turnOff: true };
 
@@ -492,8 +515,15 @@ export type Offer = {
   turn: TradeRole;
   round: number;
   maxRounds: number;
+  /** Totals for the whole quantity (svforb SM6; the contract doesn't say). The prices per format unit are below. */
   askingMinor: number;
   currentMinor: number;
+  askingPriceMinor?: number;
+  currentPriceMinor?: number;
+  /** Per format unit; set when the caller can counter. */
+  counterRange?: { fromMinor: number; toMinor: number } | null;
+  threadId?: PublicId | null;
+  closeReason?: string | null;
   rounds: { by: TradeRole; priceMinor: number; totalMinor: number; note: string | null; at: IsoDateTime }[];
   deadline: Deadline | null;
   orderId: PublicId | null;
@@ -513,6 +543,12 @@ export type Thread = {
   lastMessage: ThreadMessage | string | null;
   messages: ThreadMessage[];
   actions: ActionKey[];
+  /** Not in the contract (svforb SM6 sends them). */
+  role?: TradeRole;
+  reference?: string | null;
+  listingId?: PublicId;
+  orderId?: PublicId | null;
+  hasMore?: boolean;
 };
 
 // ─── B.6 Orders ────────────────────────────────────────────────────────────────────────────────────
@@ -553,7 +589,7 @@ export type SellMoreOrder = {
   freightText: string;
   agreedFor: IsoDateTime | null;
   steps: { key: OrderStepKey; state: "DONE" | "CURRENT" | "TO_DO"; title: string; detail: string | null }[];
-  invoice: { number: string; terms: string; documentId: PublicId } | null;
+  invoice: { number: string; terms: string; documentId: PublicId | null } | null;
   commission: { amountMinor: number; state: "EXPECTED" | "CHARGED" | "FAILED" | "NONE"; text: string } | null;
   delivery: {
     acceptedUnits: number;
@@ -561,6 +597,10 @@ export type SellMoreOrder = {
     reason: DeliveryReason | null;
     details: string | null;
     photos: PhotoRef[];
+    /** Not in the contract (svforb SM7 sends them). */
+    accepted?: Quantity;
+    notAccepted?: Quantity;
+    returnedUnits?: number | null;
   } | null;
   deadline: Deadline | null;
   autoConfirmsAt: IsoDateTime | null;
@@ -569,6 +609,16 @@ export type SellMoreOrder = {
   currency: string;
   siteTimezone: string;
   actions: ActionKey[];
+  /** Not in the contract (svforb SM7 sends them; people, places and papers only once the order is confirmed). */
+  listingId?: PublicId | null;
+  contact?: { name: string | null; phone: string | null; email: string | null } | null;
+  documents?: SellMoreDoc[];
+  pickup?: { siteName: string; address: string | null; times: string | null; loadingNotes: string | null } | null;
+  deliverTo?: { siteName: string; address: string | null } | null;
+  carrier?: string | null;
+  tracking?: string | null;
+  note?: string | null;
+  closeReason?: string | null;
 };
 /** `OrderRow` has no field list in the contract; the portal reads only fields that `Order` defines. */
 export type OrderRow = Pick<
@@ -606,6 +656,7 @@ export type ReceiveRequest = {
 };
 export type RejectDeliveryRequest = { version: number; reason: DeliveryReason; details?: string; photoIds?: PublicId[] };
 export type ReceivePreview = { acceptedMinor: number; notAcceptedLabel: string | null; text: string };
+/** What happened to stock that was not sold or did not come back. */
 export type RecordOutcome = "ANIMAL_FEED" | "COMPOST" | "LANDFILL" | "OTHER";
 export type ReturnsRequest = { version: number; returnedUnits: number; notReturned: { units: number; reason: RecordOutcome }[] };
 
@@ -653,8 +704,17 @@ export type Leftover = {
   leftOver: Quantity;
   weightKg: number | null;
   foodDate: LocalDate | null;
-  options: { key: LeftoverKey; available: boolean; reasons: string[] }[];
+  /** `sites` (not in the contract, svforb SM9): where the public could collect it, on the Savers choice only. */
+  options: { key: LeftoverKey; available: boolean; reasons: string[]; sites?: { id: SiteId; name: string }[] }[];
   handled: { key: LeftoverKey | string; quantity: Quantity; at: IsoDateTime }[];
+  /** Not in the contract (svforb SM9 sends them). */
+  batchNumber?: string | null;
+  siteId?: SiteId;
+  siteTimezone?: string;
+  unitsPerCarton?: number | null;
+  netWeightKg?: number | null;
+  foodDateType?: LotDateType;
+  resaleLimits?: ResaleLimit[];
 };
 export type SellAgainRequest = { quantity: number; split?: boolean };
 export type LeftoverSaversRequest = {
@@ -676,12 +736,17 @@ export type LeftoverRecordRequest = { entries: { units: number; outcome: RecordO
 export type RecallContact = { name: string; phone: string; email: string };
 export type RecallPreview = {
   buyers: number;
-  cartons: number;
+  /** Null when the batch has no cartons (svforb SM9). */
+  cartons: number | null;
   units: number;
   openOrders: number;
   listings: number;
   saversAffected: boolean | number;
   contact: RecallContact | null;
+  /** Not in the contract (svforb SM9 sends them). */
+  productName?: string;
+  batchNumber?: string;
+  foodDateLabel?: string | null;
 };
 export type RecallRequest = {
   productId: PublicId;
@@ -702,7 +767,16 @@ export type SellMoreRecall = {
   sentAt: IsoDateTime;
   contact: RecallContact;
   acknowledged: { done: number; total: number };
-  purchases: { orderId: PublicId; reference: string; quantity: Quantity | string; detail: string }[];
+  purchases: {
+    orderId: PublicId;
+    reference: string;
+    quantity: Quantity | string;
+    detail: string;
+    /** Not in the contract (svforb SM9 sends them; the name only to the seller). */
+    threadId?: PublicId | null;
+    buyerName?: string | null;
+    acknowledgedAt?: IsoDateTime | null;
+  }[];
   updates: ({ text: string; at?: IsoDateTime } | string)[];
   actions: ActionKey[];
 };

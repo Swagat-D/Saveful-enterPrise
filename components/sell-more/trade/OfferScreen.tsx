@@ -107,9 +107,11 @@ export function OfferScreen({ id, side }: { id: string; side: TradeRole }) {
 }
 
 function Summary({ offer }: { offer: Offer }) {
-  const total = latestTotal(offer);
+  const total = latestTotal(offer) ?? offer.currentMinor;
   const money = (minor: number) => formatMoney(minor, offer.currency);
-  const per = PER_FORMAT[offer.format];
+  /** "$360.00 · $12.00 a carton": both numbers are the server's. */
+  const withPrice = (totalMinor: number, priceMinor: number | undefined) =>
+    priceMinor === undefined || offer.format === "WHOLE_LOT" ? money(totalMinor) : `${money(totalMinor)} · ${money(priceMinor)} ${PER_FORMAT[offer.format]}`;
   return (
     <SmSection title={T.offer} action={<span className={cn("font-saveful-semibold text-[11px]", MUTED)}>{T.roundOf(offer.round, offer.maxRounds)}</span>}>
       <div className="flex items-start gap-3">
@@ -118,9 +120,8 @@ function Summary({ offer }: { offer: Offer }) {
           <InfoRows
             rows={[
               { label: sellMoreCopy.order.quantity, value: offer.quantity.label },
-              { label: T.asking, value: `${money(offer.askingMinor)} ${per}` },
-              { label: T.now, value: `${money(offer.currentMinor)} ${per}` },
-              total === null ? null : { label: sellMoreCopy.order.goods, value: <span className="font-saveful-bold text-[15px] text-sell-more">{money(total)}</span> },
+              { label: T.asking, value: withPrice(offer.askingMinor, offer.askingPriceMinor) },
+              { label: T.now, value: <span className="font-saveful-bold text-[15px] text-sell-more">{withPrice(total, offer.currentPriceMinor)}</span> },
             ]}
           />
         </div>

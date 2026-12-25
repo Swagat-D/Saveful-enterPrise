@@ -12,14 +12,18 @@ import {
   focusRing,
   InfoRows,
   Loaded,
+  Pager,
   Progress,
   SmButton,
+  SmDialog,
   SmEmpty,
+  SmField,
   SmLink,
   SmNotice,
   SmPage,
   SmPill,
   SmSection,
+  SmTextarea,
   SubTabs,
   useDone,
 } from "@/components/sell-more/kit";
@@ -30,11 +34,12 @@ import { can } from "@/lib/sell-more/actions";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { isStale } from "@/lib/sell-more/errors";
 import { momentText } from "@/lib/sell-more/format";
-import { acknowledgeRecall, getOrder, getRecall, listRecalls } from "@/lib/sellMoreApi";
+import { acknowledgeRecall, addRecallUpdate, getOrder, getRecall, listRecalls } from "@/lib/sellMoreApi";
 import type { SellMoreRecall, TradeRole } from "@/lib/sellMoreTypes";
 import { cn } from "@/lib/utils";
 
 const T = sellMoreCopy.recalls;
+const N = sellMoreCopy.newRecall;
 /** M17B, verbatim. */
 export const M17B = {
   title: "Recall alert",
@@ -57,12 +62,25 @@ export function RecallsScreen() {
   const both = ws.buys && ws.sells;
   const asked = params.get("tab");
   const role: TradeRole = asked === "sent" && ws.sells ? "SELLER" : asked === "received" || ws.buys ? "BUYER" : "SELLER";
-  const state = useLoad(ws.setup ? role : null, () => listRecalls({ role }));
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const state = useLoad(ws.setup ? `${role}|${page}` : null, () => listRecalls({ role, page }), { keepPrevious: true });
+  const go = (next: TradeRole, nextPage = 1) => {
+    const query = [next === "SELLER" ? "tab=sent" : both ? "tab=received" : "", nextPage > 1 ? `page=${nextPage}` : ""].filter(Boolean).join("&");
+    router.replace(ws.href(`/recalls${query ? `?${query}` : ""}`), { scroll: false });
+  };
   return (
     <SmPage
       crumbs={[{ label: sellMoreCopy.dashboard, href: ws.homeHref }, { label: sellMoreCopy.nav.label, href: ws.href() }, { label: T.title }]}
       title={T.title}
       subtitle={T.subtitle}
+      actions={
+        // Head office and site admins; the server refuses everyone else.
+        ws.sells && ws.reports && !ws.viewOnly ? (
+          <SmLink variant="dangerOutline" icon={<AlertTriangle className="h-3.5 w-3.5" aria-hidden />} href={ws.href("/recalls/new")}>
+            {sellMoreCopy.newRecall.start}
+          </SmLink>
+        ) : null
+      }
     >
       <SellMoreGate need="trade">
         {both ? (
@@ -73,21 +91,24 @@ export function RecallsScreen() {
               { key: "SELLER", label: T.sent },
             ]}
             value={role}
-            onChange={(next) => router.replace(ws.href(`/recalls${next === "SELLER" ? "?tab=sent" : ""}`), { scroll: false })}
+            onChange={(next) => go(next)}
           />
         ) : null}
         <Loaded state={state}>
-          {(rows) =>
-            rows.length === 0 ? (
+          {(data) =>
+            data.rows.length === 0 ? (
               <SmEmpty icon={<AlertTriangle className="h-5 w-5" />} title={role === "BUYER" ? T.emptyReceived : T.emptySent}>
                 {role === "BUYER" ? T.emptyReceivedBody : null}
               </SmEmpty>
             ) : (
-              <ul className={cn(card, "divide-y divide-[#E6E2DA] overflow-hidden")}>
-                {rows.map((recall) => (
-                  <RecallRow key={recall.id} recall={recall} role={role} />
-                ))}
-              </ul>
+              <div className={cn("flex flex-col gap-3 transition-opacity motion-reduce:transition-none", state.loading && "opacity-60")}>
+                <ul className={cn(card, "divide-y divide-[#E6E2DA] overflow-hidden")}>
+                  {data.rows.map((recall) => (
+                    <RecallRow key={recall.id} recall={recall} role={role} />
+                  ))}
+                </ul>
+                <Pager pagination={data.pagination} onPage={(next) => go(role, next)} />
+              </div>
             )
           }
         </Loaded>
@@ -131,7 +152,7 @@ export function RecallScreen({ id }: { id: string }) {
   const params = useSearchParams();
   const state = useLoad(ws.setup ? `recall-${id}` : null, () => getRecall(id));
   const [done, setDone] = useDone(9000);
-  const message = done ?? (params.get("done") === "sent" ? T.sentDone : null);
+  const message = done ?? (params.get("done") === "sent" && state.data ? (state.data.acknowledged.total > 0 ? T.sentDone : T.recordedDone) : null);
   const show = (next: SellMoreRecall, text: string) => {
     state.setData(next);
     setDone(text);
@@ -227,19 +248,89 @@ function RecallView(props: RecallViewProps) {
               </li>
             </ul>
           </SmSection>
-          {buyer ? <BuyerActions {...props} /> : <SellerSide recall={recall} />}
+          {buyer ? <BuyerActions {...props} /> : <SellerSide {...props} />}
         </div>
       </div>
     </>
   );
 }
 
-function SellerSide({ recall }: { recall: SellMoreRecall }) {
+function SellerSide({ recall, onDone }: RecallViewProps) {
   const { done, total } = recall.acknowledged;
+  const [open, setOpen] = useState(false);
+  // Kept here, so closing the dialog doesn't lose the text.
+  const [text, setText] = useState("");
   return (
-    <section aria-label={T.title} className={cn(card, "p-3.5")}>
+    <section aria-label={T.title} className={cn(card, "flex flex-col gap-3 p-3.5")}>
       <Progress percent={total > 0 ? (done * 100) / total : 0} label={T.acknowledged(done, total)} />
+      {can(recall, "ADD_UPDATE") ? (
+        <SmButton variant="outline" className="h-9 w-full" onClick={() => setOpen(true)}>
+          {N.updateTitle}
+        </SmButton>
+      ) : null}
+      {open ? (
+        <UpdateDialog
+          recall={recall}
+          text={text}
+          setText={setText}
+          onClose={() => setOpen(false)}
+          onDone={(next) => {
+            setOpen(false);
+            setText("");
+            onDone(next, N.updateDone);
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+function UpdateDialog({
+  recall,
+  text,
+  setText,
+  onClose,
+  onDone,
+}: {
+  recall: SellMoreRecall;
+  text: string;
+  setText: (text: string) => void;
+  onClose: () => void;
+  onDone: (recall: SellMoreRecall) => void;
+}) {
+  const [tried, setTried] = useState(false);
+  const { run, busy, error } = useAction();
+  const body = { text: text.trim() };
+  const missing = body.text.length < 3;
+  return (
+    <SmDialog
+      title={N.updateTitle}
+      subtitle={`${recall.productName} · ${T.batch(recall.batchNumber)}`}
+      busy={busy !== null}
+      onClose={onClose}
+      footer={
+        <>
+          <SmButton variant="secondary" disabled={busy !== null} onClick={onClose}>
+            {sellMoreCopy.back}
+          </SmButton>
+          <SmButton
+            busy={busy !== null}
+            onClick={() => {
+              setTried(true);
+              if (!missing) void run("update", body, (key) => addRecallUpdate(recall.id, body, key), { onDone });
+            }}
+          >
+            {N.updateSend}
+          </SmButton>
+        </>
+      }
+    >
+      <p className={cn("font-saveful text-[13px] leading-[1.5]", INK)}>{N.updateBody}</p>
+      <SmField label={N.updateLabel} required error={tried && missing ? N.updateNeeded : null}>
+        {(control) => <SmTextarea {...control} rows={4} maxLength={1000} value={text} onChange={(event) => setText(event.target.value)} />}
+      </SmField>
+      <ActionError error={error} />
+    </SmDialog>
   );
 }
 
@@ -283,8 +374,13 @@ function PurchaseLine({ purchase, buyer }: { purchase: SellMoreRecall["purchases
         href={ws.href(`/${buyer ? "purchases" : "orders"}/${encodeURIComponent(purchase.orderId)}`)}
         className={cn("rounded-[4px] font-saveful-semibold text-[13px] hover:underline", INK, focusRing)}
       >
-        {`${purchase.reference} · ${quantity}`}
+        {[purchase.reference, quantity, buyer ? null : purchase.buyerName].filter(Boolean).join(" · ")}
       </Link>
+      {!buyer && purchase.acknowledgedAt !== undefined ? (
+        <SmPill tone={purchase.acknowledgedAt ? "green" : "orange"} className="ml-2">
+          {purchase.acknowledgedAt ? T.confirmed : T.notConfirmed}
+        </SmPill>
+      ) : null}
       <p className={cn("break-words font-saveful text-[11.5px] leading-[1.4]", MUTED)}>{purchase.detail}</p>
     </li>
   );
@@ -322,14 +418,23 @@ function BuyerActions({ recall, onDone, reload }: RecallViewProps) {
           {T.isolated}
         </p>
       ) : null}
-      {first ? (
+      {first?.threadId ? (
+        <SmLink
+          variant="outline"
+          className="h-9 w-full"
+          icon={<MessageSquare className="h-4 w-4" aria-hidden />}
+          href={ws.href(`/threads/${encodeURIComponent(first.threadId)}?side=buyer`)}
+        >
+          {M17B.message}
+        </SmLink>
+      ) : first ? (
         <SmButton
           variant="outline"
           className="h-9 w-full"
           busy={messaging.busy !== null}
           icon={<MessageSquare className="h-4 w-4" aria-hidden />}
           onClick={() =>
-            // The conversation belongs to the order; the recall answer has no thread id of its own.
+            // Without a thread id in the answer, the conversation is the one of the order.
             void messaging.run("message", first.orderId, () => getOrder(first.orderId), {
               onDone: (order) =>
                 order.threadId ? router.push(ws.href(`/threads/${encodeURIComponent(order.threadId)}?side=buyer`)) : setNoThread(true),

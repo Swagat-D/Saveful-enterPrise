@@ -37,6 +37,9 @@ export function OfferActions({
   reload: () => Promise<unknown>;
 }) {
   const total = latestTotal(offer);
+  // Prices per format unit: the counter-offer is one too. The offer's own `askingMinor` and `currentMinor` are totals.
+  const asking = offer.askingPriceMinor ?? null;
+  const now = offer.currentPriceMinor ?? offer.rounds[offer.rounds.length - 1]?.priceMinor ?? null;
   const canAccept = can(offer, "ACCEPT") && total !== null;
   const [step, setStep] = useState<Step | null>(startWith === "accept" && !canAccept ? null : startWith);
   const [price, setPrice] = useState("");
@@ -148,7 +151,13 @@ export function OfferActions({
           <SmField
             label={T.counterPrice(PER_FORMAT[offer.format])}
             required
-            hint={T.counterHint(formatMoney(offer.currentMinor, offer.currency), formatMoney(offer.askingMinor, offer.currency))}
+            hint={
+              offer.counterRange
+                ? T.counterRange(formatMoney(offer.counterRange.fromMinor, offer.currency), formatMoney(offer.counterRange.toMinor, offer.currency))
+                : asking !== null && now !== null
+                  ? T.counterHint(formatMoney(now, offer.currency), formatMoney(asking, offer.currency))
+                  : null
+            }
             error={tried && priceMissing ? T.counterMissing : null}
           >
             {(control) => <MoneyInput {...control} currency={offer.currency} value={price} onChange={(event) => setPrice(event.target.value)} />}
