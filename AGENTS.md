@@ -14,10 +14,15 @@ Saveful for Business web portal (Business, Enterprise, Site workspace and Platfo
 React 19, Tailwind v4, recharts, xlsx, zustand. This repo is the UI; its API is svforb via `lib/api.ts` `apiFetch`
 (`NEXT_PUBLIC_API_BASE_URL`). For Savers this repo is **frontend only**: all svforb endpoints are built by Basir.
 
-## Current work: Saveful Savers (D01–D03, D05–D07, admin Savers menu, browser workflows)
-- **Branch: all Savers work goes on `feature/savers`** (never on `main`). One commit or more per milestone, message
-  `feat(savers): <milestone id> <title>`. Merge `main` into `feature/savers` regularly to stay current. `feature/savers`
-  is merged to `main` only after this repo's QA milestone passes and Basir approves (see `docs/savers/README.md`).
+## Current work: Sell More
+- Business-to-business marketplace. Everything is in `docs/savers/sell-more/`: start with `README.md` and `BASE_PROMPT.md`,
+  then your milestone in `MILESTONES.md` (PM0–PM6, SG3). `CONTRACT.md` is binding; it is the same in the three repos.
+- **Branch: `main`** (user, 25 Dec 2026), hidden behind its own switch. Message `feat(sell-more): <milestone id> <title>`.
+- Savers screens and behaviour must not change, except where the milestone says so.
+
+## Saveful Savers (D01–D03, D05–D07, admin Savers menu, browser workflows)
+- **Branch: `main`** since 25 Dec 2026 (user's decision; `feature/savers` is merged and no longer used). Message
+  `feat(savers): <milestone id> <title>` or `fix(savers): …`. Savers stays hidden behind its flag until launch.
 - **You build screens and connect them (PF0–PF6).** All backend, including the portal-only svforb endpoints
   (PB1–PB3), is Basir's. Never write svforb code.
 - Start every session with `docs/savers/BASE_PROMPT.md`, then your milestone in `docs/savers/MILESTONES.md`.
@@ -30,7 +35,7 @@ React 19, Tailwind v4, recharts, xlsx, zustand. This repo is the UI; its API is 
 - **Design:** `docs/savers/DESIGN.md` + `docs/savers/design/desktop/` (`png/D0x-*.png`, then `code/D0x-*.html` in a
   browser for exact copy). Colour guide `docs/savers/design/colour-guide.png`. Portal green stays `#2D5F4F`; Savers
   tokens go in both `app/globals.css` `@theme inline` and `tailwind.config.ts` (+ `lib/ui/palette.ts`).
-- Reuse `components/business/kit.tsx`, AdminChrome and `BusinessInsightsView.tsx`; Sell More screens (D08–D11) are not in scope.
+- Reuse `components/business/kit.tsx`, AdminChrome and `BusinessInsightsView.tsx`. Sell More pages (D08–D11) have their own milestones (above).
 
 ## Commands (gate)
 ```bash

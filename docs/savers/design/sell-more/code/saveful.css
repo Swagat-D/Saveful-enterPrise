@@ -1,0 +1,5 @@
+@font-face{font-family:Saveful;font-weight:400;src:url(fonts/Saveful-Regular.otf) format('opentype')}
+@font-face{font-family:Saveful;font-weight:600;src:url(fonts/Saveful-SemiBold.otf) format('opentype')}
+@font-face{font-family:Saveful;font-weight:700;src:url(fonts/Saveful-Bold.otf) format('opentype')}
+:root{--sell-more:#7E42FF;--sell-more-light:#AB84FF;--sell-more-tint:#F1EAFF;--sell-more-border:#D9C8FF;--eggplant:#4B2176;--green:#317248;--cream:#FDFFEA;--card:#FFFCFA;--ink:#1D1B20;--muted:#5E5966}
+body{margin:0;background:#EDEAF0;display:flex;justify-content:center}
