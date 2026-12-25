@@ -119,6 +119,12 @@ function SetupView({ setup }: { setup: SellMoreSetup }) {
           {can(setup, "SUBMIT_SETUP") ? <TermsAndSubmit key={setup.terms.version} setup={setup} dirty={dirty} /> : null}
         </div>
         <div className="flex w-full shrink-0 flex-col gap-3 lg:w-[330px]">
+          {setup.status === "NONE" ? (
+            <div className="hidden justify-center rounded-[12px] bg-[#DAD0FF] py-3 lg:flex">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/sell-more/sell-more-home.png" alt="" width={190} height={190} className="h-[190px] w-[190px] object-contain" />
+            </div>
+          ) : null}
           {setup.status === "SUSPENDED" ? null : <Steps steps={setup.steps} />}
           <Fees fees={setup.fees} seller={setup.roles.seller || setup.status === "NONE"} />
           <Sites sites={setup.sites} fixHref={ws.enterprise && ws.headOffice ? "/sites" : null} />

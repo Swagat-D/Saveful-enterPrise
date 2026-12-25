@@ -147,8 +147,8 @@ export function AdminChargesTable({
                   </Link>
                 </DashCell>
               )}
-              <DashCell>
-                <span title={name}>{name}</span>
+              <DashCell className="whitespace-normal">
+                <span className="block leading-[1.35]">{name}</span>
                 {!oneOrder && row.orderId && row.orderReference ? (
                   <Link href={adminHref("orders", { order: row.orderId })} className={cn(textLink, "block text-[11px]")}>
                     {row.orderReference}

@@ -7,7 +7,6 @@
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Modal } from "@/components/consolidated/Modal";
-import { DeskIcon } from "@/components/savers/deskKit";
 import { submitEnterpriseEnquiry } from "@/lib/businessApi";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { getSetup } from "@/lib/sellMoreApi";
@@ -45,9 +44,8 @@ export function AskForSellMoreCard({ sites }: { sites: number | null }) {
       aria-labelledby="ask-sell-more"
       className="flex flex-col gap-3 rounded-2xl border border-sell-more-border bg-sell-more-tint p-4 sm:flex-row sm:items-center sm:p-5"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-sell-more text-white">
-        <DeskIcon name="box" size={18} />
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/sell-more/sell-more-home.png" alt="" width={80} height={80} className="h-20 w-20 shrink-0 object-contain" />
       <div className="min-w-0 flex-1">
         <h2 id="ask-sell-more" className="font-saveful-bold text-sm text-[#1D1B20]">
           {T.title}
