@@ -9,14 +9,14 @@ state, keyboard use, and no broken layout at tablet width.
 
 | # | Milestone | Pages | Needs | Status |
 |---|---|---|---|---|
-| PM0 | Foundation | none | SM0 | built, not tested |
-| PM5 | Plans and modules | D06, D07 | SM1 | built, not tested |
-| PM1 | Buyer marketplace | D10 | SM5, SM6, SM7 | built, not tested |
-| PM2 | Seller work in the browser | M-screens on web | SM2–SM9 | built, not tested |
-| PM3 | Seller reporting | D08 | SM11 | built, not tested |
-| PM4 | Saveful admin | D09, D11 | SM11 | built, not tested |
-| PM6 | QA and release | all | SM12 | ☐ |
-| SG3 | Finish the open Savers items | D01–D07 | SG1 | built, not tested |
+| PM0 | Foundation | none | SM0 | ✅ built and tested locally |
+| PM5 | Plans and modules | D06, D07 | SM1 | ✅ built and tested locally |
+| PM1 | Buyer marketplace | D10 | SM5, SM6, SM7 | ✅ built and tested locally |
+| PM2 | Seller work in the browser | M-screens on web | SM2–SM9 | ✅ built and tested locally |
+| PM3 | Seller reporting | D08 | SM11 | ✅ built and tested locally |
+| PM4 | Saveful admin | D09, D11 | SM11 | ✅ built and tested locally |
+| PM6 | QA and release | all | SM12 | 🔨 built, last checks open (README) |
+| SG3 | Finish the open Savers items | D01–D07 | SG1 | 🔨 built, last checks open (README) |
 
 ---
 
