@@ -211,8 +211,6 @@ function Details({ order }: { order: AdminOrder }) {
           { label: O.product, value: [order.title, order.batchNumber ? sellMoreCopy.admin.listings.batch(order.batchNumber) : null].filter(Boolean).join(" · ") },
           { label: O.quantity, value: order.quantity.label },
           { label: O.goods, value: amount(money.goodsMinor) },
-          { label: O.gst, value: amount(money.taxMinor) },
-          { label: O.total, value: amount(money.totalMinor) },
           order.commission ? { label: T.commission, value: order.commission.text || formatMoney(order.commission.amountMinor, order.currency) } : null,
           { label: order.deliveryMethod === "BUYER_COLLECTS" ? O.deliverySeller : O.deliveryBuyer, value: order.deliveryText || "–" },
           order.freightText ? { label: O.freight, value: order.freightText } : null,

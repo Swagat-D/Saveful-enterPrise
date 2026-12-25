@@ -24,6 +24,9 @@ import { resetNav, router, setSearch } from "@/test/savers/navMock";
 vi.mock("next/navigation", () => import("@/test/savers/navMock"));
 
 const VIEW = view.response200;
+/** The examples get new order codes each time they are recorded. */
+const FIRST_REF = VIEW.awaiting[0].orders[0].shortRef;
+const VERIFIED_REF = verify.response200.shortRef;
 
 beforeEach(() => resetNav());
 afterEach(() => vi.useRealTimers());
@@ -35,8 +38,8 @@ describe("B11 Collections board", () => {
     expect(await screen.findByText(B11.orders(3))).toBeInTheDocument();
     expect(screen.getByText("3:00 to 5:00 pm")).toBeInTheDocument();
     expect(screen.getByText("5:00 to 6:00 pm")).toBeInTheDocument();
-    expect(screen.getByText("#SSAT")).toBeInTheDocument();
-    expect(screen.queryByText("##SSAT")).not.toBeInTheDocument();
+    expect(screen.getByText(FIRST_REF)).toBeInTheDocument();
+    expect(screen.queryByText(`#${FIRST_REF}`)).not.toBeInTheDocument();
     expect(screen.getAllByText(B11.paid)).toHaveLength(3);
     expect(screen.getByText(B11.prepLine(3, 6))).toBeInTheDocument();
   });
@@ -154,13 +157,13 @@ describe("B13 → B14 → B15 code entry and handover", () => {
     expect(screen.getByLabelText(B13.helper)).toHaveValue("123456");
     expect(await screen.findByText(B14.verified)).toBeInTheDocument();
     expect(verifyBodies).toEqual([{ siteId: 1, code: "123456" }]);
-    expect(screen.getByText(B14.order("#YA6F"))).toBeInTheDocument();
+    expect(screen.getByText(B14.order(VERIFIED_REF))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: B14.confirm }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: B14.confirm }));
     expect(await screen.findByText(B15.title)).toBeInTheDocument();
-    expect(screen.getByText(B15.done("#YA6F"))).toBeInTheDocument();
+    expect(screen.getByText(B15.done(VERIFIED_REF))).toBeInTheDocument();
     expect(keys).toHaveLength(1);
     expect(keys[0]).toMatch(/[0-9a-f-]{36}/);
   });

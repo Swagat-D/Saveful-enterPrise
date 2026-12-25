@@ -172,7 +172,7 @@ describe("B24 Customer issues", () => {
     renderSavers(<IssuesScreen />);
     expect(await screen.findByText(B24.open(1))).toBeInTheDocument();
     expect(screen.getByText(saversCopy.issues.reasons.MISSING_ITEMS)).toBeInTheDocument();
-    expect(screen.getByText("#7MSV")).toBeInTheDocument();
+    expect(screen.getByText(OPEN.rows[0].orderShortRef)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(new RegExp(B24.yourReply)), { target: { value: "Sorry" } });
     fireEvent.click(screen.getByRole("button", { name: B24.send }));
     expect(await screen.findByText(saversCopy.issues.replied)).toBeInTheDocument();

@@ -162,8 +162,6 @@ function Facts({ order, buyer }: { order: SellMoreOrder; buyer: boolean }) {
           { label: T.quantity, value: order.quantity.label },
           { label: T.price, value: `${formatMoney(order.unitPriceMinor, order.currency)} ${PER_FORMAT[order.format]}` },
           { label: T.goods, value: money(order.money.goodsMinor) },
-          order.money.taxMinor > 0 ? { label: T.gst, value: money(order.money.taxMinor) } : null,
-          order.money.taxMinor > 0 ? { label: T.total, value: money(order.money.totalMinor) } : null,
           { label: T.freight, value: order.freightText },
           {
             label: order.deliveryMethod === "BUYER_COLLECTS" ? T.deliverySeller : T.deliveryBuyer,

@@ -129,7 +129,8 @@ export const sellMoreCopy = {
     people: "People",
     selling: "Selling",
     buying: "Buying",
-    more: "More",
+    manage: "Manage",
+    areas: "Sell More areas",
   },
 
   /** D07 and D06: switching Sell More, and its terms. */
@@ -313,8 +314,6 @@ export const sellMoreCopy = {
     quantity: "Quantity",
     price: "Price",
     goods: "Goods (excl. GST)",
-    gst: "GST",
-    total: "Total",
     freight: "Freight",
     deliveryBuyer: "Delivery",
     deliverySeller: "Collection",

@@ -15,7 +15,7 @@ import { latestTotal, offerTone } from "@/components/sell-more/trade/OffersScree
 import { ThreadList } from "@/components/sell-more/trade/ThreadScreen";
 import { useLoad } from "@/components/sell-more/useLoad";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
-import { FORMAT_LABEL, labelOf, partyName, partyPlace } from "@/lib/sell-more/format";
+import { labelOf, partyName, partyPlace } from "@/lib/sell-more/format";
 import { listOffers, listThreads } from "@/lib/sellMoreApi";
 import type { Offer, Paginated, SellMoreOrder } from "@/lib/sellMoreTypes";
 import { formatMoneyShort } from "@/lib/saversFormat";
@@ -154,7 +154,7 @@ function OfferCard({
   const note = offer.rounds[offer.rounds.length - 1]?.note;
   const place = offer.other.hidden ? "" : partyPlace(offer.other);
   const href = ws.href(`/enquiries/${encodeURIComponent(offer.id)}`);
-  const what = offer.format === "WHOLE_LOT" ? `${FORMAT_LABEL.WHOLE_LOT} · ${offer.quantity.label} ${offer.title}` : `${offer.quantity.label} ${offer.title}`;
+  const what = `${offer.quantity.label} ${offer.title}`;
   return (
     <li className={cn(card, "flex min-w-0 flex-col gap-2.5 p-3.5", mine && "border-sell-more-border bg-sell-more-tint")}>
       <div className="flex items-start gap-2.5">

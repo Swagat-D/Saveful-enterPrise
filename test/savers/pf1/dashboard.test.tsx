@@ -60,6 +60,13 @@ const CATEGORIES = {
     { categoryKey: "NEW_KEY", listed: 50, sold: 32, soldPct: 64, salesMinor: 90000 },
   ],
 };
+/** What a server from before SG1 answers: the recorded examples without the fields SG1 added. */
+const without = <T extends object>(body: T, ...keys: string[]) => Object.fromEntries(Object.entries(body).filter(([key]) => !keys.includes(key)));
+const OLD = {
+  overview: without(overviewFx.response200, "collectedPct", "noShowOrders", "cancelledOrders"),
+  sites: { ...sitesFx.response200, summary: without(sitesFx.response200.summary, "collectedPct") },
+  top: { rows: topFx.response200.rows.map((row) => without(row, "kind")) },
+};
 const noRoute = () => HttpResponse.json({ statusCode: 404, message: "Cannot GET" }, { status: 404 });
 const requests: URL[] = [];
 const requestsTo = (path: string) => requests.filter((url) => url.pathname.endsWith(path));
@@ -71,7 +78,7 @@ function dashboardHandlers() {
     return HttpResponse.json(body as Record<string, unknown>);
   };
   server.use(
-    http.get(`${API}/savers/insights/overview`, record(overviewFx.response200)),
+    http.get(`${API}/savers/insights/overview`, record(OLD.overview)),
     http.get(`${API}/savers/insights/outcomes`, record(outcomesFx.response200)),
     http.get(`${API}/savers/insights/sales-activity`, ({ request }) => {
       const url = new URL(request.url);
@@ -84,10 +91,10 @@ function dashboardHandlers() {
     http.get(`${API}/savers/insights/top-sellers`, ({ request }) => {
       const url = new URL(request.url);
       requests.push(url);
-      return HttpResponse.json(url.searchParams.get("kind") === "ITEM" ? { rows: ITEM_ROWS } : topFx.response200);
+      return HttpResponse.json(url.searchParams.get("kind") === "ITEM" ? { rows: ITEM_ROWS } : OLD.top);
     }),
     http.get(`${API}/savers/insights/needs-attention`, record(attentionFx.response200)),
-    http.get(`${API}/savers/insights/sites`, record(sitesFx.response200)),
+    http.get(`${API}/savers/insights/sites`, record(OLD.sites)),
     http.get(`${API}/savers/insights/customers`, record(customersFx.response200)),
     http.get(`${API}/savers/insights/donations`, record(donationsFx.response200)),
     http.get(`${API}/savers/payments`, record(paymentsFx.response200)),
@@ -494,7 +501,7 @@ describe("Listings, Customers, Food donated", () => {
       http.get(`${API}/savers/insights/top-sellers`, ({ request }) =>
         new URL(request.url).searchParams.get("kind") === "ITEM"
           ? new HttpResponse(null, { status: 500 })
-          : HttpResponse.json(topFx.response200),
+          : HttpResponse.json(OLD.top),
       ),
     );
     const alert = await screen.findByRole("alert");

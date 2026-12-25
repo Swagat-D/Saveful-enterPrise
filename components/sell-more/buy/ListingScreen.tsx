@@ -240,7 +240,7 @@ function ListingView({ listing, reload }: { listing: MarketListing; reload: () =
           ) : null}
         </div>
 
-        <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:w-[320px]">
+        <aside className="w-full shrink-0 lg:sticky lg:top-[112px] xl:top-[72px] lg:w-[320px]">
           <SmSection title={M12.order}>
             {selected && isOnSale(selected) ? (
               <div className="flex flex-col gap-3">

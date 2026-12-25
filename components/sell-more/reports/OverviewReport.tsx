@@ -227,17 +227,17 @@ export function OrdersTable({ rows, full, testId }: { rows: ReportOrderRow[]; fu
   return (
     <DashTable
       testId={testId}
-      minWidth={full ? (site ? 960 : 840) : 620}
+      minWidth={full ? (site ? 960 : 840) : 680}
       columns={[
         { label: C.order, width: full ? "9%" : "11%" },
         ...(full ? [{ label: T.date, width: "8%" }] : []),
-        { label: C.buyer, width: full ? undefined : "20%" },
-        { label: C.product, width: full ? undefined : "21%" },
+        { label: C.buyer, width: full ? undefined : "18%" },
+        { label: C.product, width: full ? undefined : "18%" },
         ...(site ? [{ label: sellMoreCopy.site, width: "13%" }] : []),
-        { label: C.quantity, width: "13%", right: true },
-        { label: C.goods, width: "10%", right: true },
-        { label: C.commission, width: "12%", right: true },
-        { label: C.status, width: "13%", right: true },
+        { label: C.quantity, width: "14%", right: true },
+        { label: C.goods, width: "9%", right: true },
+        { label: C.commission, width: "13%", right: true },
+        { label: C.status, width: full ? "14%" : "17%", right: true },
       ]}
     >
       {rows.map((row) => (
@@ -256,7 +256,7 @@ export function OrdersTable({ rows, full, testId }: { rows: ReportOrderRow[]; fu
           <DashCell>{row.buyer}</DashCell>
           <DashCell>{row.title}</DashCell>
           {site ? <DashCell>{row.siteName}</DashCell> : null}
-          <DashCell right>{row.quantity.label}</DashCell>
+          <DashCell right className="!whitespace-normal">{row.quantity.label}</DashCell>
           <DashCell right>{formatMoneyShort(row.goodsMinor, row.currency)}</DashCell>
           <DashCell right>{row.commissionMinor === null ? "–" : formatMoneyShort(row.commissionMinor, row.currency)}</DashCell>
           <DashCell right>
