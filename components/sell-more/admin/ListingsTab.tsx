@@ -148,7 +148,7 @@ function Listings() {
                             {T.recall}
                           </Link>
                           {can(row, "REMOVE") ? (
-                            <SmButton small variant="dangerOutline" className="h-7 px-2 text-[11.5px]" aria-label={T.removeOf(row.title)} onClick={() => setTarget(row)}>
+                            <SmButton small variant="dangerOutline" aria-label={T.removeOf(row.title)} onClick={() => setTarget(row)}>
                               {T.remove}
                             </SmButton>
                           ) : null}

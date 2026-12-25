@@ -125,7 +125,8 @@ const VARIANT: Record<SmVariant, string> = {
 const buttonClass = (variant: SmVariant, small: boolean, className?: string) =>
   cn(
     "inline-flex shrink-0 items-center justify-center gap-[7px] whitespace-nowrap rounded-[8px] border font-saveful-semibold transition motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
-    small ? "h-[30px] px-3 text-[12px]" : "h-8 px-[13px] text-[12.5px]",
+    "h-8 text-[12.5px]", // one height everywhere; `small` (rows and cards) only has less room at the sides
+    small ? "px-3" : "px-[13px]",
     focusRing,
     VARIANT[variant],
     className,
@@ -435,9 +436,13 @@ export function SmInput({ className, ...props }: InputHTMLAttributes<HTMLInputEl
 export function SmTextarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea rows={3} className={cn(smInput, "h-auto py-2 leading-[1.45]", className)} {...props} />;
 }
+/** Our own arrow: the browser's sits against the edge and indents the text more than the other fields. */
+export const smSelect =
+  "cursor-pointer appearance-none truncate bg-[url('/icons/select-arrow.svg')] bg-[length:14px_14px] bg-[position:right_11px_center] bg-no-repeat pr-8";
+
 export function SmSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cn(smInput, "cursor-pointer pr-8", className)} {...props}>
+    <select className={cn(smInput, smSelect, className)} {...props}>
       {children}
     </select>
   );

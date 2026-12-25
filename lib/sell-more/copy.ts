@@ -106,6 +106,7 @@ export const sellMoreCopy = {
 
   errors: {
     ...errorText,
+    lotChanged: (lot: string) => `The whole lot is now ${lot}. Check it before you continue.`,
     belowMinimumOf: (amount: string) => `The minimum order is ${amount}.`,
     rateLimitedFor: (seconds: number) =>
       seconds < 60

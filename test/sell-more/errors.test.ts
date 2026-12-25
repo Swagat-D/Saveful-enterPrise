@@ -37,6 +37,7 @@ describe("Sell More errors", () => {
       "The minimum order is $250.",
     );
     expect(sellMoreErrorMessage(apiError(429, "SELL_MORE_RATE_LIMITED", { retryAfterSeconds: 90 }))).toContain("2 minutes");
+    expect(sellMoreErrorMessage(apiError(409, "SELL_MORE_PRICE_CHANGED", { units: 480, lot: "1 pallet" }))).toContain("whole lot is now 1 pallet");
   });
 });
 

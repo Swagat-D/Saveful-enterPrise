@@ -77,6 +77,8 @@ export function sellMoreErrorCopy(code: SellMoreErrorCode | null, details: Recor
       const currency = typeof details.currency === "string" ? details.currency : null;
       return minimum !== null && currency ? copy.belowMinimumOf(formatMoneyShort(minimum, currency)) : copy.SELL_MORE_BELOW_MINIMUM;
     }
+    case "SELL_MORE_PRICE_CHANGED":
+      return typeof details.lot === "string" ? copy.lotChanged(details.lot) : copy.SELL_MORE_PRICE_CHANGED;
     case "SELL_MORE_RATE_LIMITED": {
       const seconds = numberDetail(details, "retryAfterSeconds");
       return seconds === null ? copy.SELL_MORE_RATE_LIMITED : copy.rateLimitedFor(seconds);

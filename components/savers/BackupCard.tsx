@@ -72,6 +72,7 @@ export function BackupCard({
   source = SAVERS_SOURCE,
   text = saversCopy.backupCard,
   tone = "savers",
+  buttonClassName,
   onSaved,
 }: {
   canWrite: boolean;
@@ -80,6 +81,8 @@ export function BackupCard({
   source?: BackupCardSource;
   text?: BackupCardText;
   tone?: keyof typeof TILE;
+  /** The button size of the pages around it. */
+  buttonClassName?: string;
   onSaved?: () => void;
 }) {
   const [method, setMethod] = useState<BusinessPaymentMethod | undefined>(undefined);
@@ -156,7 +159,7 @@ export function BackupCard({
           </div>
         </div>
         {canWrite && !clientSecret ? (
-          <Button type="button" variant="secondary" size="sm" disabled={starting || method === undefined} onClick={() => void start()}>
+          <Button type="button" variant="secondary" size="sm" className={buttonClassName} disabled={starting || method === undefined} onClick={() => void start()}>
             {method ? text.change : text.add}
           </Button>
         ) : null}

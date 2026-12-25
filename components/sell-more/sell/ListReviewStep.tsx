@@ -128,7 +128,7 @@ export function ReviewStep({ listing, reload }: StepProps) {
                       <span className="sr-only">{sellMoreCopy.newTab}</span>
                     </a>
                   ) : null}
-                  <SmButton className="h-10 w-full text-[13.5px]" busy={busy !== null} disabled={!ready || !ticked} onClick={() => termsVersion && publish(termsVersion)}>
+                  <SmButton className="h-9 w-full" busy={busy !== null} disabled={!ready || !ticked} onClick={() => termsVersion && publish(termsVersion)}>
                     {M07.publish}
                   </SmButton>
                   <p className={cn("text-center font-saveful text-[11.5px] leading-[1.45]", MUTED)}>

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { DashTabs } from "@/components/savers/dashboard/kit";
-import { smInput } from "@/components/sell-more/kit";
+import { smInput, smSelect } from "@/components/sell-more/kit";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { cn } from "@/lib/utils";
@@ -31,7 +31,7 @@ export function BuyingFor() {
       <select
         value={ws.currentSite?.siteId ?? ""}
         onChange={(event) => ws.setSite(Number(event.target.value))}
-        className={cn(smInput, "h-8 max-w-[210px] cursor-pointer truncate rounded-[8px] px-2.5 font-saveful-semibold text-[12.5px]")}
+        className={cn(smInput, smSelect, "h-8 max-w-[210px] rounded-[8px] pl-2.5 font-saveful-semibold text-[12.5px]")}
       >
         {ws.sites.map((site) => (
           <option key={site.siteId} value={site.siteId}>

@@ -493,6 +493,8 @@ export type BuyRequest = {
   siteId: SiteId;
   format: FormatKey;
   quantity: number;
+  /** Whole lot: `units` of the quote the buyer saw. */
+  expectedUnits?: number;
   expectedGoodsMinor: number;
   deliveryMethod: DeliveryMethod;
   acceptedResaleLimits: ResaleLimit[];

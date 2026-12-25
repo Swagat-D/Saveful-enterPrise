@@ -278,7 +278,7 @@ export function RecallForm({
               {T.legalNeeded}
             </p>
           ) : null}
-          <SmButton type="submit" variant="danger" className="h-10 w-full" icon={<AlertTriangle className="h-4 w-4" aria-hidden />} disabled={disabled}>
+          <SmButton type="submit" variant="danger" className="h-9 w-full" icon={<AlertTriangle className="h-4 w-4" aria-hidden />} disabled={disabled}>
             {label}
           </SmButton>
           <ActionError error={error} />

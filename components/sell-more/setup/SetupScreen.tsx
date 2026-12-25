@@ -111,6 +111,7 @@ function SetupView({ setup }: { setup: SellMoreSetup }) {
                 source={CARD_SOURCE}
                 text={CARD_TEXT}
                 tone="sellMore"
+                buttonClassName="h-8 rounded-[8px] px-[13px] text-[12.5px]"
                 onSaved={() => void ws.refresh()}
               />
             </div>
