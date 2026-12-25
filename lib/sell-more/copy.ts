@@ -159,6 +159,14 @@ export const sellMoreCopy = {
   },
 
   /** Single-site businesses ask Saveful for the module; it is sent as a normal enquiry. */
+  /** Home card; wording as in the app (B01). */
+  homeCard: {
+    badge: "New",
+    title: "Sell More",
+    body: "Sell surplus stock to other businesses, or buy it.",
+    setUp: "Set up Sell More",
+    open: "Sell or Buy Stock",
+  },
   ask: {
     title: "Sell surplus stock to other businesses",
     body: "Sell More is a marketplace for verified food businesses. Buying is free. To sell, ask Saveful to switch it on.",

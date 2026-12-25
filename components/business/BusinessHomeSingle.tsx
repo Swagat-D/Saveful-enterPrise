@@ -7,6 +7,7 @@ import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { Button } from "@/components/ui/button";
 import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
 import { MakeFoodCountCard } from "@/components/mfc/parts";
+import { SellMoreHomeCard } from "@/components/sell-more/SellMoreHomeCard";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { useEntitlements } from "@/lib/businessBilling";
 import { statusLabel } from "@/lib/businessTypes";
@@ -88,6 +89,7 @@ export function BusinessHomeSingle() {
         </div>
         <aside className="flex min-w-0 flex-col gap-5">
           <MakeFoodCountCard />
+          <SellMoreHomeCard />
           <ConsolidatedHomeCard />
         </aside>
       </div>

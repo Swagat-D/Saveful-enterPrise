@@ -16,6 +16,7 @@ import { AddressPicker, type PickedLocation } from "@/components/sites/AddressPi
 import { PortalPageHeader, PortalPageShell, StatusBadge } from "@/components/ui/Portal";
 import { ConsolidatedHomeCard, ConsolidatedInvitationsCard } from "@/components/consolidated/HomeCards";
 import { MakeFoodCountCard } from "@/components/mfc/parts";
+import { SellMoreHomeCard } from "@/components/sell-more/SellMoreHomeCard";
 import { HomeKpis, HomeListings, useHomeOverview } from "@/components/business/HomeOverview";
 import { Notice } from "@/components/business/kit";
 import { Button } from "@/components/ui/button";
@@ -517,6 +518,7 @@ export function BusinessHomeMulti() {
         </div>
         <aside className="flex min-w-0 flex-col gap-5">
           <MakeFoodCountCard />
+          <SellMoreHomeCard />
           <ConsolidatedHomeCard />
         </aside>
       </div>

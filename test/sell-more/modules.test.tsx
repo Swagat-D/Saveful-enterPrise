@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminPlanModules } from "@/components/savers/AdminPlanModules";
 import { SitesModulesScreen } from "@/components/savers/SitesModulesScreen";
 import { AskForSellMoreCard } from "@/components/sell-more/AskForSellMore";
+import { SellMoreHomeCard } from "@/components/sell-more/SellMoreHomeCard";
 import { TIER_EDITOR, TIER_EDITOR_DRAFT } from "@/components/sell-more/TierEditor";
 import { D06, D06_DRAFT, D07, D07_DRAFT } from "@/lib/savers/modulesCopy";
 import type { OrgPricesRequest, SaversModules, UpdateModulesRequest } from "@/lib/saversTypes";
@@ -221,5 +222,32 @@ describe("Ask Saveful to switch on Sell More", () => {
     fireEvent.click(screen.getByRole("button", { name: sellMoreCopy.ask.send }));
     expect(await screen.findByText(sellMoreCopy.ask.sentBody)).toBeInTheDocument();
     expect(sent[0]?.message).toContain("Number of sites: 1");
+  });
+});
+
+describe("Home: the Sell More card", () => {
+  const T = sellMoreCopy.homeCard;
+  const answer = (status: string) => server.use(http.get(`${API}/sell-more/setup`, () => HttpResponse.json({ status })));
+
+  it.each([
+    ["NONE", T.setUp],
+    ["APPROVED", T.open],
+  ])("leads to Sell More, with the button for a business that is %s", async (status, label) => {
+    answer(status);
+    render(<SellMoreHomeCard />);
+    expect(await screen.findByRole("link", { name: label })).toHaveAttribute("href", "/business/sell-more");
+  });
+
+  it("draws nothing when Sell More is not available to the business", async () => {
+    let asked = false;
+    server.use(
+      http.get(`${API}/sell-more/setup`, () => {
+        asked = true;
+        return HttpResponse.json({ code: "SELL_MORE_NOT_AVAILABLE" }, { status: 403 });
+      }),
+    );
+    const { container } = render(<SellMoreHomeCard />);
+    await waitFor(() => expect(asked).toBe(true));
+    expect(container).toBeEmptyDOMElement();
   });
 });
