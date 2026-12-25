@@ -4,8 +4,10 @@
  * "How your billing works" on the Plans page: what the business pays Saveful for, how much and when. The plan, Saveful
  * Savers and Sell More are three separate charges, and two of them can be A$99, so each one says what it covers.
  * Savers and Sell More only show while their switch is fully on. Amounts come from the API.
+ * It can be folded to its title; this browser remembers that.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { formatPlanPrice } from "@/lib/businessPlanCopy";
 import { SAVERS_ENABLED } from "@/lib/saversFlag";
 import { getActivation } from "@/lib/saversApi";
@@ -26,6 +28,8 @@ export type PlanCharge = {
 export const billingExplainedCopy = {
   title: "How your billing works",
   intro: "Each product is charged separately.",
+  show: "Show",
+  hide: "Hide",
   what: "What you pay for",
   howMuch: "How much",
   whenLabel: "When you pay",
@@ -51,9 +55,28 @@ export const billingExplainedCopy = {
 } as const;
 const T = billingExplainedCopy;
 
+const FOLDED_KEY = "saveful:billing-explained-folded";
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY) === "1";
+  } catch {
+    return false; // on the server, or storage is blocked
+  }
+}
+
 export function BillingExplained({ plan }: { plan: PlanCharge | null }) {
   const [saversBps, setSaversBps] = useState<number | null>(null);
   const [setup, setSetup] = useState<SellMoreSetup | null>(null);
+  // The page renders this only after its data has loaded, so never on the server.
+  const [folded, setFolded] = useState(readFolded);
+  const toggle = () => {
+    setFolded(!folded);
+    try {
+      window.localStorage.setItem(FOLDED_KEY, folded ? "0" : "1");
+    } catch {
+      // Not remembered, still works.
+    }
+  };
   useEffect(() => {
     let active = true;
     // A business that can't use one of them gets an error here: its row stays away.
@@ -81,13 +104,25 @@ export function BillingExplained({ plan }: { plan: PlanCharge | null }) {
       aria-labelledby="billing-explained"
       className="overflow-hidden rounded-2xl border border-[#E7E4DC] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
     >
-      <div className="px-4 pb-3 pt-4 sm:px-5">
-        <h2 id="billing-explained" className="font-saveful-bold text-base text-[#1A1A1B]">
-          {T.title}
-        </h2>
-        <p className="mt-0.5 font-saveful text-sm text-[#6B6A65]">{T.intro}</p>
-      </div>
-      <table className="block w-full text-left md:table">
+      <h2 id="billing-explained">
+        <button
+          type="button"
+          aria-expanded={!folded}
+          aria-controls="billing-explained-table"
+          onClick={toggle}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-[#FAF9F6] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-saveful-green/40 sm:px-5"
+        >
+          <span className="min-w-0">
+            <span className="block font-saveful-bold text-base text-[#1A1A1B]">{T.title}</span>
+            {folded ? null : <span className="mt-0.5 block font-saveful text-sm font-normal text-[#6B6A65]">{T.intro}</span>}
+          </span>
+          <span className="flex shrink-0 items-center gap-1 font-saveful-semibold text-[13px] text-saveful-green">
+            {folded ? T.show : T.hide}
+            <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${folded ? "" : "rotate-180"}`} aria-hidden />
+          </span>
+        </button>
+      </h2>
+      <table id="billing-explained-table" hidden={folded} className={folded ? "hidden" : "block w-full text-left md:table"}>
         <thead className="sr-only md:not-sr-only md:table-header-group">
           <tr className="border-t border-[#EFEDE7] font-saveful-semibold text-xs text-[#6B6A65]">
             <th scope="col" className="w-[34%] px-5 py-2">{T.what}</th>

@@ -1,5 +1,5 @@
 /** "How your billing works" on the Plans page: the plan, Savers and Sell More as separate charges. */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BillingExplained, billingExplainedCopy as T } from "@/components/business/BillingExplained";
@@ -31,6 +31,7 @@ const row = async (name: string) => within(await screen.findByRole("row", { name
 
 beforeEach(() => {
   flags.on = true;
+  window.localStorage.clear();
 });
 
 describe("How your billing works", () => {
@@ -57,6 +58,21 @@ describe("How your billing works", () => {
     const sellMore = await row("Sell More");
     expect(sellMore.getByText(T.sellMoreNoMinimum)).toBeInTheDocument();
     expect(sellMore.getByText(T.byInvoice)).toBeInTheDocument();
+  });
+
+  it("folds to its title and stays folded on the next visit", async () => {
+    answer();
+    const first = render(<BillingExplained plan={PLAN} />);
+    const button = screen.getByRole("button", { name: new RegExp(T.title) });
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    first.unmount();
+    render(<BillingExplained plan={PLAN} />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(T.title) }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
   it("explains only the plan while Savers and Sell More are hidden", async () => {
