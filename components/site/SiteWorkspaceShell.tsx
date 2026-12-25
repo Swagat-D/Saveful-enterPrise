@@ -9,6 +9,7 @@ import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { AlertHost } from "@/components/consolidated/AlertHost";
 import { SiteSwitcher } from "@/components/site/SiteSwitcher";
 import { getSiteWorkspaceLinks } from "@/config/sidebar";
+import { currentSellMorePath, enterpriseWorkspaceOf, leaveSellMore, sellMorePathIn, withReturnPath } from "@/lib/sell-more/returnPath";
 import { ensureLiveSession, homePath, logout, useSession } from "@/lib/auth";
 import { setBusinessBridge, useBusinessSession } from "@/lib/businessAuth";
 import {
@@ -44,8 +45,10 @@ export function SiteWorkspaceShell({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (!isClient) return;
-    if (!session) router.replace("/");
-    else if (!allowed) router.replace(homePath(session));
+    const target = currentSellMorePath();
+    const workspace = target ? enterpriseWorkspaceOf(session) : null;
+    if (!session) router.replace(withReturnPath("/", target));
+    else if (!allowed) router.replace(target && workspace ? sellMorePathIn(workspace, target) : homePath(session));
   }, [allowed, isClient, router, session]);
 
   useEffect(() => {
@@ -141,6 +144,7 @@ export function SiteWorkspaceShell({ children }: { children: React.ReactNode }) 
         links: getSiteWorkspaceLinks(),
         showAppDownload: true,
         onLogout: () => {
+          leaveSellMore();
           setBusinessBridge(null);
           logout();
           router.replace("/");

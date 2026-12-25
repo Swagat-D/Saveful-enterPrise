@@ -13,6 +13,8 @@ import {
   logoutBusiness,
   useBusinessSession,
 } from "@/lib/businessAuth";
+import { getSession } from "@/lib/auth";
+import { currentSellMorePath, enterpriseWorkspaceOf, leaveSellMore, sellMorePathIn, withReturnPath } from "@/lib/sell-more/returnPath";
 
 function isPublicBusinessPath(pathname: string) {
   if (pathname === "/business") return true;
@@ -41,7 +43,11 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
     if (!ready || publicPath) return;
     const session = subscribed ?? getBusinessSession();
     if (!session) {
-      router.replace("/");
+      // Sell More emails link here for everyone: an enterprise login gets the same page in its own workspace, and a
+      // signed-out reader comes back to it. Null on every other page.
+      const target = currentSellMorePath();
+      const workspace = target ? enterpriseWorkspaceOf(getSession()) : null;
+      router.replace(target && workspace ? sellMorePathIn(workspace, target) : withReturnPath("/", target));
       return;
     }
     void ensureLiveBusinessSession();
@@ -70,6 +76,7 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
           profileHref: "/business/account",
           links: getBusinessSidebarLinks(user),
           onLogout: () => {
+            leaveSellMore();
             logoutBusiness();
             router.replace("/");
           },

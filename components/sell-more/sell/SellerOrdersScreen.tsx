@@ -33,12 +33,15 @@ export function SellerOrdersScreen() {
   const { siteId, page } = query;
   const showKey = tab === "ACTIVE" ? (query.get("show") ?? "") : "";
   const show = SHOW[showKey];
+  /** "See orders" of one listing. */
+  const listing = query.get("listing");
+  const filter = { siteId, ...(listing ? { listingId: listing } : {}) };
   const state = useLoad(
-    ws.setup ? `${tab}|${siteId ?? ""}|${page}|${show ? showKey : ""}` : null,
+    ws.setup ? `${tab}|${siteId ?? ""}|${listing ?? ""}|${page}|${show ? showKey : ""}` : null,
     () =>
       show
-        ? pickRows<OrderRow, OrdersResponse>((paging) => listOrders({ role: "SELLER", tab, siteId, ...paging }), (order) => order.status === show.status)
-        : listOrders({ role: "SELLER", tab, siteId, page }),
+        ? pickRows<OrderRow, OrdersResponse>((paging) => listOrders({ role: "SELLER", tab, ...filter, ...paging }), (order) => order.status === show.status)
+        : listOrders({ role: "SELLER", tab, ...filter, page }),
     { keepPrevious: true },
   );
   usePolling(() => void state.reload(), 30000, state.data !== null);
@@ -65,6 +68,7 @@ export function SellerOrdersScreen() {
           onChange={(next) => query.set({ tab: next === "COMPLETED" ? "completed" : null, show: null })}
         />
         {show ? <ShowingOnly label={show.label} onClear={() => query.set({ show: null })} /> : null}
+        {listing ? <ShowingOnly label={T.ofListing} onClear={() => query.set({ listing: null })} /> : null}
         <Loaded state={state} rows={5}>
           {(data) => (
             <div className={cn("flex flex-col gap-3 transition-opacity motion-reduce:transition-none", state.loading && "opacity-60")}>

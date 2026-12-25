@@ -920,6 +920,7 @@ export const sellMoreCopy = {
 
   /** M09 beyond the design. */
   enquiries: {
+    ofListing: "Showing only the offers on one listing.",
     emptyOffers: "No offers to answer",
     emptyOffersBody: "When a buyer offers a price for your stock, it shows here with the time you have to answer.",
     closed: "Closed offers",
@@ -931,6 +932,7 @@ export const sellMoreCopy = {
   /** The seller's list of orders and the steps of M10. */
   sales: {
     title: "Orders",
+    ofListing: "Showing only the orders of one listing.",
     subtitle: "Orders for your stock, and what to do next.",
     active: "Active",
     completed: "Completed",

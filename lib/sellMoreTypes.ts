@@ -532,7 +532,7 @@ export type Offer = {
   currency: string;
   actions: ActionKey[];
 };
-export type OffersQuery = { role: TradeRole; state?: "OPEN" | "CLOSED"; siteId?: SiteId; page?: number; pageSize?: number };
+export type OffersQuery = { role: TradeRole; state?: "OPEN" | "CLOSED"; siteId?: SiteId; listingId?: PublicId; page?: number; pageSize?: number };
 
 export type ThreadMessage = { id: PublicId; mine: boolean; senderLabel: string; text: string; at: IsoDateTime };
 export type Thread = {
@@ -645,7 +645,8 @@ export type OrderRow = Pick<
       | "actions"
     >
   >;
-export type OrdersQuery = { role: TradeRole; tab?: "ACTIVE" | "COMPLETED"; siteId?: SiteId; page?: number; pageSize?: number };
+/** `listingId` narrows the rows and the counts to one listing (CONTRACT §G.2). */
+export type OrdersQuery = { role: TradeRole; tab?: "ACTIVE" | "COMPLETED"; siteId?: SiteId; listingId?: PublicId; page?: number; pageSize?: number };
 export type OrdersResponse = Paginated<OrderRow> & {
   counts: Counts;
   month?: { spentMinor: number; foodBoughtKg: number; savedMinor: number; currency?: string; label?: string } | null;

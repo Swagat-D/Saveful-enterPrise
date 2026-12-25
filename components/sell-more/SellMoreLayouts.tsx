@@ -1,13 +1,15 @@
 "use client";
 
-import { notFound, usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { notFound, usePathname, useRouter } from "next/navigation";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { RequireCapability } from "@/components/layout/RequireCapability";
 import { SellMoreWorkspaceProvider, useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { focusRing } from "@/components/sell-more/kit";
+import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { useSession } from "@/lib/auth";
+import { currentSellMorePath, sellMorePathIn, withReturnPath } from "@/lib/sell-more/returnPath";
 import { useBusinessSession } from "@/lib/businessAuth";
 import { isBusinessLocationUser } from "@/lib/businessHqSite";
 import { bizPath } from "@/lib/businessPaths";
@@ -43,6 +45,8 @@ export function SellMoreBusinessLayout({ children }: { children: ReactNode }) {
 /** `/sell-more`: the whole enterprise. The Super Admin is its head office; other roles look and export. */
 export function SellMoreEnterpriseLayout({ children }: { children: ReactNode }) {
   if (!SELL_MORE_ENABLED) notFound();
+  const signedOut = useSignedOutReturn();
+  if (signedOut) return <SavefulPageLoader message="Opening sign in…" />;
   return (
     <RequireCapability permission="viewInsights">
       <PortalShell>
@@ -50,6 +54,24 @@ export function SellMoreEnterpriseLayout({ children }: { children: ReactNode }) 
       </PortalShell>
     </RequireCapability>
   );
+}
+
+const noChange = () => () => undefined;
+
+/** Without an enterprise login the page asks to sign in and comes back; a business login gets the page in its own portal. */
+function useSignedOutReturn(): boolean {
+  const router = useRouter();
+  const isClient = useSyncExternalStore(noChange, () => true, () => false);
+  const session = useSession();
+  const business = useBusinessSession();
+  const signedOut = isClient && !session;
+  const businessId = business?.id ?? null;
+  useEffect(() => {
+    if (!signedOut) return;
+    const target = currentSellMorePath();
+    router.replace(target && businessId ? sellMorePathIn("business", target) : withReturnPath("/", target));
+  }, [businessId, router, signedOut]);
+  return signedOut;
 }
 
 function EnterpriseWorkspace({ children }: { children: ReactNode }) {

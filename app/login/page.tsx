@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
 import { AuthLoginForm } from "@/components/auth/AuthLoginForm";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
-import { homePath, login, loginAdmin, useSession } from "@/lib/auth";
+import { homePath, login, loginAdmin, useSession, type SessionUser } from "@/lib/auth";
 import { loginBusiness, useBusinessSession } from "@/lib/businessAuth";
+import { enterpriseWorkspaceOf, readReturnPath, sellMorePathIn, withReturnPath } from "@/lib/sell-more/returnPath";
 import type { PortalKind } from "@/types/auth";
 
 export default function LoginPage() {
@@ -15,6 +16,11 @@ export default function LoginPage() {
       <LoginScreen />
     </Suspense>
   );
+}
+
+function enterpriseHome(user: SessionUser, returnTo: string | null) {
+  const workspace = enterpriseWorkspaceOf(user);
+  return returnTo && workspace ? sellMorePathIn(workspace, returnTo) : homePath(user);
 }
 
 function LoginScreen() {
@@ -27,27 +33,31 @@ function LoginScreen() {
 
   const session = useSession();
   const business = useBusinessSession();
+  // The Sell More page someone was on their way to (a link in an email); null for everything else.
+  const returnTo = readReturnPath(searchParams);
+  const businessHome = returnTo ? sellMorePathIn("business", returnTo) : "/business/home";
+  const chooser = withReturnPath("/", returnTo);
 
   useEffect(() => {
     const value = searchParams.get("portal");
     const next = value === "admin" || value === "enterprise" || value === "business" ? value : null;
     setPortal(next);
-    if (!next) router.replace("/");
-  }, [router, searchParams]);
+    if (!next) router.replace(chooser);
+  }, [chooser, router, searchParams]);
 
   useEffect(() => {
     if (portal === "business" && business) {
-      router.replace("/business/home");
+      router.replace(businessHome);
       return;
     }
     if (portal === "enterprise" && session?.portal === "enterprise") {
-      router.replace(homePath(session));
+      router.replace(enterpriseHome(session, returnTo));
       return;
     }
     if (portal === "admin" && session?.portal === "admin") {
       router.replace(homePath(session));
     }
-  }, [business, portal, router, session]);
+  }, [business, businessHome, portal, returnTo, router, session]);
 
   const openingWorkspace =
     (portal === "business" && Boolean(business)) ||
@@ -77,10 +87,10 @@ function LoginScreen() {
               helperText: "Need access to your organisation? Contact your Enterprise Administrator.",
               backPrompt: "Not an Enterprise user?",
               backLabel: "Back to portal selection",
-              onBack: () => router.push("/"),
+              onBack: () => router.push(chooser),
               onSubmit: async (credentials) => {
                 const user = await login(credentials);
-                router.replace(homePath(user));
+                router.replace(enterpriseHome(user, returnTo));
               },
             }}
           />
@@ -98,10 +108,10 @@ function LoginScreen() {
               onRegister: () => router.push("/business/register"),
               backPrompt: "Not here to list surplus?",
               backLabel: "Back to portal selection",
-              onBack: () => router.push("/"),
+              onBack: () => router.push(chooser),
               onSubmit: async (credentials) => {
                 await loginBusiness(credentials.email, credentials.password);
-                router.replace("/business/home");
+                router.replace(businessHome);
               },
             }}
           />

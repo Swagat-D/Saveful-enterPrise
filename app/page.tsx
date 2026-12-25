@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { SavefulPageLoader } from "@/components/ui/SavefulPageLoader";
 import { homePath, useSession } from "@/lib/auth";
 import { useBusinessSession } from "@/lib/businessAuth";
+import { enterpriseWorkspaceOf, readReturnPath, sellMorePathIn, withReturnPath } from "@/lib/sell-more/returnPath";
 
 export default function HomePage() {
   const router = useRouter();
@@ -21,6 +22,24 @@ export default function HomePage() {
     router.prefetch("/login?portal=enterprise");
     router.prefetch("/login?portal=business");
   }, [router]);
+
+  /** The Sell More page someone was on their way to when they had to sign in (`?next=`), or null. */
+  function returnPath() {
+    return readReturnPath(new URLSearchParams(window.location.search));
+  }
+
+  function openEnterprise() {
+    const target = returnPath();
+    if (!enterpriseOpen || !session) return openPath(withReturnPath("/login?portal=enterprise", target), "Opening sign in…");
+    const workspace = enterpriseWorkspaceOf(session);
+    openPath(target && workspace ? sellMorePathIn(workspace, target) : homePath(session), "Opening your workspace…");
+  }
+
+  function openBusiness() {
+    const target = returnPath();
+    if (!businessOpen) return openPath(withReturnPath("/login?portal=business", target), "Opening sign in…");
+    openPath(target ? sellMorePathIn("business", target) : "/business/home", "Opening your workspace…");
+  }
 
   function openPath(href: string, message: string) {
     setOpening(message);
@@ -58,24 +77,14 @@ export default function HomePage() {
             audience="For team members of an Enterprise organisation already set up with Saveful."
             detail="Manage sites, users, recovery and organisation-wide impact."
             action={enterpriseOpen ? "Continue →" : "Enterprise sign in →"}
-            onClick={() =>
-              openPath(
-                enterpriseOpen && session ? homePath(session) : "/login?portal=enterprise",
-                enterpriseOpen ? "Opening your workspace…" : "Opening sign in…",
-              )
-            }
+            onClick={openEnterprise}
           />
           <WorkspaceCard
             title="Have surplus food?"
             audience="For businesses and organisations with surplus food to put to good use."
             detail="List surplus, manage collections and track your impact."
             action={businessOpen ? "Continue →" : "Sign in or get started →"}
-            onClick={() =>
-              openPath(
-                businessOpen ? "/business/home" : "/login?portal=business",
-                businessOpen ? "Opening your workspace…" : "Opening sign in…",
-              )
-            }
+            onClick={openBusiness}
           />
         </div>
 

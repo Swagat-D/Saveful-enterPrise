@@ -282,7 +282,7 @@ function Side({ listing, onDone, reload, start }: Props & { start: Step | null }
     setStep(next);
   };
   const over = listing.status === "ENDED" || listing.status === "REMOVED";
-  const site = ws.siteOnly ? "" : `?site=${listing.lot.siteId}`;
+  const only = `?listing=${encodeURIComponent(listing.id)}`;
   return (
     <section aria-label={sellMoreCopy.nav.label} className={cn(card, "flex w-full shrink-0 flex-col gap-2 p-3.5 lg:w-[300px]")}>
       {priceNeeded ? (
@@ -301,11 +301,11 @@ function Side({ listing, onDone, reload, start }: Props & { start: Step | null }
         </SmButton>
       ) : null}
       {over ? null : (
-        <SmLink variant="outline" className={wide} href={ws.href(`/enquiries${site}`)}>
+        <SmLink variant="outline" className={wide} href={ws.href(`/enquiries${only}`)}>
           {T.seeOffers}
         </SmLink>
       )}
-      <SmLink variant="outline" className={wide} href={ws.href(`/orders${site}`)}>
+      <SmLink variant="outline" className={wide} href={ws.href(`/orders${only}`)}>
         {T.seeOrders}
       </SmLink>
       <SmLink variant="secondary" className={wide} href={ws.href(`/inventory/lots/${encodeURIComponent(listing.lot.id)}`)}>

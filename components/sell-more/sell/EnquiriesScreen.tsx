@@ -42,17 +42,20 @@ export function EnquiriesScreen() {
   const asked = query.get("tab");
   const tab: Tab = asked === "questions" || asked === "closed" ? asked : "offers";
   const { siteId, page } = query;
+  // "See offers" of one listing.
+  const listing = query.get("listing");
+  const filter = { siteId, ...(listing ? { listingId: listing } : {}) };
   // "Offers to answer" on D08: without the ones that wait for the buyer.
   const onlyMine = tab === "offers" && query.get("show") === "answer";
   const open = useLoad(
-    ws.setup && tab === "offers" ? `open|${siteId ?? ""}|${page}|${onlyMine ? "answer" : ""}` : null,
+    ws.setup && tab === "offers" ? `open|${siteId ?? ""}|${listing ?? ""}|${page}|${onlyMine ? "answer" : ""}` : null,
     () =>
       onlyMine
-        ? pickRows<Offer, Paginated<Offer>>((paging) => listOffers({ role: "SELLER", state: "OPEN", siteId, ...paging }), (offer) => offer.turn === "SELLER")
-        : listOffers({ role: "SELLER", state: "OPEN", siteId, page }),
+        ? pickRows<Offer, Paginated<Offer>>((paging) => listOffers({ role: "SELLER", state: "OPEN", ...filter, ...paging }), (offer) => offer.turn === "SELLER")
+        : listOffers({ role: "SELLER", state: "OPEN", ...filter, page }),
     { keepPrevious: true },
   );
-  const closed = useLoad(ws.setup && tab === "closed" ? `closed|${siteId ?? ""}|${page}` : null, () => listOffers({ role: "SELLER", state: "CLOSED", siteId, page }), { keepPrevious: true });
+  const closed = useLoad(ws.setup && tab === "closed" ? `closed|${siteId ?? ""}|${listing ?? ""}|${page}` : null, () => listOffers({ role: "SELLER", state: "CLOSED", ...filter, page }), { keepPrevious: true });
   // The number on "Questions" (M09); a failure only leaves the number out.
   const questions = useLoad(ws.setup ? `questions|${siteId ?? ""}` : null, () => listThreads({ role: "SELLER", siteId, page: 1 }), { keepPrevious: true });
   usePolling(() => void open.reload(), 30000, open.data !== null);
@@ -78,6 +81,7 @@ export function EnquiriesScreen() {
           onChange={(next) => query.set({ tab: next === "offers" ? null : next, show: null })}
         />
         {onlyMine ? <ShowingOnly label={sellMoreCopy.reports.showingAnswer} onClear={() => query.set({ show: null })} /> : null}
+        {listing && tab !== "questions" ? <ShowingOnly label={T.ofListing} onClear={() => query.set({ listing: null })} /> : null}
         {done ? <SmNotice tone="success" title={done} /> : null}
         {tab === "questions" ? <ThreadList side="SELLER" siteId={siteId} page={page} onPage={pageTo} /> : null}
         {tab === "offers" ? (

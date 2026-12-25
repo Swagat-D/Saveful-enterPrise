@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { getEnterpriseSidebarLinks } from "@/config/sidebar";
+import { leaveSellMore } from "@/lib/sell-more/returnPath";
 import { ensureLiveSession, homePath, isAdminSession, logout, useSession } from "@/lib/auth";
 import { enterpriseWorkspaceError, refreshEnterpriseWorkspace, useEnterpriseReady } from "@/lib/enterpriseLive";
 import { getOrganization, useOrganizationVersion } from "@/lib/organization";
@@ -79,6 +80,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         portalCaption: user.enterpriseRole === "site_admin" ? "Site workspace" : "Enterprise",
         showAppDownload: user.enterpriseRole === "site_admin",
         onLogout: () => {
+          leaveSellMore();
           logout();
           router.replace("/");
         },

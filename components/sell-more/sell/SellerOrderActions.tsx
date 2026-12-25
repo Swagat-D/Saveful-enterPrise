@@ -124,13 +124,16 @@ export function SellerOrderActions({ order, onDone, reload }: OrderActionProps) 
   );
 }
 
+/** The order knows its product (CONTRACT §G.2); an older server only gives the listing, which the recall page then reads. */
 function RecallLink({ order, batch, href }: { order: SellMoreOrder; batch: string; href: (path: string) => string }) {
+  const from = order.productId ? `product=${encodeURIComponent(order.productId)}&` : "";
+  const listing = !order.productId && order.listingId ? `&listing=${encodeURIComponent(order.listingId)}` : "";
   return (
     <SmLink
       variant="quiet"
       className="h-9 w-full whitespace-normal text-[#B3261E] hover:bg-[#FCE8E6]"
       icon={<AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />}
-      href={href(`/recalls/new?batch=${encodeURIComponent(batch)}${order.listingId ? `&listing=${encodeURIComponent(order.listingId)}` : ""}`)}
+      href={href(`/recalls/new?${from}batch=${encodeURIComponent(batch)}${listing}`)}
     >
       {M10.recall(batch)}
     </SmLink>
