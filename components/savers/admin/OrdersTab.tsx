@@ -18,18 +18,20 @@ import {
   useFlash,
   useLoadEffect,
 } from "@/components/savers/ui";
+import { MarketFilters, MarketSearch } from "@/components/savers/admin/frame";
 import { ADMIN_COMMON, ADMIN_ORDERS as C } from "@/components/savers/admin/copy";
 import {
   AdminTable,
   EmptyRow,
+  LoadingRows,
   Pill,
   ReasonDialog,
   Td,
   adminDateTime,
   adminErrorMessage,
   humanise,
+  right,
   rowButton,
-  searchInputClass,
 } from "@/components/savers/admin/shared";
 import { getSaversError } from "@/lib/savers/errors";
 import { parseMoneyInput } from "@/lib/savers/listingForm";
@@ -93,39 +95,24 @@ export function OrdersTab() {
 
   return (
     <div className="space-y-3">
-      <form
-        className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setQ(search.trim());
-        }}
-      >
-        <label className="block">
-          <span className="mb-1.5 block font-saveful text-[11px] uppercase tracking-[0.12em] text-gray-500">{C.searchLabel}</span>
-          <input
-            type="search"
-            className={searchInputClass}
-            placeholder={C.searchPlaceholder}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
+      <MarketFilters onSubmit={() => setQ(search.trim())}>
+        <MarketSearch label={C.searchLabel} placeholder={C.searchPlaceholder} value={search} onChange={setSearch} />
         <button type="submit" className={rowButton()} disabled={!search.trim()}>
           {ADMIN_COMMON.search}
         </button>
-      </form>
+      </MarketFilters>
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
         <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
-            head={[C.colReference, C.colBusiness, C.colSite, C.colStatus, C.colGross, C.colRefunded, C.colCreated, ""]}
+            head={[C.colReference, C.colBusiness, C.colSite, C.colStatus, right(C.colGross), right(C.colRefunded), C.colCreated, ""]}
           >
             {!q ? (
               <EmptyRow span={8}>{C.searchPrompt}</EmptyRow>
             ) : !rows ? (
-              <EmptyRow span={8}>…</EmptyRow>
+              <LoadingRows span={8} />
             ) : rows.length === 0 ? (
               <EmptyRow span={8}>{C.noResults}</EmptyRow>
             ) : (
@@ -133,15 +120,15 @@ export function OrdersTab() {
                 <tr key={row.orderId}>
                   <Td strong>
                     {row.reference}
-                    <span className="block font-saveful text-[11px] text-gray-500">{row.shortRef}</span>
+                    <span className="block font-saveful text-xs text-[#77727A]">{row.shortRef}</span>
                   </Td>
                   <Td>{row.organisationName}</Td>
                   <Td>{row.siteName}</Td>
                   <Td>{humanise(row.status)}</Td>
-                  <Td>{formatMoney(row.grossMinor, row.currency)}</Td>
-                  <Td>{formatMoney(row.refundedMinor, row.currency)}</Td>
+                  <Td right>{formatMoney(row.grossMinor, row.currency)}</Td>
+                  <Td right>{formatMoney(row.refundedMinor, row.currency)}</Td>
                   <Td>{adminDateTime(row.createdAt)}</Td>
-                  <Td>
+                  <Td right>
                     <button type="button" className={rowButton()} onClick={() => setOpenId(row.orderId)}>
                       {C.open}
                     </button>
@@ -160,7 +147,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="font-saveful text-xs text-gray-500">{label}</dt>
-      <dd className="font-saveful-semibold text-sm text-gray-900">{value}</dd>
+      <dd className="font-saveful-semibold text-[13px] leading-[1.4] text-[#1D1B20]">{value}</dd>
     </div>
   );
 }
@@ -233,7 +220,7 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
           </div>
         }
       >
-        <dl className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-3.5 py-3 sm:grid-cols-3 lg:grid-cols-5">
           <Fact label={C.colStatus} value={humanise(order.status)} />
           <Fact label={C.colBusiness} value={order.organisationName} />
           <Fact label={C.colSite} value={order.siteName} />
@@ -252,14 +239,14 @@ export function OrderDetail({ orderId, onBack }: { orderId: string; onBack?: () 
       </DeskSection>
 
       <DeskSection title={C.lines}>
-        <AdminTable label={C.lines} head={[C.colItem, C.colKind, C.colQty, C.colUnit, C.colRef]}>
+        <AdminTable label={C.lines} head={[C.colItem, C.colKind, right(C.colQty), right(C.colUnit), right(C.colRef)]}>
           {order.lines.map((line, index) => (
             <tr key={`${line.name}-${index}`}>
               <Td strong>{line.name}</Td>
               <Td>{humanise(line.kind)}</Td>
-              <Td>{line.quantity}</Td>
-              <Td>{money(line.unitPriceMinor)}</Td>
-              <Td>{line.referencePriceMinor === null ? "–" : money(line.referencePriceMinor)}</Td>
+              <Td right>{line.quantity}</Td>
+              <Td right>{money(line.unitPriceMinor)}</Td>
+              <Td right>{line.referencePriceMinor === null ? "–" : money(line.referencePriceMinor)}</Td>
             </tr>
           ))}
         </AdminTable>

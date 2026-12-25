@@ -85,6 +85,33 @@ describe("admin preview", () => {
   });
 });
 
+describe("admin preview, menus and addresses", () => {
+  it("shows Sell More to Saveful admins only", async () => {
+    await load("admin", "admin");
+    const { getAdminSidebarLinks, getEnterpriseSidebarLinks, getSiteWorkspaceLinks } = await import("@/config/sidebar");
+    const { getBusinessSidebarLinks } = await import("@/config/businessSidebar");
+    const labels = (links: { label: string }[]) => links.map((link) => link.label);
+    expect(labels(getAdminSidebarLinks())).toEqual(expect.arrayContaining(["Saveful Savers", "Sell More"]));
+    const business = { role: "restaurant_single" } as Parameters<typeof getBusinessSidebarLinks>[0];
+    const enterprise = { portal: "enterprise", enterpriseRole: "enterprise_super_admin" } as Parameters<typeof getEnterpriseSidebarLinks>[0];
+    for (const links of [getBusinessSidebarLinks(business), getEnterpriseSidebarLinks(enterprise), getSiteWorkspaceLinks()]) {
+      expect(labels(links)).not.toContain("Sell More");
+      expect(labels(links)).not.toContain("Saveful Savers");
+    }
+  });
+
+  it("lets only the admin pages through", async () => {
+    await load("admin", "admin");
+    const { proxy } = await import("@/proxy");
+    const { NextRequest } = await import("next/server");
+    const through = (path: string) => proxy(new NextRequest(`https://portal.test${path}`)).headers.get("x-middleware-rewrite") === null;
+    for (const path of ["/admin/sell-more", "/admin/sell-more/businesses", "/admin/savers/orders"]) expect(through(path)).toBe(true);
+    for (const path of ["/sell-more", "/business/sell-more", "/business/sell-more/setup", "/site/sell-more", "/business/savers", "/settings/modules"]) {
+      expect(through(path)).toBe(false);
+    }
+  });
+});
+
 describe("requests", () => {
   it("sends the Idempotency-Key and writes list filters as name[]", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 200 }));

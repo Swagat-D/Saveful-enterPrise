@@ -292,7 +292,7 @@ const ALL_ORG_DETAIL_TABS = [
   { id: "sites", label: "Sites" },
   { id: "structure", label: "Structure" },
   { id: "users", label: "Users" },
-  // PF5 (D06): hidden while both NEXT_PUBLIC_SAVERS_ENABLED and NEXT_PUBLIC_SELL_MORE_ENABLED are off.
+  // PF5 (D06): hidden only while NEXT_PUBLIC_SAVERS_ENABLED and NEXT_PUBLIC_SELL_MORE_ENABLED are both off.
   { id: "modules", label: "Plan & modules" },
   { id: "listings", label: "Listings" },
   { id: "collections", label: "Collections" },
@@ -304,7 +304,7 @@ const ALL_ORG_DETAIL_TABS = [
 export type OrgDetailTab = (typeof ALL_ORG_DETAIL_TABS)[number]["id"];
 
 export const ORG_DETAIL_TABS: readonly { id: OrgDetailTab; label: string }[] = ALL_ORG_DETAIL_TABS.filter(
-  (item) => item.id !== "modules" || SAVERS_ENABLED || SELL_MORE_ENABLED,
+  (item) => item.id !== "modules" || SAVERS_ENABLED || SAVERS_ADMIN_ONLY || SELL_MORE_ENABLED || SELL_MORE_ADMIN_ONLY,
 );
 
 type Overlay = Partial<Pick<AdminOrganisation, "type" | "roles" | "status" | "plan">>;
@@ -1943,8 +1943,6 @@ export function planLabel(plan: OrgPlanId) {
 }
 
 export function parseOrgDetailTab(value: string | null): OrgDetailTab {
-  // Admin-only preview of Savers or Sell More: `?tab=modules` opens by URL although the tab row does not show it (no link to it).
-  if (value === "modules" && (SAVERS_ADMIN_ONLY || SELL_MORE_ADMIN_ONLY)) return "modules";
   return ORG_DETAIL_TABS.some((item) => item.id === value) ? (value as OrgDetailTab) : "overview";
 }
 

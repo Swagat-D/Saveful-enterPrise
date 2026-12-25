@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, ClipboardList, CreditCard, Layers, MapPin, Sparkles, Store, TrendingUp, User } from "lucide-react";
+import { BillingExplained, type PlanCharge } from "@/components/business/BillingExplained";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { EnterpriseConsultModal } from "@/components/business/EnterpriseConsultForm";
 import { ModuleBillingPanel } from "@/components/business/ModuleBillingPanel";
@@ -348,6 +349,33 @@ function PlansInner() {
 
   // S16: once billed per site, the plan routes refuse (409 MODULE_BILLING_ACTIVE): no plan picker.
   const perSite = entitlements?.billingModel === "MODULES";
+  const planCharge = ((): PlanCharge | null => {
+    if (!showCurrent || !entitlements) return null;
+    const listed = plans.find((plan) => plan.id === entitlements.planId && !plan.contactSalesOnly) ?? null;
+    const price = listed && !perSite ? planPriceForCycle(listed, currentCycle) : null;
+    const status = String(entitlements.status ?? "").toUpperCase();
+    const trialEnds = formatBillingDate(entitlements.trialEndsAt);
+    const next = formatBillingDate(entitlements.currentPeriodEnd);
+    const every = currentCycle === "ANNUAL" ? "year" : "month";
+    return {
+      name: entitlements.planDisplayName || entitlements.planName || "Your plan",
+      price: perSite ? "A price for each site, by the modules it uses" : price ? `${price.amount} ${price.suffix}` : null,
+      estimate: listed && !perSite ? perSiteEstimate(listed, currentCycle, siteCount) : null,
+      when: perSite
+        ? "On one invoice, on the 1st of each month."
+        : entitlements.cancelAtPeriodEnd
+          ? next
+            ? `Nothing more. Your plan ends on ${next}.`
+            : "Nothing more. Your plan ends after this period."
+          : status === "TRIALING"
+            ? trialEnds
+              ? `Free until ${trialEnds}, then every ${every}.`
+              : `Free during your trial, then every ${every}.`
+            : next
+              ? `In advance, every ${every}. The next payment is on ${next}.`
+              : `In advance, every ${every}.`,
+    };
+  })();
   const noPlans = !loading && !perSite && moduleCards.length + completeCards.length + enterpriseCards.length === 0;
 
   return (
@@ -424,6 +452,8 @@ function PlansInner() {
               {MULTI_SITE_SUCCESS_BANNER}
             </p>
           ) : null}
+
+          {loading ? null : <BillingExplained plan={planCharge} />}
 
           {SELL_MORE_ENABLED && canManage && !loading ? <AskForSellMoreCard sites={locationCount} /> : null}
 

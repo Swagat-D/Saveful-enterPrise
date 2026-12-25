@@ -2,12 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Sidebar, SidebarBody, SidebarLink, collectNavHrefs } from "./sidebar";
 import { AppHeader } from "./AppHeader";
-import { LogOut } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
 import Image from "next/image";
 import { DashboardLayoutProps } from "@/types/sidebar";
 import { STORE_LINKS } from "@/lib/businessTypes";
+import { cn } from "@/lib/utils";
 
 export function DashboardLayout({ config, children }: DashboardLayoutProps) {
   const [open, setOpen] = useState(false);
@@ -41,9 +43,11 @@ export function DashboardLayout({ config, children }: DashboardLayoutProps) {
 
               <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-2 scrollbar-thin scrollbar-thumb-saveful-purple/30 scrollbar-track-transparent hover:scrollbar-thumb-saveful-purple/50">
                 <div className="flex flex-col gap-1 px-1 pb-2">
-                  {config.links.map((link, idx) => (
-                    <SidebarLink key={idx} link={link} navHrefs={navHrefs} />
-                  ))}
+                  {config.links.some((link) => link.group) ? (
+                    <GroupedLinks links={config.links} navHrefs={navHrefs} />
+                  ) : (
+                    config.links.map((link, idx) => <SidebarLink key={idx} link={link} navHrefs={navHrefs} />)
+                  )}
                 </div>
               </div>
 
@@ -96,6 +100,42 @@ export function DashboardLayout({ config, children }: DashboardLayoutProps) {
       </div>
     </div>
   );
+}
+
+/** The admin menu: links under small headings. A heading opens and closes its links; the page you are on is always in sight. */
+function GroupedLinks({ links, navHrefs }: { links: DashboardLayoutProps["config"]["links"]; navHrefs: string[] }) {
+  const pathname = usePathname();
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const groups: { name?: string; links: typeof links }[] = [];
+  for (const link of links) {
+    const last = groups.at(-1);
+    if (last && last.name === link.group) last.links.push(link);
+    else groups.push({ name: link.group, links: [link] });
+  }
+  return groups.map((group, index) => {
+    const items = group.links.map((link) => <SidebarLink key={link.href} link={link} navHrefs={navHrefs} className="h-9" />);
+    if (!group.name) return <div key={index}>{items}</div>;
+    const name = group.name;
+    const here = group.links.some((link) => {
+      const path = link.href.split("?")[0];
+      return pathname === path || pathname.startsWith(`${path}/`);
+    });
+    const open = !(closed[name] ?? false);
+    return (
+      <div key={name} className="mt-3">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setClosed((value) => ({ ...value, [name]: open }))}
+          className="flex h-7 w-full items-center justify-between rounded-lg px-3 font-saveful-semibold text-[13px] text-[#8C8A83] transition hover:text-[#1A1A1B]"
+        >
+          {name}
+          <ChevronDown className={cn("h-3.5 w-3.5 transition", !open && "-rotate-90")} aria-hidden />
+        </button>
+        {open ? items : here ? items.filter((_, i) => { const path = group.links[i].href.split("?")[0]; return pathname === path || pathname.startsWith(`${path}/`); }) : null}
+      </div>
+    );
+  });
 }
 
 const Logo = ({ href }: { href: string }) => (

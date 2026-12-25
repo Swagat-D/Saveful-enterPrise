@@ -3,20 +3,22 @@
 /** PF4 Businesses: activation queue + suspend / unsuspend with a reason (CONTRACT §E PB2). */
 import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { TablePager, type PageSize } from "@/components/admin/AdminChrome";
 import { DeskSection } from "@/components/savers/deskKit";
+import { MarketFilters, MarketSearch, MarketSelect } from "@/components/savers/admin/frame";
 import { SaversError, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_BUSINESSES as C, ADMIN_COMMON } from "@/components/savers/admin/copy";
 import {
   AdminTable,
   EmptyRow,
+  LoadingRows,
   Pill,
   ReasonDialog,
   Td,
   adminDate,
   adminErrorMessage,
+  right,
   rowButton,
-  searchInputClass,
 } from "@/components/savers/admin/shared";
 import { listAdminBusinesses, suspendBusiness, unsuspendBusiness } from "@/lib/saversApi";
 import type { ActivationStatus, AdminBusinessRow, Paginated } from "@/lib/saversTypes";
@@ -58,25 +60,14 @@ export function BusinessesTab() {
   return (
     <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
-      <form
-        className="grid gap-3 sm:grid-cols-[1fr_220px_auto] sm:items-end"
-        onSubmit={(event) => {
-          event.preventDefault();
+      <MarketFilters
+        onSubmit={() => {
           setPage(1);
           setQ(search.trim());
         }}
       >
-        <label className="block">
-          <span className="mb-1.5 block font-saveful text-[11px] uppercase tracking-[0.12em] text-gray-500">{ADMIN_COMMON.search}</span>
-          <input
-            type="search"
-            className={searchInputClass}
-            placeholder={C.searchPlaceholder}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <FilterSelect
+        <MarketSearch label={ADMIN_COMMON.search} placeholder={C.searchPlaceholder} value={search} onChange={setSearch} />
+        <MarketSelect
           label={ADMIN_COMMON.status}
           value={status}
           onChange={(value) => {
@@ -88,17 +79,17 @@ export function BusinessesTab() {
         <button type="submit" className={rowButton()}>
           {ADMIN_COMMON.search}
         </button>
-      </form>
+      </MarketFilters>
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
         <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
-            head={[C.colBusiness, C.colStatus, C.colActivated, C.colSites, C.colLive, C.colSuspended, C.colActions]}
+            head={[C.colBusiness, C.colStatus, C.colActivated, right(C.colSites), right(C.colLive), C.colSuspended, right(C.colActions)]}
           >
             {!data ? (
-              <EmptyRow span={7}>…</EmptyRow>
+              <LoadingRows span={7} />
             ) : data.rows.length === 0 ? (
               <EmptyRow span={7}>{ADMIN_COMMON.empty}</EmptyRow>
             ) : (
@@ -109,10 +100,10 @@ export function BusinessesTab() {
                     <Pill tone={statusTone(row.status)}>{C.statuses[row.status] ?? row.status}</Pill>
                   </Td>
                   <Td>{adminDate(row.activatedAt)}</Td>
-                  <Td>{row.sites}</Td>
-                  <Td>{row.liveListings}</Td>
+                  <Td right>{row.sites}</Td>
+                  <Td right>{row.liveListings}</Td>
                   <Td>{row.suspendedAt ? `${adminDate(row.suspendedAt)} · ${row.suspendedReason ?? ""}` : "–"}</Td>
-                  <Td>
+                  <Td right>
                     <button
                       type="button"
                       className={rowButton(row.status !== "SUSPENDED")}

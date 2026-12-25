@@ -2,20 +2,23 @@
 
 /** PF4 Listings: search every business's listings and remove one with a reason (CONTRACT §E PB2). */
 import { useCallback, useState } from "react";
-import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { TablePager, type PageSize } from "@/components/admin/AdminChrome";
 import { DeskSection } from "@/components/savers/deskKit";
+import { MarketFilters, MarketSearch, MarketSelect } from "@/components/savers/admin/frame";
 import { Checkbox, SaversError, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMON, ADMIN_LISTINGS as C } from "@/components/savers/admin/copy";
 import {
   AdminTable,
   EmptyRow,
+  LoadingRows,
+  Pill,
   ReasonDialog,
   Td,
   adminDateTime,
   adminErrorMessage,
   humanise,
+  right,
   rowButton,
-  searchInputClass,
 } from "@/components/savers/admin/shared";
 import { listAdminListings, removeAdminListing } from "@/lib/saversApi";
 import { formatMoney } from "@/lib/saversFormat";
@@ -23,6 +26,13 @@ import type { AdminListingRow, ListingStatus, Paginated } from "@/lib/saversType
 
 const STATUSES: ListingStatus[] = ["DRAFT", "SCHEDULED", "LIVE", "PAUSED", "SOLD_OUT", "ENDED", "WITHDRAWN", "REMOVED"];
 const FINISHED = new Set<ListingStatus>(["ENDED", "WITHDRAWN", "REMOVED"]);
+
+function statusTone(status: ListingStatus) {
+  if (status === "LIVE") return "done" as const;
+  if (status === "REMOVED") return "danger" as const;
+  if (status === "PAUSED" || status === "SCHEDULED") return "verify" as const;
+  return "todo" as const;
+}
 
 export function ListingsTab() {
   const [search, setSearch] = useState("");
@@ -51,25 +61,14 @@ export function ListingsTab() {
   return (
     <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
-      <form
-        className="grid gap-3 sm:grid-cols-[1fr_220px_auto] sm:items-end"
-        onSubmit={(event) => {
-          event.preventDefault();
+      <MarketFilters
+        onSubmit={() => {
           setPage(1);
           setQ(search.trim());
         }}
       >
-        <label className="block">
-          <span className="mb-1.5 block font-saveful text-[11px] uppercase tracking-[0.12em] text-gray-500">{ADMIN_COMMON.search}</span>
-          <input
-            type="search"
-            className={searchInputClass}
-            placeholder={C.searchPlaceholder}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <FilterSelect
+        <MarketSearch label={ADMIN_COMMON.search} placeholder={C.searchPlaceholder} value={search} onChange={setSearch} />
+        <MarketSelect
           label={ADMIN_COMMON.status}
           value={status}
           onChange={(value) => {
@@ -81,17 +80,17 @@ export function ListingsTab() {
         <button type="submit" className={rowButton()}>
           {ADMIN_COMMON.search}
         </button>
-      </form>
+      </MarketFilters>
       {error ? (
         <SaversError message={adminErrorMessage(error)} onRetry={load} />
       ) : (
         <DeskSection title={C.section}>
           <AdminTable
             label={C.section}
-            head={[C.colListing, C.colBusiness, C.colSite, C.colStatus, C.colWindow, C.colSold, C.colRemaining, C.colPrice, C.colActions]}
+            head={[C.colListing, C.colBusiness, C.colSite, C.colStatus, C.colWindow, right(C.colSold), right(C.colRemaining), right(C.colPrice), right(C.colActions)]}
           >
             {!data ? (
-              <EmptyRow span={9}>…</EmptyRow>
+              <LoadingRows span={9} />
             ) : data.rows.length === 0 ? (
               <EmptyRow span={9}>{ADMIN_COMMON.empty}</EmptyRow>
             ) : (
@@ -99,21 +98,21 @@ export function ListingsTab() {
                 <tr key={row.id}>
                   <Td strong>
                     {row.name}
-                    <span className="block font-saveful text-[11px] text-gray-500">{humanise(row.kind)}</span>
+                    <span className="block font-saveful text-xs text-[#77727A]">{humanise(row.kind)}</span>
                   </Td>
                   <Td>{row.organisationName}</Td>
                   <Td>{row.siteName}</Td>
                   <Td>
-                    {humanise(row.status)}
-                    {row.pausedReason ? <span className="block text-[11px] text-gray-500">{humanise(row.pausedReason)}</span> : null}
+                    <Pill tone={statusTone(row.status)}>{humanise(row.status)}</Pill>
+                    {row.pausedReason ? <span className="block text-xs text-[#77727A]">{humanise(row.pausedReason)}</span> : null}
                   </Td>
                   <Td>{adminDateTime(row.collectionStart)}</Td>
-                  <Td>
+                  <Td right>
                     {row.quantitySold} / {row.quantityTotal}
                   </Td>
-                  <Td>{row.remaining}</Td>
-                  <Td>{formatMoney(row.saverPriceMinor, row.currency)}</Td>
-                  <Td>
+                  <Td right>{row.remaining}</Td>
+                  <Td right>{formatMoney(row.saverPriceMinor, row.currency)}</Td>
+                  <Td right>
                     <button
                       type="button"
                       className={rowButton(true)}

@@ -1,7 +1,7 @@
 "use client";
 
 /** Listings on the marketplace, with "Remove", and the savings that buyers say look wrong, with "Hide" and "Keep". */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Flag, Tag } from "lucide-react";
 import { DashCell, DashTable, INK, MUTED } from "@/components/savers/dashboard/kit";
@@ -39,23 +39,26 @@ const T = sellMoreCopy.admin.listings;
 export function ListingsTab() {
   const query = useAdminQuery("listings");
   const view = query.get("view") === "flags" ? "flags" : "listings";
+  const tabs = (
+    <SubTabs
+      label={T.view}
+      tabs={[
+        { key: "listings", label: T.listings },
+        { key: "flags", label: T.flags },
+      ]}
+      value={view}
+      onChange={(next) => query.set({ view: next === "flags" ? "flags" : null, status: null, q: null, hidden: null })}
+    />
+  );
   return (
     <AdminPage section="listings">
-      <SubTabs
-        label={T.view}
-        tabs={[
-          { key: "listings", label: T.listings },
-          { key: "flags", label: T.flags },
-        ]}
-        value={view}
-        onChange={(next) => query.set({ view: next === "flags" ? "flags" : null, status: null, q: null, hidden: null })}
-      />
-      {view === "flags" ? <Flags /> : <Listings />}
+      {view === "flags" ? <Flags tabs={tabs} /> : <Listings tabs={tabs} />}
     </AdminPage>
   );
 }
 
-function Listings() {
+/** `tabs` switches between the two lists; it stands in the same bar as the list's own filters. */
+function Listings({ tabs }: { tabs: ReactNode }) {
   const query = useAdminQuery("listings");
   const { q, page } = query;
   const asked = query.get("status") ?? "";
@@ -72,6 +75,7 @@ function Listings() {
   return (
     <>
       <ListTools>
+        {tabs}
         <SearchField className="basis-[240px]" value={q} label={T.search} onSearch={(next) => query.set({ q: next })} />
         <SmSelect aria-label={T.statusLabel} value={status} onChange={(event) => query.set({ status: event.target.value })} className={toolSelect}>
           <option value="">{T.allStatuses}</option>
@@ -109,10 +113,10 @@ function Listings() {
                   testId="admin-listings"
                   minWidth={920}
                   columns={[
-                    { label: T.listing, width: "24%" },
-                    { label: T.seller, width: "17%" },
-                    { label: T.available, width: "12%", right: true },
-                    { label: T.saving, width: "12%", right: true },
+                    { label: T.listing, width: "22%" },
+                    { label: T.seller, width: "16%" },
+                    { label: T.available, width: "17%", right: true },
+                    { label: T.saving, width: "10%", right: true },
                     { label: T.statusLabel, width: "11%" },
                     { label: T.ends, width: "8%" },
                     { label: T.actions, width: "16%", right: true, hideLabel: true },
@@ -206,7 +210,7 @@ function SavingCell({ row }: { row: AdminListing }) {
 const FLAG_TABS: FlagStatus[] = ["OPEN", "HIDDEN", "KEPT"];
 const FLAG_TONE: Record<FlagStatus, SmTone> = { OPEN: "orange", HIDDEN: "red", KEPT: "green" };
 
-function Flags() {
+function Flags({ tabs }: { tabs: ReactNode }) {
   const query = useAdminQuery("listings");
   const asked = query.get("status") as FlagStatus | null;
   const status: FlagStatus = asked && FLAG_TABS.includes(asked) ? asked : "OPEN";
@@ -217,18 +221,26 @@ function Flags() {
   const hide = target?.decision === "HIDE";
   return (
     <>
-      <SmSelect
-        aria-label={T.statusLabel}
-        value={status}
-        onChange={(event) => query.set({ status: event.target.value === "OPEN" ? null : event.target.value })}
-        className={cn(toolSelect, "self-start")}
-      >
-        {FLAG_TABS.map((key) => (
-          <option key={key} value={key}>
-            {T.flagStatus[key]}
-          </option>
-        ))}
-      </SmSelect>
+      <ListTools>
+        {tabs}
+        <div className="ml-auto flex items-center gap-2">
+          <span className={cn("font-saveful text-xs", MUTED)} aria-hidden>
+            {T.statusLabel}
+          </span>
+          <SmSelect
+            aria-label={T.statusLabel}
+            value={status}
+            onChange={(event) => query.set({ status: event.target.value === "OPEN" ? null : event.target.value })}
+            className={toolSelect}
+          >
+            {FLAG_TABS.map((key) => (
+              <option key={key} value={key}>
+                {T.flagStatus[key]}
+              </option>
+            ))}
+          </SmSelect>
+        </div>
+      </ListTools>
       {done ? <SmNotice tone="success" title={done} /> : null}
       <Loaded state={state} rows={4}>
         {(data) =>

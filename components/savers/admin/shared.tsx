@@ -181,19 +181,33 @@ export function ReasonDialog({
 
 // ─── Tables ────────────────────────────────────────────────────────────────────────────────────────
 
-export function AdminTable({ head, children, label }: { head: ReactNode[]; children: ReactNode; label: string }) {
+/** A column title; `right` for figures and row buttons, so they line up under it. */
+export type AdminColumn = ReactNode | { label: ReactNode; right: true };
+const isRight = (column: AdminColumn): column is { label: ReactNode; right: true } =>
+  typeof column === "object" && column !== null && "right" in column;
+export const right = (label: ReactNode): AdminColumn => ({ label, right: true });
+
+export function AdminTable({ head, children, label }: { head: AdminColumn[]; children: ReactNode; label: string }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse font-saveful text-sm" aria-label={label}>
+      {/* Wide tables scroll sideways on small screens instead of squeezing their columns. */}
+      <table
+        className="w-full border-collapse font-saveful text-sm"
+        style={{ minWidth: Math.max(560, head.length * 118) }}
+        aria-label={label}
+      >
         <thead>
           <tr>
             {head.map((cell, index) => (
               <th
                 key={index}
                 scope="col"
-                className="px-3.5 py-2 text-left font-saveful-semibold text-[11px] uppercase tracking-[0.1em] text-gray-500"
+                className={cn(
+                  "whitespace-nowrap px-3.5 py-2 font-saveful-semibold text-[10.5px] uppercase tracking-[0.1em] text-[#77727A]",
+                  isRight(cell) ? "text-right" : "text-left",
+                )}
               >
-                {cell}
+                {isRight(cell) ? cell.label : cell}
               </th>
             ))}
           </tr>
@@ -204,12 +218,23 @@ export function AdminTable({ head, children, label }: { head: ReactNode[]; child
   );
 }
 
-export function Td({ children, className, strong }: { children: ReactNode; className?: string; strong?: boolean }) {
+export function Td({
+  children,
+  className,
+  strong,
+  right: alignRight,
+}: {
+  children: ReactNode;
+  className?: string;
+  strong?: boolean;
+  right?: boolean;
+}) {
   return (
     <td
       className={cn(
-        "border-t border-gray-100 px-3.5 py-2.5 align-top text-[13px]",
-        strong ? "font-saveful-semibold text-saveful-green" : "text-gray-800",
+        "border-t border-[#E6E2DA] px-3.5 py-[9px] align-middle text-[13px] leading-[1.35]",
+        strong ? "font-saveful-semibold text-saveful-green" : "text-[#1D1B20]",
+        alignRight && "whitespace-nowrap text-right tabular-nums",
         className,
       )}
     >
@@ -221,25 +246,35 @@ export function Td({ children, className, strong }: { children: ReactNode; class
 export function EmptyRow({ span, children }: { span: number; children: ReactNode }) {
   return (
     <tr>
-      <td colSpan={span} className="border-t border-gray-100 px-3.5 py-8 text-center font-saveful text-sm text-gray-500">
+      <td colSpan={span} className="border-t border-[#E6E2DA] !py-9 px-3.5 text-center font-saveful text-sm text-[#77727A]">
         {children}
       </td>
     </tr>
   );
 }
 
+/** Grey lines in the shape of the rows that are on their way. */
+export function LoadingRows({ span, rows = 4 }: { span: number; rows?: number }) {
+  return Array.from({ length: rows }, (_, row) => (
+    <tr key={row} aria-hidden>
+      {Array.from({ length: span }, (_, cell) => (
+        <td key={cell} className="border-t border-[#E6E2DA] px-3.5 py-3">
+          <span className={cn("block h-3 animate-pulse rounded bg-[#EFECE5] motion-reduce:animate-none", cell === 0 ? "w-4/5" : "w-3/5")} />
+        </td>
+      ))}
+    </tr>
+  ));
+}
+
 export function rowButton(danger?: boolean) {
   return cn(
-    "inline-flex h-8 items-center rounded-lg border px-2.5 font-saveful-semibold text-xs transition disabled:opacity-40",
+    "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[8px] border px-3 font-saveful-semibold text-xs transition disabled:opacity-40",
     danger
       ? "border-[#F2C7C2] bg-white text-savers-red hover:bg-[#FDF0EE]"
-      : "border-black/[0.08] bg-white text-gray-800 hover:bg-[#F7F6F2]",
+      : "border-[#D9D4CA] bg-white text-[#1D1B20] hover:bg-[#F7F5F0]",
   );
 }
 
 export function Pill({ tone, children }: { tone: ChipTone; children: ReactNode }) {
   return <StatusPill tone={tone}>{children}</StatusPill>;
 }
-
-export const searchInputClass =
-  "h-9 w-full rounded-lg border border-black/[0.06] bg-[#F7F6F2] px-3 font-saveful text-sm text-gray-800 outline-none focus:border-saveful-green/40";

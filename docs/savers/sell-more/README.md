@@ -101,7 +101,7 @@ Still to be tested: real card charges with Stripe test keys (SM12), a load test 
 | Repo | Switch | Meaning |
 |---|---|---|
 | svforb | `SELL_MORE_ENABLED` | Off = every Sell More route is 404 and no Sell More job runs |
-| Portal | `NEXT_PUBLIC_SELL_MORE_ENABLED` | `1` on, `admin` admin preview, anything else off |
+| Portal | `NEXT_PUBLIC_SELL_MORE_ENABLED` | `1` on, `admin` only Saveful admins see it, anything else off |
 | App | `SELL_MORE_LAUNCHED` in `src/config/features.ts`, `EXPO_PUBLIC_SELL_MORE_ENABLED` for test builds | The env value is ignored on the production channel, like Savers |
 
 Until SM0 is live, **do not switch Sell More on for a real organisation**: per-site billing charges a flat $99 at once.

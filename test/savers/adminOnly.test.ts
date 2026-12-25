@@ -1,5 +1,5 @@
 /**
- * Admin-only Savers preview (NEXT_PUBLIC_SAVERS_ENABLED=admin): no links anywhere, every non-admin Savers URL is a
+ * Admins only (NEXT_PUBLIC_SAVERS_ENABLED=admin): links in the admin menu alone, every non-admin Savers URL is a
  * 404 at the proxy, `/admin/savers` gets through to the page (which checks the session), and the Savers API only
  * calls svforb for a signed-in platform admin.
  */
@@ -80,16 +80,24 @@ describe("Savers calls in admin-only mode", () => {
     expect(saversCallsAllowed()).toBe(false);
   });
 
-  it("hides every Saveful Savers link and the Plan & modules tab", async () => {
+  it("shows Savers in the admin menu and the Plan & modules tab, and nowhere else", async () => {
     signIn(admin);
-    const { getAdminSidebarLinks, getSiteWorkspaceLinks } = await withFlag<typeof import("@/config/sidebar")>(
+    const { getAdminSidebarLinks, getEnterpriseSidebarLinks, getSiteWorkspaceLinks } = await withFlag<typeof import("@/config/sidebar")>(
       "admin",
       "@/config/sidebar",
     );
     const { ORG_DETAIL_TABS, parseOrgDetailTab } = await import("@/lib/admin");
-    const links = [...getAdminSidebarLinks(), ...getSiteWorkspaceLinks()];
-    expect(links.some((link) => link.label === "Saveful Savers")).toBe(false);
-    expect(ORG_DETAIL_TABS.some((tab) => tab.id === "modules")).toBe(false);
+    const { getBusinessSidebarLinks } = await import("@/config/businessSidebar");
+    const has = (links: { label: string }[], label: string) => links.some((link) => link.label === label);
+    expect(has(getAdminSidebarLinks(), "Saveful Savers")).toBe(true);
+    expect(has(getAdminSidebarLinks(), "Sell More")).toBe(false);
+    const business = { role: "restaurant_single" } as Parameters<typeof getBusinessSidebarLinks>[0];
+    const enterprise = { portal: "enterprise", enterpriseRole: "enterprise_super_admin" } as Parameters<typeof getEnterpriseSidebarLinks>[0];
+    for (const links of [getSiteWorkspaceLinks(), getBusinessSidebarLinks(business), getEnterpriseSidebarLinks(enterprise)]) {
+      expect(links.length).toBeGreaterThan(2);
+      expect(has(links, "Saveful Savers")).toBe(false);
+    }
+    expect(ORG_DETAIL_TABS.some((tab) => tab.id === "modules")).toBe(true);
     expect(parseOrgDetailTab("modules")).toBe("modules");
   });
 

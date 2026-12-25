@@ -28,14 +28,15 @@ import {
   Stethoscope,
   Store,
   UserCheck,
+  Truck,
   Users,
   UsersRound,
 } from "lucide-react";
 import { adminFiltersToQuery, lastAdminFilters } from "@/lib/admin";
 import type { SessionUser } from "@/lib/auth";
 import { roleHas } from "@/lib/permissions";
-import { SAVERS_ENABLED } from "@/lib/saversFlag";
-import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
+import { SAVERS_ADMIN_ONLY, SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SELL_MORE_ADMIN_ONLY, SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import { SidebarLink } from "@/types/sidebar";
 
 const iconClass = "h-5 w-5 shrink-0 text-saveful-green";
@@ -167,43 +168,52 @@ export const getEnterpriseSidebarLinks = (
   return links;
 };
 
-export const getAdminSidebarLinks = (savers = SAVERS_ENABLED, sellMore = SELL_MORE_ENABLED): SidebarLink[] => {
+/** Saveful admins also see both marketplaces while a switch is on "admin" and everyone else is still kept out. */
+export const getAdminSidebarLinks = (
+  savers = SAVERS_ENABLED || SAVERS_ADMIN_ONLY,
+  sellMore = SELL_MORE_ENABLED || SELL_MORE_ADMIN_ONLY,
+): SidebarLink[] => {
   const query = adminFiltersToQuery(lastAdminFilters());
-  const links: SidebarLink[] = [
-    { label: "Dashboard", href: `/admin/dashboard${query}`, icon: <Home className={iconClass} /> },
-    { label: "Organisations", href: `/admin/organisations${query}`, icon: <Building2 className={iconClass} /> },
-    { label: "Sites", href: `/admin/sites${query}`, icon: <Store className={iconClass} /> },
-    { label: "Enterprise users", href: `/admin/users${query}`, icon: <Users className={iconClass} /> },
-    { label: "App users", href: `/admin/app-users${query}`, icon: <Smartphone className={iconClass} /> },
-    { label: "Listings", href: `/admin/listings${query}`, icon: <List className={iconClass} /> },
-    { label: "Connections", href: `/admin/connections${query}`, icon: <Handshake className={iconClass} /> },
-    { label: "Activity", href: `/admin/activity${query}`, icon: <Activity className={iconClass} /> },
-    { label: "Insights & Reports", href: `/admin/insights${query}`, icon: <ChartColumn className={iconClass} /> },
-    { label: "Network Health", href: `/admin/network${query}`, icon: <Stethoscope className={iconClass} /> },
-    { label: "Supply & Recovery Gaps", href: `/admin/gaps${query}`, icon: <Layers className={iconClass} /> },
-    { label: "Create Report", href: `/admin/reports/new${query}`, icon: <FilePlus className={iconClass} /> },
-    { label: "Support & Troubleshooting", href: `/admin/support${query}`, icon: <Headphones className={iconClass} /> },
-    { label: "Exceptions & Data Quality", href: `/admin/exceptions${query}`, icon: <CircleAlert className={iconClass} /> },
-    { label: "Provision Organisations", href: `/admin/provision${query}`, icon: <UsersRound className={iconClass} />, dividerBefore: true },
-    { label: "Plans & Accounts", href: `/admin/plans${query}`, icon: <Calculator className={iconClass} /> },
-    { label: "Impact Methodology", href: `/admin/methodology${query}`, icon: <UserCheck className={iconClass} /> },
-    { label: "Admin Roles & Permissions", href: `/admin/roles${query}`, icon: <Shield className={iconClass} /> },
-    { label: "Platform Notifications & Rules", href: `/admin/notifications${query}`, icon: <Bell className={iconClass} /> },
-    { label: "Platform Audit Log", href: `/admin/audit${query}`, icon: <FileSearch className={iconClass} /> },
-  ];
-  if (sellMore) {
-    const at = links.findIndex((link) => link.href.startsWith("/admin/connections")) + 1;
-    links.splice(at, 0, sellMoreLink("/admin/sell-more"));
-  }
-  // Saveful Savers (PF0): after Connections (so above Sell More), behind NEXT_PUBLIC_SAVERS_ENABLED. Its tabs keep their own filters.
+  const link = (group: string | undefined, label: string, path: string, icon: SidebarLink["icon"]): SidebarLink => ({
+    label,
+    href: `${path}${query}`,
+    icon,
+    group,
+  });
+  const marketplaces: SidebarLink[] = [];
+  // Saveful Savers (PF0) sits above Sell More, behind NEXT_PUBLIC_SAVERS_ENABLED. Its tabs keep their own filters.
   if (savers) {
-    const at = links.findIndex((link) => link.href.startsWith("/admin/connections")) + 1;
-    links.splice(at, 0, {
+    marketplaces.push({
       label: "Saveful Savers",
       href: "/admin/savers",
       icon: <ShoppingBag className={saversIconClass} />,
       badge: "NEW",
+      group: "Marketplaces",
     });
   }
-  return links;
+  if (sellMore) marketplaces.push({ ...sellMoreLink("/admin/sell-more"), group: "Marketplaces" });
+  return [
+    link(undefined, "Dashboard", "/admin/dashboard", <Home className={iconClass} />),
+    link(undefined, "Insights & reports", "/admin/insights", <ChartColumn className={iconClass} />),
+    link("Network", "Organisations", "/admin/organisations", <Building2 className={iconClass} />),
+    link("Network", "Sites", "/admin/sites", <Store className={iconClass} />),
+    link("Network", "Enterprise users", "/admin/users", <Users className={iconClass} />),
+    link("Network", "App users", "/admin/app-users", <Smartphone className={iconClass} />),
+    link("Network", "Connections", "/admin/connections", <Handshake className={iconClass} />),
+    link("Food", "Listings", "/admin/listings", <List className={iconClass} />),
+    link("Food", "Collections", "/admin/collections", <Truck className={iconClass} />),
+    link("Food", "Activity", "/admin/activity", <Activity className={iconClass} />),
+    ...marketplaces,
+    link("Health", "Network health", "/admin/network", <Stethoscope className={iconClass} />),
+    link("Health", "Supply gaps", "/admin/gaps", <Layers className={iconClass} />),
+    link("Health", "Data quality", "/admin/exceptions", <CircleAlert className={iconClass} />),
+    link("Health", "Support", "/admin/support", <Headphones className={iconClass} />),
+    link("Settings", "Add organisation", "/admin/provision", <UsersRound className={iconClass} />),
+    link("Settings", "Plans & accounts", "/admin/plans", <Calculator className={iconClass} />),
+    link("Settings", "Create report", "/admin/reports/new", <FilePlus className={iconClass} />),
+    link("Settings", "Impact methodology", "/admin/methodology", <UserCheck className={iconClass} />),
+    link("Settings", "Roles & permissions", "/admin/roles", <Shield className={iconClass} />),
+    link("Settings", "Notification rules", "/admin/notifications", <Bell className={iconClass} />),
+    link("Settings", "Audit log", "/admin/audit", <FileSearch className={iconClass} />),
+  ];
 };

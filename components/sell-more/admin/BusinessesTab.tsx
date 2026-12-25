@@ -11,11 +11,19 @@ import { SearchField } from "@/components/sell-more/sell/parts";
 import { useLoad } from "@/components/sell-more/useLoad";
 import { enumLabel } from "@/lib/savers/taxonomy";
 import { can } from "@/lib/sell-more/actions";
-import { organisationHref } from "@/lib/sell-more/admin";
+import { DEFAULT_MARKET, firstDay, marketDay, organisationHref } from "@/lib/sell-more/admin";
 import { formatAbn } from "@/lib/sell-more/abn";
 import { BUSINESS_TYPE_LABELS, sellMoreCopy } from "@/lib/sell-more/copy";
 import { dayText, labelOf, STATE_NAME } from "@/lib/sell-more/format";
-import { decideSellMoreBusiness, getSellMoreBusiness, listSellMoreBusinesses, type BusinessDecision } from "@/lib/sellMoreApi";
+import {
+  decideSellMoreBusiness,
+  getSellMoreBusiness,
+  getSellMoreMarket,
+  listFeeOverrides,
+  listSellMoreBusinesses,
+  saveOrgSellMoreTerms,
+  type BusinessDecision,
+} from "@/lib/sellMoreApi";
 import type { AdminBusiness, AdminBusinessRow, SetupStatus } from "@/lib/sellMoreTypes";
 import { cn } from "@/lib/utils";
 
@@ -174,6 +182,7 @@ function Business({ id }: { id: number }) {
                 }}
               />
               <Steps business={business} />
+              {business.roles.seller ? <FeePayment business={business} onDone={setDone} /> : null}
               <SmSection title={T.activity}>
                 <InfoRows
                   rows={[
@@ -307,6 +316,52 @@ function Steps({ business }: { business: AdminBusiness }) {
           { label: T.terms, value: business.termsAcceptedAt ? T.termsVersion(business.termsVersion ?? "–", dayText(business.termsAcceptedAt, { year: true })) : T.notAccepted },
         ]}
       />
+    </SmSection>
+  );
+}
+
+/** Card or monthly invoice (R-SM-FEE-09). An invoiced seller can publish without saving a card in the portal. */
+function FeePayment({ business, onDone }: { business: AdminBusiness; onDone: (message: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const { organisationId, name } = business;
+  const state = useLoad(`fee-payment|${organisationId}`, async () => {
+    const [market, overrides] = await Promise.all([getSellMoreMarket(DEFAULT_MARKET), listFeeOverrides()]);
+    return { market, own: overrides.find((row) => row.organisationId === organisationId) ?? null };
+  });
+  return (
+    <SmSection title={T.fees}>
+      <Loaded state={state} rows={1}>
+        {({ market, own }) => {
+          const invoiced = own?.terms?.invoicedMonthly ?? false;
+          const from = firstDay(market);
+          const day = dayText(from, { year: true });
+          return (
+            <div className="flex flex-col gap-2">
+              <InfoRows rows={[{ label: T.paysBy, value: invoiced ? T.byInvoice : T.byCard }]} />
+              {own?.nextChangeAt ? <p className={cn("font-saveful text-[12px] leading-[1.45]", MUTED)}>{T.feeChange(marketDay(own.nextChangeAt, market.timezone))}</p> : null}
+              <SmButton variant="secondary" className="h-9 w-full" onClick={() => setOpen(true)}>
+                {invoiced ? T.toCard : T.toInvoice}
+              </SmButton>
+              {open ? (
+                <DecisionDialog
+                  title={invoiced ? T.toCardTitle(name) : T.toInvoiceTitle(name)}
+                  label={invoiced ? T.toCard : T.toInvoice}
+                  body={{ invoicedMonthly: !invoiced, from }}
+                  send={(reason) => saveOrgSellMoreTerms(organisationId, { invoicedMonthly: !invoiced, effectiveFrom: from, reason })}
+                  onDone={() => {
+                    setOpen(false);
+                    onDone(invoiced ? T.toCardDone(name, day) : T.toInvoiceDone(name, day));
+                    void state.reload();
+                  }}
+                  onClose={() => setOpen(false)}
+                >
+                  <p>{invoiced ? T.toCardBody(day) : T.toInvoiceBody(day)}</p>
+                </DecisionDialog>
+              ) : null}
+            </div>
+          );
+        }}
+      </Loaded>
     </SmSection>
   );
 }

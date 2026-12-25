@@ -292,7 +292,7 @@ export function SmEmpty({
 }) {
   return (
     <div className={cn(!inPanel && card, "flex flex-col items-center gap-2 px-6 py-10 text-center")}>
-      <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-sell-more-tint text-sell-more" aria-hidden>
+      <span data-icon-tile className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-sell-more-tint text-sell-more" aria-hidden>
         {icon ?? <Package className="h-5 w-5" />}
       </span>
       <p className={cn("mt-1 font-saveful-bold text-[14px] leading-[1.35]", INK)}>{title}</p>

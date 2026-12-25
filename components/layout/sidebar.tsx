@@ -14,6 +14,7 @@ interface Links {
   onClick?: () => void;
   children?: Links[];
   dividerBefore?: boolean;
+  group?: string;
   badge?: "NEW";
   badgeTone?: "savers" | "sellMore";
 }

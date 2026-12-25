@@ -2,7 +2,7 @@
 
 /** Saveful's Sell More menu (D09, D11) inside the admin shell. The tab is the path, the rest is the query. */
 import { AdminPortalShell } from "@/components/layout/AdminPortalShell";
-import { DeskFrame } from "@/components/savers/deskKit";
+import { MarketFrame } from "@/components/savers/admin/frame";
 import { BusinessesTab } from "@/components/sell-more/admin/BusinessesTab";
 import { ChargesTab } from "@/components/sell-more/admin/ChargesTab";
 import { FeesSettingsTab } from "@/components/sell-more/admin/FeesSettingsTab";
@@ -34,9 +34,9 @@ export function AdminSellMorePanel({ section }: { section: AdminSection }) {
 export function AdminSellMoreScreen({ section }: { section: AdminSection }) {
   return (
     <AdminPortalShell>
-      <DeskFrame>
+      <MarketFrame>
         <AdminSellMorePanel section={section} />
-      </DeskFrame>
+      </MarketFrame>
     </AdminPortalShell>
   );
 }

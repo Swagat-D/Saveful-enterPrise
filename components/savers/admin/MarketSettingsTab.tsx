@@ -8,10 +8,10 @@
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { Plus, X as XIcon } from "lucide-react";
-import { FilterSelect } from "@/components/admin/AdminChrome";
 import { DeskSection } from "@/components/savers/deskKit";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, SaversError, SaversLoading, SaversNotice, inputClass, useFlash } from "@/components/savers/ui";
+import { MarketFilters, MarketSelect } from "@/components/savers/admin/frame";
 import { ADMIN_COMMERCIAL, ADMIN_MARKET_SETTINGS as C, D05 } from "@/components/savers/admin/copy";
 import { changedSettings, isConfigured, minEffectiveDate, useMarkets, type ConfiguredMarket } from "@/components/savers/admin/marketKit";
 import {
@@ -28,6 +28,10 @@ import { parseMoneyInput } from "@/lib/savers/listingForm";
 import { getMarket, saveMarketSettings } from "@/lib/saversApi";
 import { formatLocalDate } from "@/lib/saversFormat";
 import type { AdminMarket, MarketSettings, TaxonomyOption } from "@/lib/saversTypes";
+import { cn } from "@/lib/utils";
+
+/** The height of the filter bar's fields, so the forms stay short. */
+const fieldClass = cn(inputClass, "h-9 text-[13px]");
 
 type Saved = (market: AdminMarket | null, message: string) => void;
 
@@ -56,21 +60,16 @@ export function MarketSettingsTab() {
   return (
     <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-60">
-          <FilterSelect
-            label={C.market}
-            value={market?.code ?? ""}
-            onChange={setPicked}
-            options={available.map((entry) => ({ id: entry.row.code, name: entry.row.name }))}
-          />
-        </div>
-        {market ? (
-          <p className="pb-2 font-saveful text-xs text-gray-500">{C.inEffect(adminDate(market.current.effectiveFrom, market.timezone))}</p>
-        ) : null}
-      </div>
+      <MarketFilters end={market ? C.inEffect(adminDate(market.current.effectiveFrom, market.timezone)) : null}>
+        <MarketSelect
+          label={C.market}
+          value={market?.code ?? ""}
+          onChange={setPicked}
+          options={available.map((entry) => ({ id: entry.row.code, name: entry.row.name }))}
+        />
+      </MarketFilters>
       {market ? (
-        <div className="grid gap-3 lg:grid-cols-2" key={`${market.code}-${market.current.versionId}-${saves}`}>
+        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-6" key={`${market.code}-${market.current.versionId}-${saves}`}>
           <TimersForm market={market} onSaved={onSaved} />
           <LimitsForm market={market} onSaved={onSaved} />
           <FlagsForm market={market} onSaved={onSaved} />
@@ -91,8 +90,11 @@ function GroupCard({
   patch,
   onSaved,
   children,
+  className,
 }: {
   title: string;
+  /** How wide the card is in the page's grid. */
+  className: string;
   market: AdminMarket;
   /** Changed settings, or null while a field is invalid. */
   patch: Partial<MarketSettings> | null;
@@ -124,17 +126,17 @@ function GroupCard({
   };
 
   return (
-    <section aria-label={title}>
-      <DeskSection title={title}>
+    <section aria-label={title} className={cn("min-w-0", className)}>
+      <DeskSection title={title} className="flex h-full flex-col">
         <form
-          className="flex flex-col gap-3 p-3.5"
+          className="@container flex flex-1 flex-col gap-3 p-3.5 [&_label]:text-[12.5px]"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
-          {children}
-          <div className="grid gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 @md:grid-cols-2">{children}</div>
+          <div className="mt-auto grid items-end gap-3 border-t border-[#E6E2DA] pt-3 @xs:grid-cols-2">
             <Field
               label={D05.appliesFrom}
               htmlFor={`${id}-from`}
@@ -144,7 +146,7 @@ function GroupCard({
                 id={`${id}-from`}
                 type="date"
                 min={minDate}
-                className={inputClass}
+                className={fieldClass}
                 value={effectiveFrom}
                 onChange={(event) => setEffectiveFrom(event.target.value)}
               />
@@ -152,7 +154,7 @@ function GroupCard({
             <Field label={D05.reason} htmlFor={`${id}-reason`}>
               <input
                 id={`${id}-reason`}
-                className={inputClass}
+                className={fieldClass}
                 maxLength={REASON_MAX}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
@@ -165,8 +167,8 @@ function GroupCard({
             </p>
           ) : null}
           <div className="flex items-center gap-2">
-            <span className="flex-1 font-saveful text-xs text-gray-500">{D05.appliesNote}</span>
-            <Button type="submit" disabled={!ready}>
+            <span className="flex-1 font-saveful text-xs text-[#77727A]">{D05.appliesNote}</span>
+            <Button type="submit" size="sm" disabled={!ready}>
               {D05.save}
             </Button>
           </div>
@@ -201,12 +203,12 @@ function TextField({
           id={id}
           type={type}
           inputMode={type === "text" ? "decimal" : undefined}
-          className={inputClass}
+          className={fieldClass}
           value={value}
           aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
         />
-        {suffix ? <span className="shrink-0 font-saveful text-xs text-gray-500">{suffix}</span> : null}
+        {suffix ? <span className="shrink-0 font-saveful text-xs text-[#77727A]">{suffix}</span> : null}
       </div>
     </Field>
   );
@@ -243,7 +245,7 @@ function TimersForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Sa
       })
     : null;
   return (
-    <GroupCard title={C.groups.timers} market={market} patch={patch} onSaved={onSaved}>
+    <GroupCard title={C.groups.timers} className="xl:col-span-3" market={market} patch={patch} onSaved={onSaved}>
       <TextField label={C.cancellationCutoffMinutes} hint={C.cancellationCutoffHint} suffix={C.minutes} value={cutoff} onChange={setCutoff} error={f.cutoff.error} />
       <TextField label={C.noShowGraceMinutes} hint={C.noShowGraceHint} suffix={C.minutes} value={grace} onChange={setGrace} error={f.grace.error} />
       <TextField label={C.reservationTtlSeconds} hint={C.reservationTtlHint} suffix={C.seconds} value={ttl} onChange={setTtl} error={f.ttl.error} />
@@ -279,8 +281,10 @@ function LimitsForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Sa
       })
     : null;
   return (
-    <GroupCard title={C.groups.limits} market={market} patch={patch} onSaved={onSaved}>
-      <Checkbox checked={enabled} onChange={setEnabled} label={C.purchaseLimitsEnabled} />
+    <GroupCard title={C.groups.limits} className="xl:col-span-3" market={market} patch={patch} onSaved={onSaved}>
+      <div className="@md:col-span-2">
+        <Checkbox checked={enabled} onChange={setEnabled} label={C.purchaseLimitsEnabled} />
+      </div>
       <TextField label={C.defaultMaxPerCustomer} hint={C.emptyMeansOff} value={max} onChange={setMax} error={f.max.error} />
       <TextField label={C.minBagDiscount} hint={C.emptyMeansOff} suffix={C.percentSuffix} value={minBag} onChange={setMinBag} error={f.minBag.error} />
       <TextField label={C.minItemDiscount} hint={C.emptyMeansOff} suffix={C.percentSuffix} value={minItem} onChange={setMinItem} error={f.minItem.error} />
@@ -304,7 +308,7 @@ function FlagsForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Sav
       })
     : null;
   return (
-    <GroupCard title={C.groups.flags} market={market} patch={patch} onSaved={onSaved}>
+    <GroupCard title={C.groups.flags} className="xl:col-span-2" market={market} patch={patch} onSaved={onSaved}>
       <TextField label={C.noShowFlagThreshold} value={noShow} onChange={setNoShow} error={f.noShow.error} />
       <TextField label={C.issueFlagThreshold} value={issue} onChange={setIssue} error={f.issue.error} />
       <TextField label={C.flagWindowDays} hint={C.flagWindowHint} suffix={C.days} value={days} onChange={setDays} error={f.days.error} />
@@ -323,8 +327,8 @@ function FeeForm({ market, onSaved }: { market: ConfiguredMarket; onSaved: Saved
       ? changedSettings(c, { estimatedFeeBps: feeBps, estimatedFeeFixedMinor: fixedMinor })
       : null;
   return (
-    <GroupCard title={C.groups.fee} market={market} patch={patch} onSaved={onSaved}>
-      <p className="font-saveful text-xs text-gray-500">{C.feeHint}</p>
+    <GroupCard title={C.groups.fee} className="xl:col-span-2" market={market} patch={patch} onSaved={onSaved}>
+      <p className="font-saveful text-xs text-[#77727A] @md:col-span-2">{C.feeHint}</p>
       <TextField
         label={C.estimatedFeePercent}
         suffix={C.percentSuffix}
@@ -350,7 +354,7 @@ function DateRulesForm({ market, onSaved }: { market: ConfiguredMarket; onSaved:
   const ok = /^\d{2}:\d{2}$/.test(time);
   const patch = ok ? changedSettings(c, { dateRules: { ...c.dateRules, noTimeUseByMeans: time } }) : null;
   return (
-    <GroupCard title={C.groups.dateRules} market={market} patch={patch} onSaved={onSaved}>
+    <GroupCard title={C.groups.dateRules} className="lg:col-span-2" market={market} patch={patch} onSaved={onSaved}>
       <TextField label={C.noTimeUseByMeans} hint={C.noTimeUseByHint} type="time" value={time} onChange={setTime} />
     </GroupCard>
   );
@@ -366,19 +370,19 @@ function AllergensForm({ market, onSaved }: { market: ConfiguredMarket; onSaved:
   const update = (index: number, change: Partial<TaxonomyOption>) =>
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...change } : row)));
   return (
-    <GroupCard title={C.groups.allergens} market={market} patch={patch} onSaved={onSaved}>
-      <ul className="flex flex-col gap-2">
+    <GroupCard title={C.groups.allergens} className="lg:col-span-2 xl:col-span-6" market={market} patch={patch} onSaved={onSaved}>
+      <ul className="grid gap-x-5 gap-y-2 @md:col-span-2 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {rows.map((row, index) => (
           <li key={index} className="grid grid-cols-[1fr_1.4fr_auto] items-center gap-2">
             <input
               aria-label={`${C.allergenKey} ${index + 1}`}
-              className={inputClass}
+              className={fieldClass}
               value={row.key}
               onChange={(event) => update(index, { key: event.target.value })}
             />
             <input
               aria-label={`${C.allergenLabel} ${index + 1}`}
-              className={inputClass}
+              className={fieldClass}
               value={row.label}
               onChange={(event) => update(index, { label: event.target.value })}
             />
@@ -386,14 +390,14 @@ function AllergensForm({ market, onSaved }: { market: ConfiguredMarket; onSaved:
               type="button"
               aria-label={C.removeAllergen(row.label)}
               onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-[#F7F6F2]"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#77727A] hover:bg-[#F7F6F2]"
             >
               <XIcon className="h-4 w-4" aria-hidden />
             </button>
           </li>
         ))}
       </ul>
-      {!ok ? <p className="font-saveful text-xs text-savers-red">{C.allergenInvalid}</p> : null}
+      {!ok ? <p className="font-saveful text-xs text-savers-red @md:col-span-2">{C.allergenInvalid}</p> : null}
       <div>
         <Button type="button" variant="secondary" size="sm" onClick={() => setRows((prev) => [...prev, { key: "", label: "" }])}>
           <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />

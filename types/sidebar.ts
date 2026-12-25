@@ -5,6 +5,8 @@ export interface SidebarLink {
   onClick?: () => void;
   children?: SidebarLink[];
   dividerBefore?: boolean;
+  /** Heading this link sits under (admin menu). Links that share it must follow each other. */
+  group?: string;
   /** Small pill after the label (Saveful Savers "NEW"). */
   badge?: "NEW";
   /** Badge colour: Savers blue by default, purple for Sell More. */

@@ -3,12 +3,13 @@
 /** Shared parts of Saveful's Sell More pages: the page frame with the D11 tabs, address filters, and the reason dialog. */
 import { useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashTabs } from "@/components/savers/dashboard/kit";
-import { ActionError, SmButton, SmDialog, SmField, SmPage, SmTextarea, type Crumb, type SmVariant } from "@/components/sell-more/kit";
+import { MarketFilters, MarketHeader } from "@/components/savers/admin/frame";
+import { ActionError, SmButton, SmDialog, SmField, SmTextarea, type Crumb, type SmVariant } from "@/components/sell-more/kit";
 import { useAction } from "@/components/sell-more/useAction";
 import { ADMIN_TABS, adminHref, isReason, REASON_MAX, type AdminSection, type AdminTab } from "@/lib/sell-more/admin";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { isStale, type SellMoreError } from "@/lib/sell-more/errors";
+import { cn } from "@/lib/utils";
 
 const T = sellMoreCopy.admin;
 /** D09 and D11, verbatim. */
@@ -45,26 +46,25 @@ export function AdminPage({
   const tab: AdminTab = section === "charges" ? "fees-settings" : section;
   const home = tab === "marketplace" && crumbs.length === 0;
   return (
-    <SmPage
-      crumbs={[
-        { label: sellMoreCopy.dashboard, href: "/admin/dashboard" },
-        home ? { label: ADMIN.crumb } : { label: ADMIN.crumb, href: adminHref() },
-        ...(home ? [] : [crumbs.length ? { label: ADMIN.tabs[tab], href: adminHref(tab) } : { label: ADMIN.tabs[tab] }]),
-        ...crumbs,
-      ]}
-      title={title}
-      subtitle={subtitle}
-      actions={actions}
-    >
-      <DashTabs
+    <>
+      <MarketHeader
         tone="sellMore"
-        label={T.tabsLabel}
+        crumbs={[
+          { label: sellMoreCopy.dashboard, href: "/admin/dashboard" },
+          home ? { label: ADMIN.crumb } : { label: ADMIN.crumb, href: adminHref() },
+          ...(home ? [] : [crumbs.length ? { label: ADMIN.tabs[tab], href: adminHref(tab) } : { label: ADMIN.tabs[tab] }]),
+          ...crumbs,
+        ]}
+        title={title}
+        subtitle={subtitle}
+        actions={actions}
+        tabsLabel={T.tabsLabel}
         tabs={ADMIN_TABS.map((key) => ({ key, label: ADMIN.tabs[key] }))}
-        value={tab}
-        onChange={(next) => router.push(adminHref(next))}
+        tab={tab}
+        onTab={(next) => router.push(adminHref(next))}
       />
       {children}
-    </SmPage>
+    </>
   );
 }
 
@@ -224,9 +224,20 @@ export function WriteError({ error }: { error: SellMoreError | null }) {
   return <ActionError error={error} />;
 }
 
-/** The row of filters above a list. */
+/** Tabs in the filter bar: as high as its fields, and the chosen one outlined instead of filled with a tint. */
+const barTabs = cn(
+  "[&_[role=tablist]]:gap-1.5 [&_[role=tablist]]:self-center [&_[role=tablist]]:rounded-none [&_[role=tablist]]:border-0 [&_[role=tablist]]:p-0",
+  "[&_[role=tab]]:h-9 [&_[role=tab]]:rounded-[8px] [&_[role=tab]]:border [&_[role=tab]]:border-transparent [&_[role=tab]]:py-0 [&_[role=tab]]:text-[13px]",
+  "[&_[role=tab][aria-selected=true]]:border-sell-more [&_[role=tab][aria-selected=true]]:bg-white",
+);
+
+/** The bar of filters above a list. */
 export function ListTools({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+  return (
+    <div className={barTabs}>
+      <MarketFilters>{children}</MarketFilters>
+    </div>
+  );
 }
 
 /** Selects of the filter row: as wide as their text. */

@@ -80,10 +80,11 @@ describe("Saveful Savers menu item", () => {
     expect(savers(siteAdmin)[0]).toMatchObject({ href: "/site/savers" });
   });
 
-  it("admin: right after Connections, only with the flag on", () => {
+  it("admin: first in the Marketplaces group, only with the flag on", () => {
     const on = getAdminSidebarLinks(true);
     const at = labels(on).indexOf("Saveful Savers");
-    expect(labels(on)[at - 1]).toBe("Connections");
+    expect(on[at].group).toBe("Marketplaces");
+    expect(on[at - 1].group).toBe("Food");
     expect(savers(on)[0]).toMatchObject({ href: "/admin/savers", badge: "NEW" });
     expect(savers(getAdminSidebarLinks(false))).toHaveLength(0);
     expect(getAdminSidebarLinks(false)).toHaveLength(on.length - 1);

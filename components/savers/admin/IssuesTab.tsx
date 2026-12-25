@@ -5,19 +5,22 @@
  * (CONTRACT §E PB2, S11c). Flags show `consumerRef` only; nothing else about the consumer.
  */
 import { useCallback, useState } from "react";
-import { FilterSelect, TablePager, type PageSize } from "@/components/admin/AdminChrome";
+import { TablePager, type PageSize } from "@/components/admin/AdminChrome";
 import { DeskSection } from "@/components/savers/deskKit";
-import { Button } from "@/components/ui/button";
+import { MarketSelect } from "@/components/savers/admin/frame";
 import { Checkbox, Field, SaversError, SaversNotice, inputClass, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMON, ADMIN_ISSUES as C } from "@/components/savers/admin/copy";
 import {
   AdminTable,
   EmptyRow,
+  LoadingRows,
   Pill,
   ReasonDialog,
   Td,
   adminDateTime,
   adminErrorMessage,
+  humanise,
+  right,
   rowButton,
 } from "@/components/savers/admin/shared";
 import { parseMoneyInput } from "@/lib/savers/listingForm";
@@ -40,6 +43,7 @@ import type {
   Paginated,
   RecallResponse,
 } from "@/lib/saversTypes";
+import { cn } from "@/lib/utils";
 
 const ISSUE_STATUSES = Object.keys(C.statuses) as IssueStatus[];
 
@@ -55,12 +59,7 @@ export function IssuesTab() {
   return (
     <div className="space-y-3">
       {flash ? <SaversNotice tone="success" title={flash} /> : null}
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => setRecallOpen(true)} className="!bg-savers-red hover:!brightness-110">
-          {C.recall}
-        </Button>
-      </div>
-      <IssuesSection onFlash={setFlash} />
+      <IssuesSection onFlash={setFlash} onRecall={() => setRecallOpen(true)} />
       <FlagsSection onFlash={setFlash} />
       {recallOpen ? (
         <RecallDialog
@@ -77,7 +76,7 @@ export function IssuesTab() {
 
 // ─── Issues ────────────────────────────────────────────────────────────────────────────────────────
 
-function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
+function IssuesSection({ onFlash, onRecall }: { onFlash: (message: string) => void; onRecall: () => void }) {
   const [status, setStatus] = useState<IssueStatus | "">("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(25);
@@ -102,9 +101,10 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
     <DeskSection
       title={C.issues}
       action={
-        <div className="w-48">
-          <FilterSelect
-            compact
+        <div className="flex flex-wrap items-center gap-2">
+          <MarketSelect
+            small
+            label={ADMIN_COMMON.status}
             value={status}
             onChange={(value) => {
               setPage(1);
@@ -112,6 +112,9 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
             }}
             options={[{ id: "", name: ADMIN_COMMON.allStatuses }, ...ISSUE_STATUSES.map((key) => ({ id: key, name: C.statuses[key] }))]}
           />
+          <button type="button" className={cn(rowButton(true), "h-7")} onClick={onRecall}>
+            {C.recall}
+          </button>
         </div>
       }
     >
@@ -123,10 +126,10 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
         <>
           <AdminTable
             label={C.issues}
-            head={[C.colOrder, C.colBusiness, C.colReason, C.colStatus, C.colRefundable, C.colProposed, C.colReply, C.colReported, C.colActions]}
+            head={[C.colOrder, C.colBusiness, C.colReason, C.colStatus, right(C.colRefundable), right(C.colProposed), C.colReply, C.colReported, right(C.colActions)]}
           >
             {!data ? (
-              <EmptyRow span={9}>…</EmptyRow>
+              <LoadingRows span={9} />
             ) : data.rows.length === 0 ? (
               <EmptyRow span={9}>{ADMIN_COMMON.empty}</EmptyRow>
             ) : (
@@ -134,37 +137,39 @@ function IssuesSection({ onFlash }: { onFlash: (message: string) => void }) {
                 const resolved = issue.status === "RESOLVED";
                 return (
                   <tr key={issue.id}>
-                    <Td strong>{issue.orderReference}</Td>
+                    <Td strong className="whitespace-nowrap">
+                      {issue.orderReference}
+                    </Td>
                     <Td>
                       {issue.organisationName}
-                      <span className="block text-[11px] text-gray-500">{issue.siteName}</span>
+                      <span className="block text-xs text-[#77727A]">{issue.siteName}</span>
                     </Td>
                     <Td>
                       {C.reasons[issue.reason] ?? issue.reason}
-                      {issue.details ? <span className="block text-[11px] text-gray-500">{issue.details}</span> : null}
+                      {issue.details ? <span className="block text-xs text-[#77727A]">{issue.details}</span> : null}
                       {issue.photoUrls.map((url, index) => (
                         <a
                           key={url}
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mr-2 text-[11px] text-savers-blue underline"
+                          className="mr-2 text-xs text-savers-blue underline"
                         >
                           {C.photo(index + 1)}
                         </a>
                       ))}
                     </Td>
-                    <Td>
+                    <Td className="whitespace-nowrap">
                       <Pill tone={issueTone(issue.status)}>{C.statuses[issue.status] ?? issue.status}</Pill>
                     </Td>
-                    <Td>{formatMoney(issue.refundableMinor, issue.currency)}</Td>
-                    <Td>
+                    <Td right>{formatMoney(issue.refundableMinor, issue.currency)}</Td>
+                    <Td right>
                       {issue.proposedRefundMinor === null ? "–" : formatMoney(issue.proposedRefundMinor, issue.currency)}
                     </Td>
                     <Td className="max-w-[220px] break-words">{issue.businessReply ?? "–"}</Td>
-                    <Td>{adminDateTime(issue.reportedAt)}</Td>
-                    <Td>
-                      <div className="flex flex-col gap-1.5">
+                    <Td className="whitespace-nowrap">{adminDateTime(issue.reportedAt)}</Td>
+                    <Td right>
+                      <div className="flex justify-end gap-1.5">
                         <button
                           type="button"
                           className={rowButton()}
@@ -409,17 +414,16 @@ function FlagsSection({ onFlash }: { onFlash: (message: string) => void }) {
     <DeskSection
       title={C.flags}
       action={
-        <div className="w-40">
-          <FilterSelect
-            compact
-            value={status}
-            onChange={(value) => {
-              setPage(1);
-              setStatus(value as AdminFlagStatus);
-            }}
-            options={(["OPEN", "REVIEWED"] as const).map((key) => ({ id: key, name: C.flagStatuses[key] }))}
-          />
-        </div>
+        <MarketSelect
+          small
+          label={ADMIN_COMMON.status}
+          value={status}
+          onChange={(value) => {
+            setPage(1);
+            setStatus(value as AdminFlagStatus);
+          }}
+          options={(["OPEN", "REVIEWED"] as const).map((key) => ({ id: key, name: C.flagStatuses[key] }))}
+        />
       }
     >
       {error ? (
@@ -430,10 +434,10 @@ function FlagsSection({ onFlash }: { onFlash: (message: string) => void }) {
         <>
           <AdminTable
             label={C.flags}
-            head={[C.colConsumer, C.colReason, C.colCount, C.colStatus, C.colNote, C.colCreated, C.colActions]}
+            head={[C.colConsumer, C.colReason, right(C.colCount), C.colStatus, C.colNote, C.colCreated, right(C.colActions)]}
           >
             {!data ? (
-              <EmptyRow span={7}>…</EmptyRow>
+              <LoadingRows span={7} />
             ) : data.rows.length === 0 ? (
               <EmptyRow span={7}>{ADMIN_COMMON.empty}</EmptyRow>
             ) : (
@@ -443,14 +447,14 @@ function FlagsSection({ onFlash }: { onFlash: (message: string) => void }) {
                   <Td strong className="font-mono">
                     {flag.consumerRef ?? ADMIN_COMMON.anonymised}
                   </Td>
-                  <Td>{flag.reason}</Td>
-                  <Td>{flag.count}</Td>
+                  <Td>{humanise(flag.reason)}</Td>
+                  <Td right>{flag.count}</Td>
                   <Td>
                     <Pill tone={flag.status === "OPEN" ? "verify" : "done"}>{C.flagStatuses[flag.status]}</Pill>
                   </Td>
                   <Td className="max-w-[220px] break-words">{flag.note ?? "–"}</Td>
                   <Td>{adminDateTime(flag.createdAt)}</Td>
-                  <Td>
+                  <Td right>
                     <button
                       type="button"
                       className={rowButton()}

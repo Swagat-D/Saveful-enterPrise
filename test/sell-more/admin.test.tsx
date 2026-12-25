@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminSellMorePanel } from "@/components/sell-more/admin/AdminSellMoreScreen";
 import { D09 } from "@/components/sell-more/admin/FeesSettingsTab";
 import { D11 } from "@/components/sell-more/admin/MarketplaceTab";
-import { adminHref, changedValues, changeText, isAdminSection, parseDates, plannedOn, valuesOn } from "@/lib/sell-more/admin";
+import { adminHref, changedValues, changeText, firstDay, isAdminSection, parseDates, plannedOn, valuesOn } from "@/lib/sell-more/admin";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import type { AdminBusiness, AdminCharge, AdminListing, AdminOrder, SellMoreAdminOverview, SellMoreMarket } from "@/lib/sellMoreTypes";
 import { API, server } from "@/test/msw/server";
@@ -227,6 +227,10 @@ describe("businesses", () => {
   beforeEach(() => {
     setPathname("/admin/sell-more/businesses");
     setSearch("business=7");
+    server.use(
+      http.get(`${ADMIN_API}/markets/AU/settings`, () => HttpResponse.json(MARKET)),
+      http.get(`${ADMIN_API}/overrides`, () => HttpResponse.json([])),
+    );
   });
 
   it("approves only with a reason, and once", async () => {
@@ -247,6 +251,32 @@ describe("businesses", () => {
     expect(requests).toHaveBeenCalledTimes(1);
     expect(requests.mock.calls[0]?.slice(0, 2)).toEqual(["/businesses/7/approve", { reason: "Checked by phone" }]);
     expect(await screen.findByRole("button", { name: T.businesses.suspend })).toBeInTheDocument();
+  });
+
+  it("moves a seller to a monthly invoice from tomorrow, so it can sell without a card", async () => {
+    const terms = vi.fn();
+    server.use(
+      http.get(`${ADMIN_API}/businesses/7`, () => HttpResponse.json({ ...BUSINESS, card: null, status: "APPROVED", actions: ["SUSPEND"] })),
+      http.post(`${API}/admin/organisations/7/sell-more-terms`, async ({ request }) => {
+        terms(await request.json());
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    render(<AdminSellMorePanel section="businesses" />);
+    expect(await screen.findByText(T.businesses.byCard)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: T.businesses.toInvoice }));
+    typeReason("Test seller");
+    fireEvent.click(inDialog().getByRole("button", { name: T.businesses.toInvoice }));
+    await waitFor(() => expect(terms).toHaveBeenCalledTimes(1));
+    expect(terms).toHaveBeenCalledWith({ invoicedMonthly: true, effectiveFrom: firstDay(MARKET), reason: "Test seller" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("has no fee choice for a business that only buys", async () => {
+    server.use(http.get(`${ADMIN_API}/businesses/7`, () => HttpResponse.json({ ...BUSINESS, roles: { seller: false, buyer: true } })));
+    render(<AdminSellMorePanel section="businesses" />);
+    expect(await screen.findByRole("button", { name: T.businesses.approve })).toBeInTheDocument();
+    expect(screen.queryByText(T.businesses.paysBy)).not.toBeInTheDocument();
   });
 
   it("asks twice before suspending and keeps the reason when going back", async () => {

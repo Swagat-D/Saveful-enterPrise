@@ -4,9 +4,10 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
+import { marketCard, MarketFigures } from "@/components/savers/admin/frame";
 import { usePolling } from "@/components/savers/ui";
 import { ColumnChart, DashCell, DashIcon, DashTable, INK, LINE, MUTED, SectionLink } from "@/components/savers/dashboard/kit";
-import { count, CsvButton, EmptyState, KpiCard, kpiGrid } from "@/components/savers/dashboard/shared";
+import { count, CsvButton, EmptyState } from "@/components/savers/dashboard/shared";
 import { ADMIN, AdminPage } from "@/components/sell-more/admin/adminKit";
 import { focusRing, Loaded, SmEmpty, SmSection } from "@/components/sell-more/kit";
 import { FilterRow, FilterSelect, PeriodFields } from "@/components/sell-more/reports/ReportFilters";
@@ -107,28 +108,30 @@ export function MarketplaceTab() {
         />
       }
     >
-      <FilterRow label={sellMoreCopy.admin.filters} onReset={() => router.replace(adminHref(), { scroll: false })}>
-        <PeriodFields period={filters.period} range={range} onChange={change} />
-        <FilterSelect label={D11.market} value={filters.market} options={marketOptions} onChange={(market) => change({ market })} />
-        <FilterSelect
-          label={D11.category}
-          value={filters.category ?? "all"}
-          options={[{ value: "all", label: D11.all }, ...ADMIN_CATEGORIES]}
-          onChange={(value) => change({ category: value === "all" ? null : value })}
-        />
-        <FilterSelect
-          label={D11.businessType}
-          value={filters.businessType ?? "all"}
-          options={[{ value: "all", label: D11.all }, ...Object.entries(BUSINESS_TYPE_LABELS).map(([value, label]) => ({ value, label }))]}
-          onChange={(value) => change({ businessType: value === "all" ? null : value })}
-        />
-      </FilterRow>
+      <div className="[&_input]:h-8 [&_input]:text-[13px] [&_section>button]:h-8 [&_section>button]:w-8 [&_select]:h-8 [&_select]:text-[13px]">
+        <FilterRow label={sellMoreCopy.admin.filters} onReset={() => router.replace(adminHref(), { scroll: false })}>
+          <PeriodFields period={filters.period} range={range} onChange={change} />
+          <FilterSelect label={D11.market} value={filters.market} options={marketOptions} onChange={(market) => change({ market })} />
+          <FilterSelect
+            label={D11.category}
+            value={filters.category ?? "all"}
+            options={[{ value: "all", label: D11.all }, ...ADMIN_CATEGORIES]}
+            onChange={(value) => change({ category: value === "all" ? null : value })}
+          />
+          <FilterSelect
+            label={D11.businessType}
+            value={filters.businessType ?? "all"}
+            options={[{ value: "all", label: D11.all }, ...Object.entries(BUSINESS_TYPE_LABELS).map(([value, label]) => ({ value, label }))]}
+            onChange={(value) => change({ businessType: value === "all" ? null : value })}
+          />
+        </FilterRow>
+      </div>
       <Loaded state={state} rows={6}>
         {(data) => (
-          <div className={cn("flex flex-col gap-2.5 transition-opacity motion-reduce:transition-none", state.loading && "opacity-60")} aria-busy={state.loading || undefined}>
+          <div className={cn("flex flex-col gap-3 transition-opacity motion-reduce:transition-none", state.loading && "opacity-60")} aria-busy={state.loading || undefined}>
             <Figures data={data} period={periodLabel(filters, periodDays(range))} />
-            {filters.category ? <p className={cn("font-saveful text-[11px] leading-[1.4]", MUTED)}>{T.categoryNote}</p> : null}
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {filters.category ? <p className={cn("font-saveful text-xs leading-[1.4]", MUTED)}>{T.categoryNote}</p> : null}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               <Weeks data={data} />
               <Categories data={data} />
               <Checks rows={data.checks} />
@@ -154,7 +157,7 @@ export function MarketplaceTab() {
                 </SmEmpty>
               )}
             </SmSection>
-            {data.unknownWeightUnits > 0 ? <p className={cn("font-saveful text-[11px] leading-[1.4]", MUTED)}>{T.noWeight(count(data.unknownWeightUnits))}</p> : null}
+            {data.unknownWeightUnits > 0 ? <p className={cn("font-saveful text-xs leading-[1.4]", MUTED)}>{T.noWeight(count(data.unknownWeightUnits))}</p> : null}
           </div>
         )}
       </Loaded>
@@ -171,20 +174,24 @@ function Figures({ data, period }: { data: SellMoreAdminOverview; period: string
   const money = (minor: number) => formatMoneyShort(minor, data.currency);
   const change = data.changePercent;
   return (
-    <div className={kpiGrid}>
-      <KpiCard
-        tone="purple"
-        icon="tag"
-        label={D11.sales}
-        value={money(data.salesMinor)}
-        sub={change === null ? period : `${period} · ${change < 0 ? "−" : "+"}${percent(Math.abs(change))}`}
-        subTone={change === null || change === 0 ? "muted" : change > 0 ? "up" : "down"}
+    <div className={cn(marketCard, "overflow-hidden")}>
+      <MarketFigures
+        tone="sellMore"
+        items={[
+          {
+            icon: "tag",
+            label: D11.sales,
+            value: money(data.salesMinor),
+            note: change === null ? period : `${period} · ${change < 0 ? "−" : "+"}${percent(Math.abs(change))}`,
+            noteTone: change === null || change === 0 ? "muted" : change > 0 ? "up" : "down",
+          },
+          { icon: "card", label: D11.revenue, value: money(data.revenueMinor), note: D11.revenueSub(money(data.commissionMinor), money(data.feesMinor)) },
+          { icon: "check", label: D11.completed, value: count(data.completedOrders), note: D11.part(data.partDeliveries) },
+          { icon: "box", label: D11.food, value: bigWeightText(data.foodSoldKg), note: D11.foodSub },
+          { icon: "store", label: D11.sellers, value: count(data.sellers), note: D11.paying(data.payingSellers) },
+          { icon: "users", label: D11.buyers, value: count(data.buyers), note: D11.repeat(data.repeatBuyers) },
+        ]}
       />
-      <KpiCard tone="green" icon="card" label={D11.revenue} value={money(data.revenueMinor)} sub={D11.revenueSub(money(data.commissionMinor), money(data.feesMinor))} />
-      <KpiCard tone="green" icon="check" label={D11.completed} value={count(data.completedOrders)} sub={D11.part(data.partDeliveries)} />
-      <KpiCard tone="purple" icon="box" label={D11.food} value={bigWeightText(data.foodSoldKg)} sub={D11.foodSub} />
-      <KpiCard icon="store" label={D11.sellers} value={count(data.sellers)} sub={D11.paying(data.payingSellers)} />
-      <KpiCard icon="users" label={D11.buyers} value={count(data.buyers)} sub={D11.repeat(data.repeatBuyers)} />
     </div>
   );
 }
@@ -227,7 +234,7 @@ function Categories({ data }: { data: SellMoreAdminOverview }) {
       ) : (
         <ul className="flex flex-col gap-3.5 pt-1.5">
           {rows.map((category) => (
-            <li key={category.key} title={formatMoneyShort(category.salesMinor, data.currency)} className={cn("flex items-center gap-2 text-[11.5px] leading-[1.3]", INK)}>
+            <li key={category.key} title={formatMoneyShort(category.salesMinor, data.currency)} className={cn("flex items-center gap-2 text-[12.5px] leading-[1.3]", INK)}>
               <span className="w-[110px] shrink-0 font-saveful">{category.label}</span>
               <span className="h-2 min-w-0 flex-1 rounded-[4px] bg-[#F5F3EE]" aria-hidden>
                 <span className="block h-full rounded-[4px] bg-sell-more-light" style={{ width: `${Math.max(1, Math.min(100, category.percent))}%` }} />
@@ -257,7 +264,7 @@ function Checks({ rows }: { rows: SellMoreAdminOverview["checks"] }) {
       <ul title={T.checksNow}>
         {shown.map((row) => {
           const href = CHECK_HREF[row.key];
-          const line = cn("flex items-center gap-2 border-b py-[7px] text-[12px] leading-[1.3]", LINE);
+          const line = cn("flex items-center gap-2 border-b py-2 text-[13px] leading-[1.3]", LINE);
           const body = (
             <>
               <span className={cn("min-w-0 flex-1 font-saveful", INK)}>{row.label}</span>
