@@ -14,6 +14,9 @@ export const INK = "text-[#1D1B20]";
 export const MUTED = "text-[#77727A]";
 export const LINE = "border-[#E6E2DA]";
 
+/** Colours of a shared part: Savers blue (the default, as designed in D01–D03) or Sell More purple (D08, D10, D11). */
+export type DashTone = "savers" | "sellMore";
+
 /** White card: 12px corners, one line border, no shadow. */
 export const card = "rounded-[12px] border border-[#E6E2DA] bg-white shadow-none";
 /** Loading / error box inside a card that already has the border. */
@@ -58,6 +61,8 @@ const ICONS = {
     </>
   ),
   heart: <path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 9c0 6-8 11-8 11z" />,
+  chart: <path d="M3 3v18h18M7 17v-5h2.5v5zM12 17V8h2.5v9zM17 17v-7h2.5v7z" />,
+  box: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9" />,
 } satisfies Record<string, ReactNode>;
 
 export type DashIconName = keyof typeof ICONS;
@@ -120,12 +125,16 @@ export function DashTabs<V extends string>({
   value,
   onChange,
   label,
+  tone = "savers",
 }: {
   tabs: { key: V; label: string }[];
   value: V;
   onChange: (value: V) => void;
   label: string;
+  tone?: DashTone;
 }) {
+  const activeClass =
+    tone === "sellMore" ? "border-sell-more bg-sell-more text-white" : "border-savers-blue bg-savers-blue text-white";
   return (
     <div role="tablist" aria-label={label} className="flex gap-1.5 overflow-x-auto">
       {tabs.map((tab) => {
@@ -139,7 +148,7 @@ export function DashTabs<V extends string>({
             onClick={() => onChange(tab.key)}
             className={cn(
               "shrink-0 whitespace-nowrap rounded-[8px] border px-3 py-1.5 font-saveful-semibold text-[12px] outline-none focus-visible:underline",
-              active ? "border-savers-blue bg-savers-blue text-white" : cn(LINE, INK, "bg-white hover:bg-[#FAF9F6]"),
+              active ? activeClass : cn(LINE, INK, "bg-white hover:bg-[#FAF9F6]"),
             )}
           >
             {tab.label}
@@ -149,6 +158,8 @@ export function DashTabs<V extends string>({
     </div>
   );
 }
+
+const MARKER = { blue: "bg-savers-blue", green: "bg-saveful-green", purple: "bg-sell-more" } as const;
 
 /** Card with the cream title strip and the 3×14 marker. */
 export function DashSection({
@@ -161,7 +172,7 @@ export function DashSection({
 }: {
   title: string;
   action?: ReactNode;
-  marker?: "blue" | "green";
+  marker?: "blue" | "green" | "purple";
   children: ReactNode;
   /** Edge-to-edge row under the body (pager). */
   footer?: ReactNode;
@@ -172,7 +183,7 @@ export function DashSection({
       <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-[#F7F5F0] px-3.5 py-[11px]", LINE)}>
         <h2 className={cn("flex items-center gap-2 font-saveful-semibold text-[11px] uppercase leading-[1.3] tracking-[0.11em]", INK)}>
           <span
-            className={cn("h-3.5 w-[3px] shrink-0 rounded-[2px]", marker === "green" ? "bg-saveful-green" : "bg-savers-blue")}
+            className={cn("h-3.5 w-[3px] shrink-0 rounded-[2px]", MARKER[marker])}
             aria-hidden
           />
           {title}
@@ -312,6 +323,7 @@ export function ColumnChart({
   highlight,
   label,
   testId,
+  tone = "savers",
 }: {
   columns: ChartColumn[];
   /** Height of the whole chart and of its tallest bar, in px. */
@@ -320,7 +332,10 @@ export function ColumnChart({
   highlight: "first" | "last";
   label: string;
   testId?: string;
+  tone?: DashTone;
 }) {
+  const [darkBar, lightBar] =
+    tone === "sellMore" ? ["bg-sell-more", "bg-sell-more-light"] : ["bg-savers-blue", "bg-savers-ribbon"];
   const max = Math.max(...columns.map((column) => column.value), 0);
   const dark = highlight === "first" ? 0 : columns.length - 1;
   return (
@@ -335,7 +350,7 @@ export function ColumnChart({
             <span className={cn("whitespace-nowrap font-saveful-semibold", INK)}>{column.text}</span>
             <span
               aria-hidden
-              className={cn("block w-full rounded-[6px_6px_2px_2px]", index === dark ? "bg-savers-blue" : "bg-savers-ribbon")}
+              className={cn("block w-full rounded-[6px_6px_2px_2px]", index === dark ? darkBar : lightBar)}
               style={{ height: max > 0 ? Math.max(column.value > 0 ? 2 : 0, Math.round((column.value / max) * barHeight)) : 0 }}
             />
             <span className={cn("block w-full truncate text-center font-saveful", MUTED)}>{column.label}</span>

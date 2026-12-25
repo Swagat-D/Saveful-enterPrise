@@ -9,7 +9,7 @@ state, keyboard use, and no broken layout at tablet width.
 
 | # | Milestone | Pages | Needs | Status |
 |---|---|---|---|---|
-| PM0 | Foundation | none | SM0 | ☐ |
+| PM0 | Foundation | none | SM0 | built, not tested |
 | PM5 | Plans and modules | D06, D07 | SM1 | ☐ |
 | PM1 | Buyer marketplace | D10 | SM5, SM6, SM7 | ☐ |
 | PM2 | Seller work in the browser | M-screens on web | SM2–SM9 | ☐ |

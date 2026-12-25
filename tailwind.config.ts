@@ -42,6 +42,13 @@ export default {
           "orange-tint": "#FFEBD6",
           red: "#B3261E",
         },
+        // Sell More (docs/savers/sell-more/DESIGN.md §1); mirrors app/globals.css `--color-sell-more*`.
+        "sell-more": {
+          DEFAULT: "#7E42FF",
+          light: "#AB84FF",
+          border: "#D9C8FF",
+          tint: "#F1EAFF",
+        },
       },
       fontFamily: {
         saveful: ["Saveful", "system-ui", "sans-serif"],

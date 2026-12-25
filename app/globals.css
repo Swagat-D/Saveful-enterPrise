@@ -98,6 +98,13 @@
   --color-savers-orange-tint: #ffebd6;
   --color-savers-red: #b3261e;
 
+  /* Sell More (docs/savers/sell-more/DESIGN.md §1). `light` is for chart bars only, never behind small text.
+     Mirrored in tailwind.config.ts and lib/ui/palette.ts. */
+  --color-sell-more: #7e42ff;
+  --color-sell-more-light: #ab84ff;
+  --color-sell-more-border: #d9c8ff;
+  --color-sell-more-tint: #f1eaff;
+
   --shadow-input:
     0px 2px 3px -1px rgba(0, 0, 0, 0.1), 0px 1px 0px 0px rgba(25, 28, 33, 0.02),
     0px 0px 0px 1px rgba(25, 28, 33, 0.08);

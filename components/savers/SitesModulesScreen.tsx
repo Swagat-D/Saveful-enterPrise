@@ -343,8 +343,8 @@ function SellMoreCard({ data }: { data: SaversModules }) {
     .join(" ");
   const on = data.sellMore.enabled;
   return (
-    <div className="flex items-center gap-3 rounded-[12px] border border-[#D9C8FF] bg-[#F1EAFF] px-3.5 py-3">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#7E42FF]">
+    <div className="flex items-center gap-3 rounded-[12px] border border-sell-more-border bg-sell-more-tint px-3.5 py-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-sell-more">
         <DeskIcon name="box" size={15} className="text-white" />
       </span>
       <div className="min-w-0 flex-1">

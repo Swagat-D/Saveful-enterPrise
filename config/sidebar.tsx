@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   List,
   Network,
+  Package,
   ScrollText,
   Settings,
   Shield,
@@ -34,6 +35,7 @@ import { adminFiltersToQuery, lastAdminFilters } from "@/lib/admin";
 import type { SessionUser } from "@/lib/auth";
 import { roleHas } from "@/lib/permissions";
 import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import { SidebarLink } from "@/types/sidebar";
 
 const iconClass = "h-5 w-5 shrink-0 text-saveful-green";
@@ -41,11 +43,20 @@ const childIconClass = "h-4 w-4 shrink-0 text-saveful-green";
 /** Savers keeps its own colour in the menu (DESIGN §1: Savers blue for the menu icon). */
 const saversIconClass = "h-5 w-5 shrink-0 text-savers-blue";
 
+/** Sell More (PM0): directly under Saveful Savers, purple icon and badge, behind NEXT_PUBLIC_SELL_MORE_ENABLED. */
+const sellMoreLink = (href: string, size = "h-5 w-5"): SidebarLink => ({
+  label: "Sell More",
+  href,
+  icon: <Package className={`${size} shrink-0 text-sell-more`} />,
+  badge: "NEW",
+  badgeTone: "sellMore",
+});
+
 /**
  * An Enterprise site admin's navigation: the same sections as the Saveful app,
  * in the /site workspace. Other Enterprise roles keep the portal navigation.
  */
-export const getSiteWorkspaceLinks = (savers = SAVERS_ENABLED): SidebarLink[] => {
+export const getSiteWorkspaceLinks = (savers = SAVERS_ENABLED, sellMore = SELL_MORE_ENABLED): SidebarLink[] => {
   const cls = "h-[18px] w-[18px] shrink-0";
   return [
     { label: "Home", href: "/site/home", icon: <Home className={cls} /> },
@@ -53,6 +64,7 @@ export const getSiteWorkspaceLinks = (savers = SAVERS_ENABLED): SidebarLink[] =>
     ...(savers
       ? [{ label: "Saveful Savers", href: "/site/savers", icon: <ShoppingBag className={`${cls} text-savers-blue`} />, badge: "NEW" as const }]
       : []),
+    ...(sellMore ? [sellMoreLink("/site/sell-more", "h-[18px] w-[18px]")] : []),
     { label: "Insights", href: "/site/insights", icon: <ChartColumn className={cls} /> },
     { label: "Updates", href: "/site/updates", icon: <Bell className={cls} /> },
     { label: "Make Food Count", href: "/site/food-count", icon: <ClipboardList className={cls} /> },
@@ -64,8 +76,9 @@ export const getSiteWorkspaceLinks = (savers = SAVERS_ENABLED): SidebarLink[] =>
 export const getEnterpriseSidebarLinks = (
   user: SessionUser | null = null,
   savers = SAVERS_ENABLED,
+  sellMore = SELL_MORE_ENABLED,
 ): SidebarLink[] => {
-  if (user?.portal === "enterprise" && user.enterpriseRole === "site_admin") return getSiteWorkspaceLinks(savers);
+  if (user?.portal === "enterprise" && user.enterpriseRole === "site_admin") return getSiteWorkspaceLinks(savers, sellMore);
   const links: SidebarLink[] = [];
   if (roleHas(user, "viewDashboard")) {
     links.push({
@@ -104,6 +117,7 @@ export const getEnterpriseSidebarLinks = (
       badge: "NEW",
     });
   }
+  if (sellMore && roleHas(user, "viewInsights")) links.push(sellMoreLink("/sell-more"));
   if (roleHas(user, "viewInsights")) {
     links.push({
       label: "Insights & Reports",
@@ -153,7 +167,7 @@ export const getEnterpriseSidebarLinks = (
   return links;
 };
 
-export const getAdminSidebarLinks = (savers = SAVERS_ENABLED): SidebarLink[] => {
+export const getAdminSidebarLinks = (savers = SAVERS_ENABLED, sellMore = SELL_MORE_ENABLED): SidebarLink[] => {
   const query = adminFiltersToQuery(lastAdminFilters());
   const links: SidebarLink[] = [
     { label: "Dashboard", href: `/admin/dashboard${query}`, icon: <Home className={iconClass} /> },
@@ -177,7 +191,11 @@ export const getAdminSidebarLinks = (savers = SAVERS_ENABLED): SidebarLink[] => 
     { label: "Platform Notifications & Rules", href: `/admin/notifications${query}`, icon: <Bell className={iconClass} /> },
     { label: "Platform Audit Log", href: `/admin/audit${query}`, icon: <FileSearch className={iconClass} /> },
   ];
-  // Saveful Savers (PF0): after Connections, behind NEXT_PUBLIC_SAVERS_ENABLED. Its tabs keep their own filters.
+  if (sellMore) {
+    const at = links.findIndex((link) => link.href.startsWith("/admin/connections")) + 1;
+    links.splice(at, 0, sellMoreLink("/admin/sell-more"));
+  }
+  // Saveful Savers (PF0): after Connections (so above Sell More), behind NEXT_PUBLIC_SAVERS_ENABLED. Its tabs keep their own filters.
   if (savers) {
     const at = links.findIndex((link) => link.href.startsWith("/admin/connections")) + 1;
     links.splice(at, 0, {

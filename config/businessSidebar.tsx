@@ -7,12 +7,14 @@ import {
   GitMerge,
   CreditCard,
   Home,
+  Package,
   ShoppingBag,
   Store,
   UserRound,
 } from "lucide-react";
 import { isBusinessLocationUser } from "@/lib/businessHqSite";
 import { SAVERS_ENABLED } from "@/lib/saversFlag";
+import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import type { BusinessUser } from "@/lib/businessTypes";
 import type { SidebarLink } from "@/types/sidebar";
 
@@ -22,7 +24,14 @@ const iconClass = "h-[18px] w-[18px] shrink-0";
 /** Savers keeps its own colour in the menu (DESIGN §1: Savers blue for the menu icon). */
 const saversIconClass = "h-[18px] w-[18px] shrink-0 text-savers-blue";
 
-export function getBusinessSidebarLinks(user: BusinessUser | null, savers = SAVERS_ENABLED): SidebarLink[] {
+/** Sell More keeps its own colour in the menu (sell-more/DESIGN §4). */
+const sellMoreIconClass = "h-[18px] w-[18px] shrink-0 text-sell-more";
+
+export function getBusinessSidebarLinks(
+  user: BusinessUser | null,
+  savers = SAVERS_ENABLED,
+  sellMore = SELL_MORE_ENABLED,
+): SidebarLink[] {
   const insightsLabel = user?.role === "farm_business" ? "Impact" : "Insights";
   const links: SidebarLink[] = [
     { label: "Home", href: "/business/home", icon: <Home className={iconClass} /> },
@@ -30,6 +39,18 @@ export function getBusinessSidebarLinks(user: BusinessUser | null, savers = SAVE
     // Saveful Savers (PF0): behind NEXT_PUBLIC_SAVERS_ENABLED; not for farms.
     ...(savers && user && user.role !== "farm_business"
       ? [{ label: "Saveful Savers", href: "/business/savers", icon: <ShoppingBag className={saversIconClass} />, badge: "NEW" as const }]
+      : []),
+    // Sell More (PM0): directly under Saveful Savers, behind NEXT_PUBLIC_SELL_MORE_ENABLED; growers see it too.
+    ...(sellMore && user
+      ? [
+          {
+            label: "Sell More",
+            href: "/business/sell-more",
+            icon: <Package className={sellMoreIconClass} />,
+            badge: "NEW" as const,
+            badgeTone: "sellMore" as const,
+          },
+        ]
       : []),
     { label: insightsLabel, href: "/business/insights", icon: <BarChart3 className={iconClass} /> },
     { label: "Updates", href: "/business/updates", icon: <Bell className={iconClass} /> },

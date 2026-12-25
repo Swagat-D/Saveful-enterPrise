@@ -10,8 +10,16 @@
  *   platform admin (`SaversDisabledError`).
  * - CSV exports: build the path with the `*ExportPath` helpers and download with `lib/saversCsv.ts`.
  */
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
+import {
+  createMarketplaceHttp,
+  keyHeader,
+  marketplaceErrorCode,
+  marketplaceErrorDetails,
+  toQueryString,
+} from "@/lib/marketplaceHttp";
 import { saversCallsAllowed } from "@/lib/saversAccess";
+import { marketplaceCallsAllowed } from "@/lib/sellMoreAccess";
 import type {
   ActivateRequest,
   ActivationSitesRequest,
@@ -150,17 +158,12 @@ export class SaversDisabledError extends Error {
 
 /** The Savers error `code` (CONTRACT §I) of a failed request, or null. Branch on this, never on the message. */
 export function saversErrorCode(err: unknown): SaversErrorCode | string | null {
-  if (!(err instanceof ApiError)) return null;
-  const code = err.details?.code;
-  if (typeof code === "string") return code;
-  return err.code ?? null;
+  return marketplaceErrorCode(err);
 }
 
 /** The nested `details` object of a Savers error body (e.g. `{ reason }`, `{ incompleteSteps }`), or null. */
 export function saversErrorDetails(err: unknown): Record<string, unknown> | null {
-  if (!(err instanceof ApiError)) return null;
-  const inner = err.details?.details;
-  return inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Record<string, unknown>) : null;
+  return marketplaceErrorDetails(err);
 }
 
 export function isSaversError(err: unknown, code: SaversErrorCode) {
@@ -169,62 +172,12 @@ export function isSaversError(err: unknown, code: SaversErrorCode) {
 
 // ─── Request helpers ───────────────────────────────────────────────────────────────────────────────
 
-/** A new Idempotency-Key (uuid v4). Create one per user action; reuse it when retrying that action. */
-export function createIdempotencyKey(): string {
-  return crypto.randomUUID();
-}
+export { createIdempotencyKey, toQueryString } from "@/lib/marketplaceHttp";
 
-type QueryValue = string | number | boolean | undefined | null;
-
-/** `?a=1&b=x` from an object, dropping undefined, null and empty values. */
-export function toQueryString(query?: object): string {
-  if (!query) return "";
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query as Record<string, QueryValue>)) {
-    if (value === undefined || value === null || value === "") continue;
-    params.set(key, String(value));
-  }
-  const text = params.toString();
-  return text ? `?${text}` : "";
-}
-
-function assertEnabled() {
-  if (!saversCallsAllowed()) throw new SaversDisabledError();
-}
-
-function keyHeader(idempotencyKey?: string): HeadersInit | undefined {
-  return idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
-}
-
-function get<T>(path: string, query?: object) {
-  assertEnabled();
-  return apiFetch<T>(`${path}${toQueryString(query)}`, { auth: true, cache: "no-store" });
-}
-
-function post<T>(path: string, body?: unknown, idempotencyKey?: string) {
-  assertEnabled();
-  return apiFetch<T>(path, {
-    method: "POST",
-    auth: true,
-    body: JSON.stringify(body ?? {}),
-    headers: keyHeader(idempotencyKey),
-  });
-}
-
-function put<T>(path: string, body: unknown) {
-  assertEnabled();
-  return apiFetch<T>(path, { method: "PUT", auth: true, body: JSON.stringify(body) });
-}
-
-function patch<T>(path: string, body: unknown) {
-  assertEnabled();
-  return apiFetch<T>(path, { method: "PATCH", auth: true, body: JSON.stringify(body) });
-}
-
-async function del(path: string) {
-  assertEnabled();
-  await apiFetch<unknown>(path, { method: "DELETE", auth: true });
-}
+const disabled = () => new SaversDisabledError();
+const { get, post, put, patch, del } = createMarketplaceHttp(saversCallsAllowed, disabled);
+/** Products, taxonomy, modules and organisation prices are shared with Sell More: they work when either switch is on. */
+const shared = createMarketplaceHttp(marketplaceCallsAllowed, disabled);
 
 const enc = encodeURIComponent;
 
@@ -242,19 +195,19 @@ export const activate = (body: ActivateRequest) => post<SaversActivation>("/save
 // ─── B.2 Products & taxonomy ───────────────────────────────────────────────────────────────────────
 
 export const listProducts = (query: ProductsQuery = {}) =>
-  get<Paginated<SaversProductRow>>("/savers/products", query);
+  shared.get<Paginated<SaversProductRow>>("/savers/products", query);
 export const getProduct = (id: PublicId, query: { siteId?: SiteId } = {}) =>
-  get<SaversProduct>(`/savers/products/${enc(id)}`, query);
-export const createProduct = (body: CreateProductRequest) => post<SaversProduct>("/savers/products", body);
+  shared.get<SaversProduct>(`/savers/products/${enc(id)}`, query);
+export const createProduct = (body: CreateProductRequest) => shared.post<SaversProduct>("/savers/products", body);
 export const updateProduct = (id: PublicId, body: UpdateProductRequest) =>
-  patch<SaversProduct>(`/savers/products/${enc(id)}`, body);
-export const archiveProduct = (id: PublicId) => del(`/savers/products/${enc(id)}`);
+  shared.patch<SaversProduct>(`/savers/products/${enc(id)}`, body);
+export const archiveProduct = (id: PublicId) => shared.del(`/savers/products/${enc(id)}`);
 export const createProductPhotoUpload = (body: ProductPhotoRequest) =>
-  post<ProductPhotoResponse>("/savers/products/photos", body);
+  shared.post<ProductPhotoResponse>("/savers/products/photos", body);
 
 /** PB1 CSV import: multipart field `file` (UTF-8, ≤ 2 MB) and optional `siteId` → 202 `{ jobId }`. */
 export function importProducts(file: File, options: { siteId?: SiteId; idempotencyKey?: string } = {}) {
-  assertEnabled();
+  shared.assertEnabled();
   const form = new FormData();
   form.append("file", file);
   if (options.siteId != null) form.append("siteId", String(options.siteId));
@@ -267,9 +220,9 @@ export function importProducts(file: File, options: { siteId?: SiteId; idempoten
 }
 /** Poll every 2 s until `status` is COMPLETED or FAILED. */
 export const getProductImport = (jobId: PublicId) =>
-  get<ProductImportStatus>(`/savers/products/import/${enc(jobId)}`);
+  shared.get<ProductImportStatus>(`/savers/products/import/${enc(jobId)}`);
 
-export const getTaxonomy = (query: { siteId?: SiteId } = {}) => get<SaversTaxonomy>("/savers/taxonomy", query);
+export const getTaxonomy = (query: { siteId?: SiteId } = {}) => shared.get<SaversTaxonomy>("/savers/taxonomy", query);
 
 // ─── B.3 Listings, recurring rules, bulk, site settings ────────────────────────────────────────────
 
@@ -371,8 +324,8 @@ export const insightsExportPath = (section: InsightsExportSection, query: Insigh
 
 // ─── B.8 Modules (D07) and module billing (S16) ────────────────────────────────────────────────────
 
-export const getModules = () => get<SaversModules>("/savers/modules");
-export const updateModules = (body: UpdateModulesRequest) => put<SaversModules>("/savers/modules", body);
+export const getModules = () => shared.get<SaversModules>("/savers/modules");
+export const updateModules = (body: UpdateModulesRequest) => shared.put<SaversModules>("/savers/modules", body);
 export const switchToModuleBilling = (body: ModuleBillingSwitchRequest) =>
   post<ModuleBillingSwitchResponse>("/billing/modules/switch", body);
 
@@ -445,14 +398,14 @@ export const saveMarketSettings = (code: string, body: MarketSettingsRequest) =>
   post<MarketSettingsResponse>(`/admin/savers/markets/${enc(code)}/settings`, body);
 export const getMarketHistory = (code: string) => get<MarketHistory>(`/admin/savers/markets/${enc(code)}/history`);
 
-export const getOrgModules = (orgId: number) => get<SaversModules>(`/admin/organisations/${orgId}/modules`);
+export const getOrgModules = (orgId: number) => shared.get<SaversModules>(`/admin/organisations/${orgId}/modules`);
 export const updateOrgModules = (orgId: number, body: AdminUpdateModulesRequest) =>
-  put<SaversModules>(`/admin/organisations/${orgId}/modules`, body);
-export const getOrgPrices = (orgId: number) => get<OrgPrices>(`/admin/organisations/${orgId}/prices`);
+  shared.put<SaversModules>(`/admin/organisations/${orgId}/modules`, body);
+export const getOrgPrices = (orgId: number) => shared.get<OrgPrices>(`/admin/organisations/${orgId}/prices`);
 export const saveOrgPrices = (orgId: number, body: OrgPricesRequest) =>
-  post<OrgPrices>(`/admin/organisations/${orgId}/prices`, body);
+  shared.post<OrgPrices>(`/admin/organisations/${orgId}/prices`, body);
 export const getMonthlyFeePreview = (orgId: number, query: { asOf?: string } = {}) =>
-  get<MonthlyFeePreview>(`/admin/organisations/${orgId}/monthly-fee-preview`, query);
+  shared.get<MonthlyFeePreview>(`/admin/organisations/${orgId}/monthly-fee-preview`, query);
 
 export const setSiteBillingCode = (siteId: SiteId, body: SiteBillingCodeRequest) =>
   put<SiteBillingCodeResponse>(`/admin/sites/${siteId}/billing-code`, body);

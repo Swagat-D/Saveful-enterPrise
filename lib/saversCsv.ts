@@ -41,6 +41,11 @@ export function saveBlob(blob: Blob, filename: string) {
  */
 export async function downloadSaversCsv(path: string, fallbackName: string): Promise<string> {
   if (!saversCallsAllowed()) throw new SaversDisabledError();
+  return downloadCsvFile(path, fallbackName);
+}
+
+/** The download itself, without a feature switch (Sell More checks its own first: lib/sellMoreCsv.ts). */
+export async function downloadCsvFile(path: string, fallbackName: string): Promise<string> {
   const headers = new Headers({ Accept: "text/csv" });
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);

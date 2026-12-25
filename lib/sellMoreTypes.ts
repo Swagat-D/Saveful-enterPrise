@@ -1,0 +1,978 @@
+/**
+ * Sell More API types: docs/savers/sell-more/CONTRACT.md §B (business), §C (admin) and §D (error codes). Field names
+ * are the contract's. Where the contract names a list but not its row fields, the fields here are optional and marked
+ * "not in the contract": screens show them when the server sends them and leave them out when it doesn't.
+ */
+import type { IsoDateTime, Paginated, PublicId, SiteId } from "@/lib/saversTypes";
+
+export type { IsoDateTime, Paginated, Pagination, PublicId, SiteId } from "@/lib/saversTypes";
+
+/** `YYYY-MM-DD`. */
+export type LocalDate = string;
+
+// ─── Errors (§D) ───────────────────────────────────────────────────────────────────────────────────
+
+export const SELL_MORE_ERROR_CODES = [
+  "SELL_MORE_INVALID_QUANTITY",
+  "SELL_MORE_INVALID_PRICE",
+  "SELL_MORE_INVALID_DATES",
+  "SELL_MORE_BELOW_MINIMUM",
+  "SELL_MORE_PACKAGING_REQUIRED",
+  "SELL_MORE_DECLARATION_REQUIRED",
+  "SELL_MORE_RESALE_LIMIT_REQUIRED",
+  "SELL_MORE_REASON_REQUIRED",
+  "SELL_MORE_CONTACT_IN_TEXT",
+  "SELL_MORE_FILE_NOT_ALLOWED",
+  "SELL_MORE_IDEMPOTENCY_KEY_REQUIRED",
+  "SELL_MORE_NOT_APPROVED",
+  "SELL_MORE_SUSPENDED",
+  "SELL_MORE_MODULE_OFF",
+  "SELL_MORE_VIEW_ONLY",
+  "SELL_MORE_NO_PERMISSION",
+  "SELL_MORE_TERMS_REQUIRED",
+  "SELL_MORE_CARD_REQUIRED",
+  "SELL_MORE_FEES_OVERDUE",
+  "SELL_MORE_MARKET_NOT_LIVE",
+  "SELL_MORE_NOT_FOUND",
+  "SELL_MORE_VERSION_CONFLICT",
+  "SELL_MORE_IDEMPOTENCY_CONFLICT",
+  "SELL_MORE_INSUFFICIENT_STOCK",
+  "SELL_MORE_PRICE_CHANGED",
+  "SELL_MORE_NOT_AVAILABLE",
+  "SELL_MORE_OWN_LISTING",
+  "SELL_MORE_REGION_NOT_ALLOWED",
+  "SELL_MORE_OFFER_EXISTS",
+  "SELL_MORE_OPEN_LIMIT",
+  "SELL_MORE_NOT_YOUR_TURN",
+  "SELL_MORE_NO_ROUNDS_LEFT",
+  "SELL_MORE_EXPIRED",
+  "SELL_MORE_WRONG_STATUS",
+  "SELL_MORE_DUPLICATE_BATCH",
+  "SELL_MORE_LOT_IN_USE",
+  "SELL_MORE_LEFTOVER_NOT_READY",
+  "SELL_MORE_FEE_NOT_SET",
+  "SELL_MORE_RATE_LIMITED",
+] as const;
+export type SellMoreErrorCode = (typeof SELL_MORE_ERROR_CODES)[number];
+
+// ─── Shared shapes (§A) ────────────────────────────────────────────────────────────────────────────
+
+/** What the user can do next, decided by the server. The keys are read through `lib/sell-more/actions.ts`. */
+export type ActionKey = string;
+
+export type Quantity = { units: number; cartons: number | null; pallets: number | null; label: string };
+
+export type BusinessType =
+  | "GROWER"
+  | "MANUFACTURER"
+  | "WHOLESALER"
+  | "DISTRIBUTOR"
+  | "RETAILER"
+  | "FOOD_SERVICE"
+  | "BIOENERGY"
+  | "FOOD_RECOVERY"
+  | "OTHER";
+
+/** The other business. `hidden`: its name is null and must never be guessed or shown (R-SM-MKT-04). */
+export type Party = {
+  hidden: boolean;
+  name: string | null;
+  description: string;
+  businessType: BusinessType | string;
+  suburb: string | null;
+  state: string;
+  verified: boolean;
+};
+
+export type ProductSummary = {
+  id: PublicId;
+  name: string;
+  sku: string | null;
+  imageUrl: string | null;
+  categoryKey: string;
+  storage: string;
+  storageNotes: string | null;
+  allergens: string[];
+  netWeightKg: number | null;
+};
+
+export type FormatKey = "UNIT" | "CARTON" | "PALLET" | "WHOLE_LOT";
+export type FormatStatus = "ACTIVE" | "PRICE_NEEDED" | "UNAVAILABLE";
+export type ListingFormat = {
+  format: FormatKey;
+  enabled: boolean;
+  priceMinor: number | null;
+  minQuantity: number | null;
+  multipleOf: number | null;
+  unitsPer: number;
+  availableQuantity: number;
+  status: FormatStatus;
+};
+
+export type ComparisonType = "NORMAL_WHOLESALE" | "LAST_INVOICE" | "LIST_PRICE";
+export type Saving = {
+  shown: boolean;
+  percent: number | null;
+  comparisonType: ComparisonType | null;
+  reason: "OVER_LIMIT" | "HIDDEN_BY_SAVEFUL" | null;
+};
+
+/** `secondsLeft` is from the server clock, so a wrong computer clock never changes a deadline. */
+export type Deadline = { at: IsoDateTime; secondsLeft: number };
+export type MoneyTotals = { goodsMinor: number; taxMinor: number; totalMinor: number; currency: string };
+export type Counts = Record<string, number>;
+
+// ─── B.1 Setup, members, home ──────────────────────────────────────────────────────────────────────
+
+export type SetupStatus = "NONE" | "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+export type SetupStepKey = "BUSINESS_DETAILS" | "BUSINESS_TYPE" | "FOOD_REGISTRATION" | "PAYMENT_CARD" | "TERMS";
+export type SetupStep = { key: SetupStepKey; state: "DONE" | "TO_DO" | "NOT_NEEDED"; message: string | null };
+
+/**
+ * One commission bracket, applied like a tax bracket. The contract says `tiers[]` without its fields; these are
+ * svforb's (SM1 `FeeTier`): the upper edge of the bracket, null on the last one.
+ */
+export type CommissionTier = { upToMinor: number | null; rateBps: number };
+export type Commission = { calc: "FLAT" | "TIERED"; rateBps: number | null; tiers: CommissionTier[] };
+export type FeeTerms = {
+  commission: Commission;
+  monthlyFeeMinor: number;
+  onboardingFeeMinor: number;
+  minimumOrderMinor: number;
+  savingLimitPercent: number;
+  invoicedMonthly: boolean;
+  currency: string;
+};
+
+export type SetupSite = { siteId: SiteId; name: string; state: string | null; ready: boolean; missing: string[] };
+export type SellMoreSetup = {
+  status: SetupStatus;
+  reason: string | null;
+  moduleOn: boolean;
+  canSell: boolean;
+  canBuy: boolean;
+  roles: { seller: boolean; buyer: boolean };
+  businessType: BusinessType | null;
+  descriptionPreview: string | null;
+  steps: SetupStep[];
+  terms: { version: string; url: string | null; accepted: boolean };
+  fees: FeeTerms | null;
+  sites: SetupSite[];
+  blockers: string[];
+  actions: ActionKey[];
+  /** Not in the contract's response (only in the PUT body): used to fill the form in when the server sends them. */
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  abn?: string | null;
+  foodRegistrations?: FoodRegistration[];
+};
+export type FoodRegistration = { state: string; number: string };
+export type SaveSetupRequest = {
+  roles: { seller: boolean; buyer: boolean };
+  businessType: BusinessType;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  abn?: string;
+  foodRegistrations?: FoodRegistration[];
+};
+export type SubmitSetupRequest = { termsVersion: string; accepted: true };
+
+export type PaymentCard = { brand: string; last4: string; expMonth: number; expYear: number } | null;
+
+export type SellMoreMember = {
+  userId: number;
+  name: string;
+  role: string;
+  siteName: string | null;
+  canSell: boolean;
+  canBuy: boolean;
+  locked: boolean;
+};
+
+export type AttentionType =
+  | "OFFERS"
+  | "ORDERS_TO_CONFIRM"
+  | "AWAITING_BUYER"
+  | "PRICE_NEEDED"
+  | "DELIVERIES_TO_CONFIRM"
+  | "RECALL"
+  | "FEES_UNPAID";
+export type HomeAttention = {
+  type: AttentionType | string;
+  count: number;
+  title: string;
+  detail: string;
+  deadline: Deadline | null;
+  target: unknown;
+};
+export type SellMoreHome = {
+  organisationName: string;
+  siteName: string | null;
+  attention: HomeAttention[];
+  counts: { products: number; listingsLive: number; offersOpen: number; ordersInProgress: number; purchasesActive: number };
+  month: {
+    label: string;
+    salesMinor: number;
+    foodSoldKg: number;
+    commissionMinor: number;
+    monthlyFeeMinor: number;
+    feeState: "COVERED" | "TOP_UP_DUE" | "NOT_STARTED";
+    topUpMinor: number;
+    currency: string;
+  };
+  actions: ActionKey[];
+};
+
+// ─── B.2 Inventory ─────────────────────────────────────────────────────────────────────────────────
+
+export type InventoryRow = { product: ProductSummary; packagingLabel: string | null; lotCount: number; stock: Quantity | null };
+export type InventoryResponse = Paginated<InventoryRow> & { totals: { products: number; lots: number } };
+
+export type LotCondition = "GOOD" | "DAMAGED_PACKAGING" | "OTHER";
+export type SurplusReason =
+  | "PRODUCTION_OVERRUN"
+  | "SHORT_DATED"
+  | "CANCELLED_ORDER"
+  | "PACKAGING_CHANGE"
+  | "COSMETIC"
+  | "SEASONAL"
+  | "OTHER";
+export type LotDateType = "USE_BY" | "BEST_BEFORE" | "NOT_APPLICABLE";
+export type DocKind = "SPEC_SHEET" | "FOOD_SAFETY" | "LAB_TEST" | "PHOTO" | "INVOICE" | "OTHER";
+export type SellMoreDoc = { id: PublicId; kind: DocKind; label: string; available: boolean };
+
+export type Lot = {
+  id: PublicId;
+  version: number;
+  product: ProductSummary;
+  siteId: SiteId;
+  siteName: string;
+  locationNote: string | null;
+  batchNumber: string;
+  foodDateType: LotDateType;
+  foodDate: LocalDate | null;
+  conditionNote: string | null;
+  condition: LotCondition;
+  surplusReason: SurplusReason;
+  unitsPerCarton: number | null;
+  cartonsPerPallet: number | null;
+  total: Quantity;
+  listed: Quantity;
+  sold: Quantity;
+  movedOut: Quantity;
+  available: Quantity;
+  netWeightKg: number | null;
+  documents: SellMoreDoc[];
+  openListingId: PublicId | null;
+  actions: ActionKey[];
+};
+export type LotRequest = {
+  productId: PublicId;
+  siteId: SiteId;
+  pallets?: number;
+  cartons?: number;
+  units?: number;
+  unitsPerCarton?: number;
+  cartonsPerPallet?: number;
+  batchNumber: string;
+  foodDateType: LotDateType;
+  foodDate?: LocalDate;
+  conditionNote?: string;
+  condition: LotCondition;
+  surplusReason: SurplusReason;
+  locationNote?: string;
+  documentIds?: PublicId[];
+};
+export type UpdateLotRequest = Partial<Omit<LotRequest, "productId" | "siteId">> & { version: number };
+
+export type DocumentPurpose = "LOT" | "INVOICE" | "DELIVERY_PHOTO";
+export type DocumentUpload = { documentId: PublicId; uploadUrl: string; headers: Record<string, string> | null };
+export type DocumentLink = { url: string; expiresAt: IsoDateTime };
+
+// ─── B.3 Listings ──────────────────────────────────────────────────────────────────────────────────
+
+export type SellMoreListingStatus =
+  | "DRAFT"
+  | "SCHEDULED"
+  | "LIVE"
+  | "PAUSED"
+  | "SOLD_OUT"
+  | "ENDED"
+  | "REMOVED";
+export type ListingTab = "LIVE" | "DRAFTS" | "ENDED";
+export type ListingRow = {
+  id: PublicId;
+  title: string;
+  batchNumber: string | null;
+  imageUrl: string | null;
+  status: SellMoreListingStatus | string;
+  statusLabel: string;
+  progress: { percent: number; label: string } | null;
+  badges: { orders: number; offers: number; questions: number };
+  endsAt: IsoDateTime | null;
+  leftover: Quantity | null;
+  actions: ActionKey[];
+};
+export type ListingsResponse = Paginated<ListingRow> & { counts: { live: number; drafts: number; ended: number } };
+
+export type BuyerCan = "BUY_NOW" | "OFFER" | "QUESTION";
+export type DeliveryMethod = "BUYER_COLLECTS" | "THIRD_PARTY_FREIGHT" | "SELLER_DELIVERS";
+export type FreightPaidBy = "BUYER" | "SELLER" | "AGREE_PER_ORDER";
+export type ResaleLimit = "NOT_FOR_RETAIL" | "FOOD_SERVICE_ONLY";
+export type Day = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
+export type PickupTimes = { days: Day[]; from: string; to: string };
+export type Comparison = { type: ComparisonType; format: FormatKey; priceMinor: number; genuineConfirmed: boolean };
+
+export type SellerListing = {
+  id: PublicId;
+  version: number;
+  status: SellMoreListingStatus;
+  step: number | string | null;
+  lot: Lot;
+  product: ProductSummary;
+  total: Quantity;
+  available: Quantity;
+  held: Quantity;
+  sold: Quantity;
+  foodUse: "HUMAN" | "NOT_HUMAN";
+  formats: ListingFormat[];
+  buyersCan: BuyerCan[];
+  minimumOrderMinor: number | null;
+  comparison: Comparison | null;
+  saving: Saving | null;
+  youKeep: { format: FormatKey; amountMinor: number }[];
+  availableFrom: IsoDateTime | LocalDate | null;
+  availableUntil: IsoDateTime | LocalDate | null;
+  pickupTimes: PickupTimes | null;
+  deliveryMethods: DeliveryMethod[];
+  freightPaidBy: FreightPaidBy | null;
+  loadingNotes: string | null;
+  /** Empty = everywhere in the market. */
+  buyerStates: string[];
+  hideSellerName: boolean;
+  hiddenDescription: string | null;
+  resaleLimits: ResaleLimit[];
+  currency: string;
+  actions: ActionKey[];
+};
+export type CreateListingRequest = { lotId: PublicId; quantity: { format: FormatKey; amount: number } };
+export type ListingFormatInput = {
+  format: FormatKey;
+  enabled: boolean;
+  priceMinor: number | null;
+  minQuantity: number | null;
+  multipleOf: number | null;
+};
+export type PatchListingRequest = {
+  version: number;
+  quantity?: { format: FormatKey; amount: number };
+  foodUse?: "HUMAN" | "NOT_HUMAN";
+  formats?: ListingFormatInput[];
+  buyersCan?: BuyerCan[];
+  minimumOrderMinor?: number;
+  comparison?: Comparison | null;
+  availableFrom?: LocalDate;
+  availableUntil?: LocalDate;
+  pickupTimes?: PickupTimes;
+  deliveryMethods?: DeliveryMethod[];
+  freightPaidBy?: FreightPaidBy;
+  loadingNotes?: string | null;
+  buyerStates?: string[];
+  hideSellerName?: boolean;
+  resaleLimits?: ResaleLimit[];
+};
+export type ListingCheckKey = "BUSINESS" | "QUANTITY" | "PRICES" | "DATES" | "DELIVERY";
+export type ListingCheck = {
+  ok: boolean;
+  checks: { key: ListingCheckKey | string; ok: boolean; text: string }[];
+  buyerPreview: MarketCard | null;
+  commissionText: string;
+};
+export type WholeLotPriceRequest = { version: number; priceMinor: number } | { version: number; turnOff: true };
+
+// ─── B.4 Marketplace ───────────────────────────────────────────────────────────────────────────────
+
+export type MarketSort = "NEAREST" | "PRICE_PER_KG" | "NEWEST" | "ENDING";
+export type MarketQuery = {
+  siteId?: SiteId;
+  q?: string;
+  category?: string[];
+  distanceKm?: number;
+  state?: string;
+  format?: FormatKey[];
+  storage?: string[];
+  delivery?: DeliveryMethod[];
+  sort?: MarketSort;
+  page?: number;
+  pageSize?: number;
+};
+export type MarketCard = {
+  id: PublicId;
+  title: string;
+  imageUrl: string | null;
+  seller: Party;
+  price: { amountMinor: number; label: string };
+  available: Quantity;
+  foodDateLabel: string | null;
+  conditionNote: string | null;
+  storage: string;
+  savingPercent: number | null;
+  distanceKm: number | null;
+  deliveryLabel: string;
+  canOffer: boolean;
+  canBuyNow: boolean;
+  /** Not in the contract: `price` has no currency on a card. */
+  currency?: string;
+};
+export type Facet = { key: string; label: string; count: number };
+export type MarketResponse = Paginated<MarketCard> & { facets: { categories: Facet[] } };
+export type MarketListing = MarketCard & {
+  product: ProductSummary;
+  formats: ListingFormat[];
+  saving: Saving;
+  minimumOrderMinor: number;
+  resaleLimits: ResaleLimit[];
+  pickup: { suburb: string | null; times: string | PickupTimes | null };
+  freightText: string;
+  storageText: string;
+  loadingNotes: string | null;
+  availableUntil: IsoDateTime | LocalDate;
+  documents: SellMoreDoc[];
+  alreadyFlagged: boolean;
+  myOpenOfferId: PublicId | null;
+  sellerAnswersWithinHours: number;
+  currency: string;
+  actions: ActionKey[];
+  /** Not in the contract: offered as radio choices when sent, otherwise the server's `deliveryLabel` text is shown. */
+  deliveryMethods?: DeliveryMethod[];
+};
+export type QuoteRequest = { siteId: SiteId; format: FormatKey; quantity: number; offerPriceMinor?: number };
+export type Quote = {
+  ok: boolean;
+  problems: { code: string; text: string }[];
+  units: number;
+  goodsMinor: number;
+  askingMinor: number;
+  meetsMinimum: boolean;
+  messages: string[];
+  currency: string;
+};
+export type SavedSearchFilters = Omit<MarketQuery, "siteId" | "page" | "pageSize">;
+export type SavedSearch = { id: PublicId; name: string; filters: SavedSearchFilters; alert: boolean };
+
+// ─── B.5 Buying ────────────────────────────────────────────────────────────────────────────────────
+
+export type BuyRequest = {
+  siteId: SiteId;
+  format: FormatKey;
+  quantity: number;
+  expectedGoodsMinor: number;
+  deliveryMethod: DeliveryMethod;
+  acceptedResaleLimits: ResaleLimit[];
+  note?: string;
+};
+export type MakeOfferRequest = Omit<BuyRequest, "expectedGoodsMinor"> & { priceMinor: number };
+
+export type TradeRole = "SELLER" | "BUYER";
+export type OfferStatus = "OPEN" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "WITHDRAWN";
+export type Offer = {
+  id: PublicId;
+  version: number;
+  listingId: PublicId;
+  title: string;
+  imageUrl: string | null;
+  other: Party;
+  quantity: Quantity;
+  format: FormatKey;
+  status: OfferStatus;
+  turn: TradeRole;
+  round: number;
+  maxRounds: number;
+  askingMinor: number;
+  currentMinor: number;
+  rounds: { by: TradeRole; priceMinor: number; totalMinor: number; note: string | null; at: IsoDateTime }[];
+  deadline: Deadline | null;
+  orderId: PublicId | null;
+  currency: string;
+  actions: ActionKey[];
+};
+export type OffersQuery = { role: TradeRole; state?: "OPEN" | "CLOSED"; siteId?: SiteId; page?: number };
+
+export type ThreadMessage = { id: PublicId; mine: boolean; senderLabel: string; text: string; at: IsoDateTime };
+export type Thread = {
+  id: PublicId;
+  kind: "LISTING" | "ORDER";
+  title: string;
+  other: Party;
+  /** A count or a flag; read with `Boolean(unread)`. */
+  unread: number | boolean;
+  lastMessage: ThreadMessage | string | null;
+  messages: ThreadMessage[];
+  actions: ActionKey[];
+};
+
+// ─── B.6 Orders ────────────────────────────────────────────────────────────────────────────────────
+
+export type OrderStatus =
+  | "REQUESTED"
+  | "CONFIRMED"
+  | "INVOICED"
+  | "DISPATCHED"
+  | "DELIVERED"
+  | "COMPLETED"
+  | "REJECTED"
+  | "DECLINED"
+  | "EXPIRED"
+  | "CANCELLED";
+export type OrderStepKey = "CONFIRMED" | "INVOICED" | "READY" | "DELIVERED" | "BUYER_CONFIRMED";
+export type DeliveryReason = "SHORT" | "DAMAGED" | "QUALITY" | "WRONG_PRODUCT";
+/** A document id, or a document with its link route. */
+export type PhotoRef = PublicId | { id: PublicId; label?: string };
+
+export type SellMoreOrder = {
+  id: PublicId;
+  reference: string;
+  version: number;
+  role: TradeRole;
+  status: OrderStatus;
+  statusLabel: string;
+  other: Party;
+  title: string;
+  batchNumber: string | null;
+  imageUrl: string | null;
+  quantity: Quantity;
+  format: FormatKey;
+  unitPriceMinor: number;
+  money: MoneyTotals;
+  deliveryMethod: DeliveryMethod;
+  deliveryText: string;
+  freightText: string;
+  agreedFor: IsoDateTime | null;
+  steps: { key: OrderStepKey; state: "DONE" | "CURRENT" | "TO_DO"; title: string; detail: string | null }[];
+  invoice: { number: string; terms: string; documentId: PublicId } | null;
+  commission: { amountMinor: number; state: "EXPECTED" | "CHARGED" | "FAILED" | "NONE"; text: string } | null;
+  delivery: {
+    acceptedUnits: number;
+    notAcceptedUnits: number;
+    reason: DeliveryReason | null;
+    details: string | null;
+    photos: PhotoRef[];
+  } | null;
+  deadline: Deadline | null;
+  autoConfirmsAt: IsoDateTime | null;
+  threadId: PublicId | null;
+  recallId: PublicId | null;
+  currency: string;
+  siteTimezone: string;
+  actions: ActionKey[];
+};
+/** `OrderRow` has no field list in the contract; the portal reads only fields that `Order` defines. */
+export type OrderRow = Pick<
+  SellMoreOrder,
+  "id" | "reference" | "status" | "statusLabel" | "title" | "quantity" | "imageUrl"
+> &
+  Partial<
+    Pick<
+      SellMoreOrder,
+      | "version"
+      | "other"
+      | "money"
+      | "currency"
+      | "deadline"
+      | "autoConfirmsAt"
+      | "deliveryText"
+      | "commission"
+      | "siteTimezone"
+      | "batchNumber"
+      | "actions"
+    >
+  >;
+export type OrdersQuery = { role: TradeRole; tab?: "ACTIVE" | "COMPLETED"; siteId?: SiteId; page?: number };
+export type OrdersResponse = Paginated<OrderRow> & {
+  counts: Counts;
+  month?: { spentMinor: number; foodBoughtKg: number; savedMinor: number; currency?: string; label?: string };
+};
+export type ReceiveRequest = {
+  version: number;
+  acceptedQuantity: number;
+  format: FormatKey;
+  reason?: DeliveryReason;
+  details?: string;
+  photoIds?: PublicId[];
+};
+export type RejectDeliveryRequest = { version: number; reason: DeliveryReason; details?: string; photoIds?: PublicId[] };
+export type ReceivePreview = { acceptedMinor: number; notAcceptedLabel: string | null; text: string };
+export type RecordOutcome = "ANIMAL_FEED" | "COMPOST" | "LANDFILL" | "OTHER";
+export type ReturnsRequest = { version: number; returnedUnits: number; notReturned: { units: number; reason: RecordOutcome }[] };
+
+// ─── B.7 Fees ──────────────────────────────────────────────────────────────────────────────────────
+
+export type SellMoreFees = {
+  month: string;
+  commissionMinor: number;
+  monthlyFeeMinor: number;
+  covered: boolean;
+  topUpMinor: number;
+  taxMinor: number;
+  totalChargedMinor: number;
+  card: { last4: string } | null;
+  invoicedMonthly: boolean;
+  overdueMinor: number;
+  currency: string;
+  actions: ActionKey[];
+};
+export type FeeCharge = {
+  id: PublicId;
+  kind: "COMMISSION" | "TOP_UP" | "ONBOARDING" | "CREDIT";
+  orderReference: string | null;
+  month: string;
+  amountMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+  status: "SCHEDULED" | "PAID" | "RETRYING" | "FAILED" | "WAIVED" | "INVOICED";
+  nextTryAt: IsoDateTime | null;
+  invoiceUrl: string | null;
+  /** Not in the contract. */
+  currency?: string;
+};
+
+// ─── B.8 Leftovers and recalls ─────────────────────────────────────────────────────────────────────
+
+export type LeftoverKey = "SELL_AGAIN" | "SAVERS" | "CONNECT" | "RECORD";
+export type Leftover = {
+  title: string;
+  endedAt: IsoDateTime;
+  listed: Quantity;
+  soldAndDelivered: Quantity;
+  inOpenOrders: Quantity;
+  cancelledOrReturned: Quantity;
+  leftOver: Quantity;
+  weightKg: number | null;
+  foodDate: LocalDate | null;
+  options: { key: LeftoverKey; available: boolean; reasons: string[] }[];
+  handled: { key: LeftoverKey | string; quantity: Quantity; at: IsoDateTime }[];
+};
+export type SellAgainRequest = { quantity: number; split?: boolean };
+export type LeftoverSaversRequest = {
+  units: number;
+  format: "UNIT" | "CARTON";
+  siteId: SiteId;
+  retailLabelsConfirmed: boolean;
+  resaleLimitConfirmed?: boolean;
+};
+export type LeftoverDonateRequest = {
+  units: number;
+  weightKg: number;
+  pickupFrom: IsoDateTime;
+  pickupBy: IsoDateTime;
+  declarationAccepted: boolean;
+};
+export type LeftoverRecordRequest = { entries: { units: number; outcome: RecordOutcome; note?: string }[] };
+
+export type RecallContact = { name: string; phone: string; email: string };
+export type RecallPreview = {
+  buyers: number;
+  cartons: number;
+  units: number;
+  openOrders: number;
+  listings: number;
+  saversAffected: boolean | number;
+  contact: RecallContact | null;
+};
+export type RecallRequest = {
+  productId: PublicId;
+  batchNumber: string;
+  reason: string;
+  instructions: string;
+  contact: RecallContact;
+  legalConfirmed: true;
+};
+export type SellMoreRecall = {
+  id: PublicId;
+  role: TradeRole;
+  productName: string;
+  batchNumber: string;
+  sellerName: string;
+  reason: string;
+  instructions: string;
+  sentAt: IsoDateTime;
+  contact: RecallContact;
+  acknowledged: { done: number; total: number };
+  purchases: { orderId: PublicId; reference: string; quantity: Quantity | string; detail: string }[];
+  updates: ({ text: string; at?: IsoDateTime } | string)[];
+  actions: ActionKey[];
+};
+
+// ─── B.9 Reports ───────────────────────────────────────────────────────────────────────────────────
+
+export type ReportQuery = {
+  from?: LocalDate;
+  to?: LocalDate;
+  siteId?: SiteId;
+  category?: string;
+  buyer?: string;
+  groupId?: number;
+  clusterId?: number;
+  territoryId?: number;
+};
+export type OutcomeKey = "BUSINESSES" | "SAVERS" | "CONNECT" | "RECORDED";
+export type ReportOverview = {
+  salesMinor: number;
+  salesChangeMinor: number | null;
+  youKeepMinor: number;
+  commissionLabel: string;
+  ordersCompleted: number;
+  partDeliveries: number;
+  foodSoldKg: number;
+  unknownWeightUnits: number;
+  sellThroughPercent: number | null;
+  buyers: number;
+  repeatBuyers: number;
+  weeks: { from: LocalDate; salesMinor: number }[];
+  outcomes: { key: OutcomeKey; kg: number }[];
+  fees: SellMoreFees | null;
+  recentOrders: ReportOrderRow[];
+  attention: { key: string; count: number; target: unknown }[];
+  /** Not in the contract: used for a currency only when `fees` is null. */
+  currency?: string;
+};
+export type ReportSection = "listings" | "orders" | "buyers" | "food";
+/** Report rows have no field list in the contract. Known names are read when sent; other fields are not shown. */
+export type ReportOrderRow = Partial<Omit<SellMoreOrder, "commission">> & {
+  orderId?: PublicId;
+  buyer?: string | Party;
+  product?: string | ProductSummary;
+  goodsMinor?: number;
+  commissionMinor?: number;
+  commission?: SellMoreOrder["commission"] | number;
+  completedAt?: IsoDateTime | null;
+  createdAt?: IsoDateTime | null;
+};
+export type ReportRow = Record<string, unknown>;
+export type ReportResponse = Paginated<ReportRow> & { totals?: Record<string, unknown> };
+
+// ─── C. Admin ──────────────────────────────────────────────────────────────────────────────────────
+
+export type AdminOverviewQuery = {
+  from?: LocalDate;
+  to?: LocalDate;
+  market?: string;
+  category?: string;
+  businessType?: string;
+};
+export type AdminCheckKey =
+  | "AWAITING_APPROVAL"
+  | "DISPUTES"
+  | "RECALLS"
+  | "SAVINGS_HIDDEN"
+  | "FAILED_CHARGES"
+  | "STUCK_ORDERS";
+export type AdminTopSeller = {
+  organisationId?: number;
+  name?: string;
+  sellerName?: string;
+  businessType?: string;
+  salesMinor?: number;
+  orders?: number;
+  foodSoldKg?: number;
+  commissionMinor?: number;
+  monthlyFeeLabel?: string;
+  monthlyFeeMinor?: number;
+  topUpMinor?: number;
+  covered?: boolean;
+};
+export type SellMoreAdminOverview = {
+  salesMinor: number;
+  changePercent: number | null;
+  revenueMinor: number;
+  commissionMinor: number;
+  feesMinor: number;
+  completedOrders: number;
+  partDeliveries: number;
+  foodSoldKg: number;
+  sellers: number;
+  payingSellers: number;
+  buyers: number;
+  repeatBuyers: number;
+  weeks: { from: LocalDate; salesMinor: number }[];
+  categories: { key: string; label: string; percent: number }[];
+  checks: { key: AdminCheckKey | string; count: number }[];
+  topSellers: AdminTopSeller[];
+  currency?: string;
+};
+
+/** Admin list rows and details have no field list in the contract: everything beyond the id is read when sent. */
+export type AdminBusiness = {
+  organisationId: number;
+  name?: string;
+  organisationName?: string;
+  legalName?: string | null;
+  abn?: string | null;
+  abnValid?: boolean | null;
+  status?: SetupStatus | string;
+  roles?: { seller?: boolean; buyer?: boolean };
+  businessType?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  foodRegistrations?: FoodRegistration[];
+  sites?: { siteId?: number; name: string; state?: string | null; address?: string | null }[];
+  moduleOn?: boolean;
+  card?: { last4: string } | null;
+  termsVersion?: string | null;
+  termsAcceptedAt?: IsoDateTime | null;
+  submittedAt?: IsoDateTime | null;
+  createdAt?: IsoDateTime | null;
+  reviewedAt?: IsoDateTime | null;
+  reviewedBy?: string | null;
+  reason?: string | null;
+  steps?: SetupStep[];
+  liveListings?: number;
+  openOrders?: number;
+  cancelledOrders?: number;
+  actions?: ActionKey[];
+};
+export type AdminListing = {
+  id: PublicId;
+  title?: string;
+  sellerName?: string;
+  organisationName?: string;
+  organisationId?: number;
+  batchNumber?: string | null;
+  status?: string;
+  statusLabel?: string;
+  available?: Quantity;
+  savingPercent?: number | null;
+  saving?: Saving | null;
+  publishedAt?: IsoDateTime | null;
+  endsAt?: IsoDateTime | null;
+  flags?: number;
+  actions?: ActionKey[];
+};
+export type SavingFlag = {
+  id: PublicId | number;
+  listingId?: PublicId;
+  title?: string;
+  sellerName?: string;
+  flaggedBy?: string;
+  buyerName?: string;
+  note?: string | null;
+  savingPercent?: number | null;
+  priceMinor?: number | null;
+  comparisonMinor?: number | null;
+  comparisonType?: ComparisonType | null;
+  currency?: string;
+  createdAt?: IsoDateTime;
+  status?: string;
+  decision?: "HIDE" | "KEEP" | null;
+};
+export type AdminOrderRow = {
+  id: PublicId;
+  reference: string;
+  title?: string;
+  sellerName?: string;
+  buyerName?: string;
+  status?: string;
+  statusLabel?: string;
+  quantity?: Quantity;
+  goodsMinor?: number;
+  commissionMinor?: number;
+  money?: MoneyTotals;
+  currency?: string;
+  createdAt?: IsoDateTime;
+};
+export type AdminOrder = Partial<SellMoreOrder> &
+  AdminOrderRow & {
+    timeline?: { at: IsoDateTime; title?: string; text?: string; type?: string; actor?: string | null; detail?: string | null }[];
+    charges?: AdminCharge[];
+  };
+export type AdminRecall = Partial<Omit<SellMoreRecall, "id">> & { id: PublicId; organisationId?: number; buyers?: number };
+export type AdminCharge = Partial<Omit<FeeCharge, "id">> & {
+  id: PublicId;
+  organisationId?: number;
+  organisationName?: string;
+  sellerName?: string;
+  attempts?: number;
+  failureReason?: string | null;
+  createdAt?: IsoDateTime;
+  actions?: ActionKey[];
+};
+
+/** Values of one dated version. Field names of svforb SM1 (`admin-settings.service.ts`), a superset of the contract's. */
+export type SellMoreMarketValues = {
+  onboardingFeeMinor: number | null;
+  monthlyFeeMinor: number | null;
+  freeMonths: number;
+  commission: Commission | null;
+  minimumOrderMinor: number;
+  savingLimitPercent: number;
+  answerHours: number;
+  maxRounds: number;
+  confirmBusinessDays: number;
+  holidays: LocalDate[];
+  notHumanEnabled: boolean;
+  effectiveFrom?: IsoDateTime;
+  /** Commission on one $8,000 order under this version, worked out by the server (D09). */
+  exampleOrder?: { goodsMinor: number; commissionMinor: number } | null;
+};
+export type SellMoreMarket = {
+  code: string;
+  name: string;
+  currency: string;
+  timezone?: string;
+  status: "DRAFT" | "LIVE" | "PAUSED" | "NOT_SET_UP" | string;
+  /** False until the launch rate is switched on: nobody can publish yet. */
+  feesActive?: boolean;
+  current: SellMoreMarketValues | null;
+  scheduled?: SellMoreMarketValues[];
+};
+/** Anything left out keeps its value, so only changed values are sent. */
+export type MarketSettingsRequest = Partial<{
+  onboardingFeeMinor: number;
+  monthlyFeeMinor: number;
+  freeMonths: number;
+  commission: Commission;
+  minimumOrderMinor: number;
+  savingLimitPercent: number;
+  answerHours: number;
+  maxRounds: number;
+  confirmBusinessDays: number;
+  holidays: LocalDate[];
+  notHumanEnabled: boolean;
+  /** Needed by svforb for a market's first settings only. */
+  termsVersion: string;
+}> & { effectiveFrom: LocalDate; reason: string };
+export type SettingsChange = {
+  effectiveFrom: IsoDateTime;
+  changedAt: IsoDateTime;
+  changedBy: { userId: number; name: string } | null;
+  reason: string | null;
+  changes: Record<string, { from: unknown; to: unknown }>;
+};
+export type FeeOverride = {
+  organisationId: number;
+  name: string;
+  terms: FeeTerms | null;
+  since: IsoDateTime | null;
+  nextChangeAt?: IsoDateTime | null;
+  reason?: string | null;
+};
+export type OrgTermsRequest = {
+  monthlyFeeMinor?: number;
+  commission?: Commission;
+  onboardingFeeMinor?: number;
+  invoicedMonthly?: boolean;
+  effectiveFrom: LocalDate;
+  reason: string;
+};
+export type AddMarketRequest = {
+  code: string;
+  name: string;
+  currency: string;
+  taxName: string;
+  taxRateBps: number;
+  timezone: string;
+  reason: string;
+};

@@ -18,6 +18,7 @@ import {
   headerButton,
   stripAction,
   type DashIconName,
+  type DashTone,
 } from "@/components/savers/dashboard/kit";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { saversCopy } from "@/lib/savers/copy";
@@ -92,6 +93,12 @@ export function signedMoney(minor: number, currency: string, short: (m: number, 
 /** Cards side by side while each keeps a readable width (5 across at the design's 1060px). */
 export const kpiGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5";
 
+const KPI_TILE = {
+  blue: "bg-[#E6F2FF] text-savers-blue",
+  green: "bg-[#E7EFEA] text-saveful-green",
+  purple: "bg-sell-more-tint text-sell-more",
+} as const;
+
 /** D01 KPI card: label in caps with an icon tile, big figure, one line under it. */
 export function KpiCard({
   label,
@@ -106,7 +113,7 @@ export function KpiCard({
   sub?: ReactNode;
   subTone?: "muted" | "up" | "down";
   icon?: DashIconName;
-  tone?: "blue" | "green";
+  tone?: "blue" | "green" | "purple";
 }) {
   return (
     <div className={cn(card, "min-w-0 px-[13px] py-3")}>
@@ -116,7 +123,7 @@ export function KpiCard({
           <span
             className={cn(
               "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]",
-              tone === "green" ? "bg-[#E7EFEA] text-saveful-green" : "bg-[#E6F2FF] text-savers-blue",
+              KPI_TILE[tone],
             )}
           >
             <DashIcon name={icon} size={15} />
@@ -141,7 +148,7 @@ export function KpiCard({
 /** Bar colours of D01 "Food by outcome"; sell-through and windows use `ribbon`. */
 const BAR = {
   ribbon: "bg-savers-ribbon",
-  violet: "bg-[#7E42FF]",
+  violet: "bg-sell-more",
   green: "bg-saveful-green",
   purple: "bg-[#4B2176]",
 } as const;
@@ -268,17 +275,31 @@ function messageFor(error: SaversErrorValue): string {
 
 // ─── Downloads ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Header "Export CSV" and per-row "Download CSV": fetches with the token, shows the export error inline. */
+function saversExportError(err: unknown): string {
+  const e = getSaversError(err);
+  return e.kind === "network" || e.kind === "unknown" ? saversCopy.insights.exportFailed : saversErrorMessage(err);
+}
+
+/**
+ * Header "Export CSV" and per-row "Download CSV": fetches with the token, shows the export error inline. Sell More
+ * passes its own `download`, `errorText` and `tone`; the defaults are the Savers ones.
+ */
 export function CsvButton({
   path,
   fallbackName,
   label = DASHBOARD_COPY.exportCsv,
   variant = "header",
+  tone = "savers",
+  download = downloadSaversCsv,
+  errorText = saversExportError,
 }: {
   path: string | null;
   fallbackName: string;
   label?: string;
   variant?: "header" | "link";
+  tone?: DashTone;
+  download?: (path: string, fallbackName: string) => Promise<unknown>;
+  errorText?: (err: unknown) => string;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -287,10 +308,9 @@ export function CsvButton({
     setBusy(true);
     setFailed(null);
     try {
-      await downloadSaversCsv(path, fallbackName);
+      await download(path, fallbackName);
     } catch (err) {
-      const e = getSaversError(err);
-      setFailed(e.kind === "network" || e.kind === "unknown" ? saversCopy.insights.exportFailed : saversErrorMessage(err));
+      setFailed(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -305,7 +325,7 @@ export function CsvButton({
         className={
           variant === "header"
             ? cn(headerButton, INK, "border border-[#E6E2DA] bg-white hover:bg-[#FAF9F6]")
-            : cn(stripAction, "hover:underline disabled:opacity-60")
+            : cn(stripAction, tone === "sellMore" && "text-sell-more", "hover:underline disabled:opacity-60")
         }
       >
         {variant === "header" ? <DashIcon name="download" size={14} /> : null}

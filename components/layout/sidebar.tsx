@@ -15,6 +15,7 @@ interface Links {
   children?: Links[];
   dividerBefore?: boolean;
   badge?: "NEW";
+  badgeTone?: "savers" | "sellMore";
 }
 
 interface SidebarContextProps {
@@ -363,7 +364,7 @@ export const SidebarLink = ({
           >
             {link.label}
           </motion.span>
-          {link.badge && (!animate || expanded) ? <NavBadge label={link.badge} /> : null}
+          {link.badge && (!animate || expanded) ? <NavBadge label={link.badge} tone={link.badgeTone} /> : null}
         </Link>
       )}
 
@@ -427,11 +428,17 @@ export const SidebarLink = ({
   );
 };
 
-/** Small "NEW" pill after a menu label (Saveful Savers). Colour and size from the client's desktop design (D01). */
-function NavBadge({ label }: { label: string }) {
+/**
+ * Small "NEW" pill after a menu label. Size and the blue (Saveful Savers) from the client's desktop design D01; the
+ * purple (Sell More) from D08.
+ */
+export function NavBadge({ label, tone = "savers" }: { label: string; tone?: "savers" | "sellMore" }) {
   return (
     <span
-      className="ml-auto shrink-0 rounded-[6px] bg-[#007EFF] px-[7px] py-0.5 font-saveful-semibold text-[10.5px] leading-[normal] text-white"
+      className={cn(
+        "ml-auto shrink-0 rounded-[6px] px-[7px] py-0.5 font-saveful-semibold text-[10.5px] leading-[normal] text-white",
+        tone === "sellMore" ? "bg-sell-more" : "bg-[#007EFF]",
+      )}
       data-testid="nav-badge"
     >
       {label}

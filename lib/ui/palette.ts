@@ -40,3 +40,15 @@ export const saversPalette = {
   orangeTint: "#FFEBD6",
   red: "#B3261E",
 } as const;
+
+/**
+ * Sell More palette (docs/savers/sell-more/DESIGN.md §1), for inline styles. Vibrant for buttons, tabs, prices and
+ * figures; light for chart bars only; border and tint for panels and chips. Verified, completed and links keep the
+ * portal green. Mirrors `--color-sell-more*` in app/globals.css and `sell-more` in tailwind.config.ts.
+ */
+export const sellMorePalette = {
+  vibrant: "#7E42FF",
+  light: "#AB84FF",
+  border: "#D9C8FF",
+  tint: "#F1EAFF",
+} as const;

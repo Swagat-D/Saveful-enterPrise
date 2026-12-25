@@ -851,9 +851,9 @@ function SellMoreSection({
       )
     : D06_DRAFT.sellMoreNoTerms;
   return (
-    <div className="rounded-xl border border-[#D9C8FF] bg-[#F1EAFF] px-3.5 py-3">
+    <div className="rounded-xl border border-sell-more-border bg-sell-more-tint px-3.5 py-3">
       <div className="flex items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#7E42FF]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sell-more">
           <Box className="h-4 w-4 text-white" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -862,7 +862,7 @@ function SellMoreSection({
           <button
             type="button"
             onClick={() => onChange({ termsOpen: !form.termsOpen })}
-            className="mt-1 font-saveful-semibold text-xs text-[#7E42FF] hover:underline"
+            className="mt-1 font-saveful-semibold text-xs text-sell-more hover:underline"
           >
             {form.termsOpen ? D06_DRAFT.hideTerms : D06_DRAFT.editTerms}
           </button>
@@ -908,7 +908,7 @@ function SellMoreSection({
               type="checkbox"
               checked={form.smCredited}
               onChange={(event) => onChange({ smCredited: event.target.checked })}
-              className="h-4 w-4 accent-[#7E42FF]"
+              className="h-4 w-4 accent-sell-more"
             />
             {D06_DRAFT.termsCredited}
           </label>

@@ -90,6 +90,45 @@ describe("Saveful Savers menu item", () => {
   });
 });
 
+describe("Sell More menu item (PM0)", () => {
+  const sellMore = (links: SidebarLinkType[]) => links.filter((link) => link.label === "Sell More");
+  const after = (links: SidebarLinkType[], label: string) => labels(links)[labels(links).indexOf(label) + 1];
+
+  it("business: directly under Saveful Savers, also for growers", () => {
+    const on = getBusinessSidebarLinks(business("restaurant_single"), true, true);
+    expect(after(on, "Saveful Savers")).toBe("Sell More");
+    expect(sellMore(on)[0]).toMatchObject({ href: "/business/sell-more", badge: "NEW", badgeTone: "sellMore" });
+    expect(sellMore(getBusinessSidebarLinks(business("farm_business"), true, true))).toHaveLength(1);
+    expect(sellMore(getBusinessSidebarLinks(business("restaurant_single"), true, false))).toHaveLength(0);
+  });
+
+  it("site, enterprise and admin: directly under Saveful Savers", () => {
+    const menus: [SidebarLinkType[], string][] = [
+      [getSiteWorkspaceLinks(true, true), "/site/sell-more"],
+      [getEnterpriseSidebarLinks(enterprise("enterprise_super_admin"), true, true), "/sell-more"],
+      [getEnterpriseSidebarLinks(enterprise("site_admin"), true, true), "/site/sell-more"],
+      [getAdminSidebarLinks(true, true), "/admin/sell-more"],
+    ];
+    for (const [links, href] of menus) {
+      expect(after(links, "Saveful Savers")).toBe("Sell More");
+      expect(sellMore(links)[0]).toMatchObject({ href, badge: "NEW" });
+    }
+  });
+
+  it("has its own switch: shown without Savers, hidden by default", () => {
+    expect(sellMore(getAdminSidebarLinks(false, true))).toHaveLength(1);
+    expect(savers(getAdminSidebarLinks(false, true))).toHaveLength(0);
+    for (const links of [
+      getBusinessSidebarLinks(business("restaurant_single")),
+      getSiteWorkspaceLinks(),
+      getEnterpriseSidebarLinks(enterprise("enterprise_super_admin")),
+      getAdminSidebarLinks(),
+    ]) {
+      expect(sellMore(links)).toHaveLength(0);
+    }
+  });
+});
+
 describe("Sidebar NEW badge", () => {
   const renderLinks = (links: SidebarLinkType[]) =>
     render(

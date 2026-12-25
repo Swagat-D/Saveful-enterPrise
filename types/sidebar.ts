@@ -7,6 +7,8 @@ export interface SidebarLink {
   dividerBefore?: boolean;
   /** Small pill after the label (Saveful Savers "NEW"). */
   badge?: "NEW";
+  /** Badge colour: Savers blue by default, purple for Sell More. */
+  badgeTone?: "savers" | "sellMore";
 }
 
 export interface SidebarConfig {
