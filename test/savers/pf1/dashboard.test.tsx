@@ -18,6 +18,7 @@ import paymentsFx from "@/docs/savers/contracts/fixtures/business/payments.json"
 import statementsFx from "@/docs/savers/contracts/fixtures/business/statements.json";
 import listingsFx from "@/docs/savers/contracts/fixtures/business/listings-list.json";
 import { SaversDashboard } from "@/components/savers/dashboard/SaversDashboard";
+import { commissionRate } from "@/components/savers/dashboard/PaymentsTab";
 import { siteCells } from "@/components/savers/dashboard/SitesTab";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { saversCopy } from "@/lib/savers/copy";
@@ -25,6 +26,7 @@ import { browserToday, periodRange, DEFAULT_FILTERS } from "@/lib/savers/dashboa
 import { replaceStructure } from "@/lib/orgStructure";
 import { downloadSaversCsv } from "@/lib/saversCsv";
 import { downloadSaversExcel } from "@/lib/saversExcel";
+import type { PaymentRow } from "@/lib/saversTypes";
 import { API, server } from "@/test/msw/server";
 import { apiError, renderSavers, type RenderSaversOptions } from "@/test/savers/harness";
 import { resetNav, router, setSearch } from "@/test/savers/navMock";
@@ -45,6 +47,20 @@ const ITEM_ROWS = [
   { rank: 1, name: "Chicken Sandwich", sold: 20, salesMinor: 9000, soldPct: 73 },
   { rank: 2, name: "Mixed salad bowl", sold: 4, salesMinor: 2000, soldPct: 40 },
 ];
+/** SG1 answers (docs/savers/CONTRACT B.7). The handlers below are a server from before SG1 until `sg1()` is called. */
+const WEEKS = {
+  rows: [
+    { week: "2026-11-09", salesMinor: 208000, sold: 260, listed: 330 },
+    { week: "2026-11-16", salesMinor: 231000, sold: 290, listed: 350 },
+  ],
+};
+const CATEGORIES = {
+  rows: [
+    { categoryKey: "BAKERY", listed: 100, sold: 91, soldPct: 91, salesMinor: 180000 },
+    { categoryKey: "NEW_KEY", listed: 50, sold: 32, soldPct: 64, salesMinor: 90000 },
+  ],
+};
+const noRoute = () => HttpResponse.json({ statusCode: 404, message: "Cannot GET" }, { status: 404 });
 const requests: URL[] = [];
 const requestsTo = (path: string) => requests.filter((url) => url.pathname.endsWith(path));
 const lastRequest = (path: string) => [...requests].reverse().find((url) => url.pathname.endsWith(path));
@@ -62,6 +78,8 @@ function dashboardHandlers() {
       requests.push(url);
       return HttpResponse.json(url.searchParams.get("view") === "WINDOW" ? activityFx.response200Window : activityFx.response200Day);
     }),
+    http.get(`${API}/savers/insights/weeks`, noRoute),
+    http.get(`${API}/savers/insights/categories`, noRoute),
     http.get(`${API}/savers/insights/types`, record(typesFx.response200)),
     http.get(`${API}/savers/insights/top-sellers`, ({ request }) => {
       const url = new URL(request.url);
@@ -75,6 +93,35 @@ function dashboardHandlers() {
     http.get(`${API}/savers/payments`, record(paymentsFx.response200)),
     http.get(`${API}/savers/statements`, record(statementsFx.response200)),
     http.get(`${API}/savers/listings`, record(listingsFx.response200Active)),
+  );
+}
+
+/** The same server after SG1. */
+function sg1() {
+  const record = (body: Record<string, unknown>) => ({ request }: { request: Request }) => {
+    requests.push(new URL(request.url));
+    return HttpResponse.json(body);
+  };
+  server.use(
+    http.get(
+      `${API}/savers/insights/overview`,
+      record({ ...overviewFx.response200, collectedPct: 97, noShowOrders: 25, cancelledOrders: 12 }),
+    ),
+    http.get(`${API}/savers/insights/weeks`, record(WEEKS)),
+    http.get(`${API}/savers/insights/categories`, record(CATEGORIES)),
+    http.get(
+      `${API}/savers/insights/top-sellers`,
+      record({
+        rows: [
+          { ...topFx.response200.rows[0], rank: 1, kind: "BAG" },
+          { ...ITEM_ROWS[0], rank: 2, kind: "ITEM" },
+        ],
+      }),
+    ),
+    http.get(
+      `${API}/savers/insights/sites`,
+      record({ ...sitesFx.response200, summary: { ...sitesFx.response200.summary, collectedPct: 97 } }),
+    ),
   );
 }
 
@@ -134,7 +181,49 @@ describe("D01 Overview", () => {
       ["Bakery Bag", "Bag", "16", "$128", "80%"],
       ["Mixed salad bowl", "Item", "4", "$20", "40%"],
     ]);
-    expect(requestsTo("/top-sellers").map((url) => url.searchParams.get("kind")).sort()).toEqual(["BAG", "ITEM"]);
+    // `ALL` first; this server doesn't mark the rows, so each kind is asked for.
+    expect(requestsTo("/top-sellers").map((url) => url.searchParams.get("kind")).sort()).toEqual(["ALL", "BAG", "ITEM"]);
+  });
+
+  it("Top sellers: one request for both kinds when the server marks each row", async () => {
+    renderDashboard();
+    sg1();
+    expect(await topRows()).toEqual([
+      ["Daily Fresh Bag", "Bag", "24", "$192", "96%"],
+      ["Chicken Sandwich", "Item", "20", "$90", "73%"],
+    ]);
+    expect(requestsTo("/top-sellers").map((url) => url.searchParams.get("kind"))).toEqual(["ALL"]);
+  });
+
+  it("shows Collected, sales by week and sell-through by category", async () => {
+    renderDashboard();
+    sg1();
+    expect(await screen.findByText(C.overview.collected)).toBeInTheDocument();
+    expect(screen.getByText("97%")).toBeInTheDocument();
+    expect(screen.getByText("25 no-shows · 12 cancelled")).toBeInTheDocument();
+    const weeks = await screen.findByTestId("sales-by-week-chart");
+    expect(within(weeks).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["$2,0809 Nov", "$2,31016 Nov"]);
+    expect(await screen.findByText("91%")).toBeInTheDocument();
+    expect(screen.getByText(C.overview.sellThroughByCategory)).toBeInTheDocument();
+    expect(screen.queryByText(C.overview.soldByDay)).toBeNull();
+    expect(requestsTo("/sales-activity")).toHaveLength(0);
+    expect(requestsTo("/insights/types")).toHaveLength(0);
+  });
+
+  it("a server from before SG1 keeps sold by day and sell-through by type, without a Collected card", async () => {
+    renderDashboard();
+    expect(await screen.findByTestId("sold-by-day-chart")).toBeInTheDocument();
+    expect(screen.getByText(C.overview.soldByDay)).toBeInTheDocument();
+    expect(await screen.findByText(C.overview.sellThroughByType)).toBeInTheDocument();
+    expect(screen.queryByText(C.overview.collected)).toBeNull();
+  });
+
+  it("a failing weekly route shows its error, not the older chart", async () => {
+    renderDashboard();
+    sg1();
+    server.use(http.get(`${API}/savers/insights/weeks`, () => new HttpResponse(null, { status: 500 })));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("sold-by-day-chart")).toBeNull();
   });
 
   it("Top sellers: one listing type asks for that kind only", async () => {
@@ -255,6 +344,34 @@ describe("D02 Sales & payouts", () => {
     );
   });
 
+  it("shows the site's time and the order's own commission rate", async () => {
+    renderDashboard("payments");
+    const [first, ...rest] = paymentsFx.response200.rows;
+    const perth = { ...first, date: "2026-12-03T06:42:00.000Z", siteTimezone: "Australia/Perth", commissionBps: 1800 };
+    server.use(
+      http.get(`${API}/savers/payments`, () =>
+        HttpResponse.json({ ...paymentsFx.response200, rows: [perth, ...rest.map((row) => ({ ...row, commissionBps: 2000 }))] }),
+      ),
+    );
+    expect(await screen.findByText("3 Dec 2:42pm")).toBeInTheDocument();
+    fireEvent.click(screen.getByText(first.reference));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(C.payments.commission("18%"))).toBeInTheDocument();
+    // Two rates in the period: the totals strip names none.
+    const strip = screen.getByTestId("payments-totals");
+    expect(strip).toHaveTextContent(C.payments.columns.commission);
+    expect(strip).not.toHaveTextContent("%");
+  });
+
+  it("names a commission rate in the totals only when every payment had it", () => {
+    const row = (commissionBps?: number) => ({ ...paymentsFx.response200.rows[0], commissionBps }) as unknown as PaymentRow;
+    expect(commissionRate([row(), row()], 2, 2000)).toBe(2000);
+    expect(commissionRate([row(1800), row(1800)], 2, 2000)).toBe(1800);
+    expect(commissionRate([row(1800), row(2000)], 2, 2000)).toBeNull();
+    expect(commissionRate([row(1800), row(1800)], 60, 2000)).toBeNull();
+    expect(commissionRate([row(2000), row(2000)], 60, 2000)).toBe(2000);
+  });
+
   it("status filter and paging go in the URL; the CSV export sends status and no page", async () => {
     setSearch("status=FAILED&page=2");
     renderDashboard("payments");
@@ -299,6 +416,20 @@ describe("D03 Sites", () => {
     expect(sheets[0].header).toEqual(
       within(table).getAllByRole("columnheader").map((th) => th.textContent),
     );
+  });
+
+  it("All sites shows the API's collected rate, and a dash from a server that has none", async () => {
+    const total = async () => {
+      const table = await screen.findByTestId("sites-table");
+      const row = (await within(table).findByText(C.sites.allSites)).closest("tr")!;
+      return within(row).getAllByRole("cell")[4].textContent;
+    };
+    const before = renderDashboard("sites");
+    expect(await total()).toBe("—");
+    before.unmount();
+    renderDashboard("sites");
+    sg1();
+    expect(await total()).toBe("97%");
   });
 
   it("has no Listing type filter, and a type left in the URL never narrows it", async () => {

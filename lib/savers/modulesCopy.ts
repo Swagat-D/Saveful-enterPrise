@@ -40,6 +40,8 @@ export const D07 = {
   sitesOf: (on: number, total: number) => `${on} of ${total} sites`,
   perSite: (price: string) => `${price} per site`,
   perSiteWithMfc: (price: string, both: string) => `${price} per site, ${both} with MFC`,
+  /** Under Saveful Savers when the organisation has a rate of its own (SG1). */
+  commissionAgreed: (pct: string) => `${pct} commission agreed`,
   /** Under the fee when the API sends the sites-only subtotal (SG1). */
   feeSplit: (sites: string, sellMore: string) => `${sites} sites + ${sellMore} Sell More`,
   sellMoreTitle: "Sell More",
@@ -54,6 +56,8 @@ export const D07_DRAFT = {
   link: "Modules",
   off: "Off",
   priceNotSet: "Price not set",
+  /** Under Saveful Savers when no rate of its own was agreed. */
+  commissionMarket: (pct: string) => `${pct} commission`,
   feesFrom: (date: string) => `fees from ${date}`,
   inclSellMore: (fee: string) => `includes ${fee} Sell More`,
   unsaved: "You have unsaved changes. The monthly fee is recalculated when you save.",
@@ -110,6 +114,8 @@ export const D06 = {
   lineMfc: (n: number, price: string) => `${n} ${n === 1 ? "site" : "sites"} Make Food Count only × ${price}`,
   lineConnect: (n: number, price: string) => `${n} ${n === 1 ? "site" : "sites"} Saveful Connect only × ${price}`,
   lineSavers: (n: number) => `Savers at ${n} ${n === 1 ? "site" : "sites"}`,
+  /** "18 % (market rate 20%)" */
+  marketRate: (pct: string) => `(market rate ${pct})`,
   ofSales: (pct: string) => `${pct} of sales`,
   sellMoreTitle: "Sell More",
   sellMoreAgreed: (fee: string, credited: boolean, commission: string, onboarding: string) =>

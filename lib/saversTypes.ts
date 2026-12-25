@@ -692,6 +692,10 @@ export type InsightsOverviewFigures = {
   repeatPct: number;
   netEarningsMinor: number;
   donatedKg: number;
+  /** SG1: orders whose outcome is in the period. An older server leaves these three out. */
+  collectedPct?: number;
+  noShowOrders?: number;
+  cancelledOrders?: number;
 };
 export type InsightsOverview = InsightsOverviewFigures & { prior?: InsightsOverviewFigures };
 
@@ -714,7 +718,17 @@ export type InsightsTypeFigures = {
 };
 export type InsightsTypes = { bags: InsightsTypeFigures; items: InsightsTypeFigures };
 
-export type TopSellers = { rows: { rank: number; name: string; sold: number; salesMinor: number; soldPct: number }[] };
+/** D01 sales by week (SG1): every week of the period, oldest first; `week` is its Monday. */
+export type InsightsWeeks = { rows: { week: LocalDate; salesMinor: number; sold: number; listed: number }[] };
+/** D01 sell-through by category (SG1), best first. */
+export type InsightsCategories = {
+  rows: { categoryKey: CategoryKey; listed: number; sold: number; soldPct: number; salesMinor: number }[];
+};
+
+/** `kind` on each row comes with SG1, as does asking for `kind=ALL`. */
+export type TopSellers = {
+  rows: { rank: number; name: string; kind?: ProductKind; sold: number; salesMinor: number; soldPct: number }[];
+};
 
 export type InsightsCustomerFigures = {
   uniqueBuyers: number;
@@ -747,11 +761,15 @@ export type PaymentRow = {
   shortRef: string;
   reference: string;
   siteName: string;
+  /** SG1: the site's own time zone. */
+  siteTimezone?: TimeZone | null;
   date: IsoDateTime;
   lines: OrderLineSummary[];
   grossMinor: number;
   feeMinor: number;
   commissionMinor: number;
+  /** SG1: the rate stored on this order. */
+  commissionBps?: number | null;
   adjustmentsMinor: number;
   netMinor: number;
   status: PaymentStatus;
@@ -823,6 +841,8 @@ export type InsightsSitesFigures = {
     sitesDonated: number;
     topSite: { name: string; salesMinor: number } | null;
     lowestSellThroughSite: { name: string; sellThroughPct: number } | null;
+    /** SG1: all shown sites together. */
+    collectedPct?: number;
   };
 };
 export type InsightsSites = InsightsSitesFigures & { prior?: InsightsSitesFigures };
@@ -853,6 +873,11 @@ export type ModulesSite = {
   offFrom?: Partial<Record<"MFC" | "CONNECT", IsoDateTime>>;
 };
 
+/** SG1: the organisation's Savers commission beside the market's own; `agreed` = it has a rate of its own. */
+export type SaversCommission = { rateBps: number; marketRateBps: number; agreed: boolean };
+/** SG1: sites with the same modules and price, multiplied by the API ("5 sites × $129 = $645"). */
+export type ModuleFeeLine = { priceKey: ModulePriceKey; sites: number; amountMinor: number; totalMinor: number };
+
 export type SaversModules = {
   billingModel: BillingModel;
   scope: "SINGLE" | "MULTI" | "ENTERPRISE";
@@ -872,8 +897,11 @@ export type SaversModules = {
   };
   prices: Record<ModulePriceKey | "SELL_MORE", number | null>;
   monthlyFeeMinor: number | null;
-  /** The sites' part of `monthlyFeeMinor`, without Sell More (svforb SG1, field name still open: read in `saversApi`). */
-  sitesMonthlyFeeMinor?: number | null;
+  /** SG1: the sites' part of `monthlyFeeMinor`, without Sell More. */
+  sitesTotalMinor?: number | null;
+  feeLines?: ModuleFeeLine[];
+  /** SG1: the rate from the 1st of next month, like the prices here. Null without a market. */
+  saversCommission?: SaversCommission | null;
   monthlyFeeFrom: LocalDate;
   complete: boolean;
   /** Under MODULES, after a paid module was switched on. */
@@ -1239,11 +1267,21 @@ export type AdminMarket = {
   /** Null while the market has no settings version yet (list row `currentVersionId: null`). */
   current: MarketSettingVersion | null;
   scheduled: MarketSettingVersion[];
-  preview: MarketPreview;
+  /** Null while `current` is null. */
+  preview: MarketPreview | null;
 };
 /** Omitted settings keep the value in effect then; `effectiveFrom` = local date ≥ tomorrow in the market timezone. */
 export type MarketSettingsRequest = Partial<MarketSettings> &
   AdminReason & { effectiveFrom: LocalDate; status?: string };
+/** SG1 (D05 "Add market"): two capital letters, three capital letters, an IANA time zone. It starts in `DRAFT`. */
+export type AddSaversMarketRequest = AdminReason & {
+  code: string;
+  name: string;
+  currency: CurrencyCode;
+  taxName: string;
+  taxRateBps: number;
+  timezone: TimeZone;
+};
 export type MarketSettingsResponse = { version: MarketSettingVersion; status: string; preview: MarketPreview };
 export type MarketHistoryRow = {
   versionId: number;
@@ -1277,6 +1315,8 @@ export type OrgPriceItem = {
 };
 export type OrgPrices = {
   scope: SaversModules["scope"];
+  /** SG1: the rate in effect now. Null without a market. */
+  saversCommission?: SaversCommission | null;
   timezone: TimeZone;
   defaults: Partial<Record<PriceKey, number | null>>;
   current: {
@@ -1301,6 +1341,9 @@ export type MonthlyFeeLines = {
   pricesAsOf: LocalDate | IsoDateTime;
   sites: ModulesSite[];
   sellMore: SaversModules["sellMore"];
+  /** SG1 */
+  feeLines?: ModuleFeeLine[];
+  sitesTotalMinor?: number | null;
   totalMinor: number | null;
   complete: boolean;
 };

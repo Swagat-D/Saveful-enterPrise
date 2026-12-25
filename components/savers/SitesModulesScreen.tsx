@@ -42,7 +42,7 @@ import { D07, D07_DRAFT, MODULES_TABLE, S16 } from "@/lib/savers/modulesCopy";
 import { getModules, updateModules } from "@/lib/saversApi";
 import { downloadSaversExcel } from "@/lib/saversExcel";
 import { SAVERS_ENABLED } from "@/lib/saversFlag";
-import { formatInZone, formatLocalDate, formatMoneyShort } from "@/lib/saversFormat";
+import { formatInZone, formatLocalDate, formatMoneyShort, percent } from "@/lib/saversFormat";
 import type { ModulesSite, SaversModules } from "@/lib/saversTypes";
 import { SELL_MORE_ENABLED } from "@/lib/sellMoreFlag";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
@@ -312,12 +312,13 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
   const sellMoreFee =
     data.sellMore.enabled && data.sellMore.monthlyFeeMinor ? formatMoneyShort(data.sellMore.monthlyFeeMinor, data.currency) : null;
   // "$882 sites + $99 Sell More" needs the API's sites-only subtotal; it is never worked out here.
-  const split = sellMoreFee && data.sitesMonthlyFeeMinor != null;
+  const split = sellMoreFee && data.sitesTotalMinor != null;
   const feeSub = split
-    ? D07.feeSplit(formatMoneyShort(data.sitesMonthlyFeeMinor ?? 0, data.currency), sellMoreFee)
+    ? D07.feeSplit(formatMoneyShort(data.sitesTotalMinor ?? 0, data.currency), sellMoreFee)
     : [D07_DRAFT.feesFrom(formatLocalDate(data.monthlyFeeFrom)), sellMoreFee ? D07_DRAFT.inclSellMore(sellMoreFee) : null]
         .filter(Boolean)
         .join(" · ");
+  const commission = data.saversCommission;
   const price = (minor: number | null) => feeText(minor, data.currency);
   return (
     <div className={cn("grid grid-cols-1 gap-2.5 sm:grid-cols-2", SHOW_SAVERS ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
@@ -332,6 +333,11 @@ function SummaryCards({ data, draft }: { data: SaversModules; draft: ModulesDraf
         <SummaryCard
           label={D07.saversCard}
           value={D07.sitesOf(countOn(data, draft, "SAVERS"), total)}
+          sub={
+            commission
+              ? (commission.agreed ? D07.commissionAgreed : D07_DRAFT.commissionMarket)(percent(commission.rateBps / 100))
+              : undefined
+          }
           tint="bg-savers-blue-tint text-savers-blue"
           icon="bag"
         />

@@ -1,22 +1,36 @@
 "use client";
 
 /**
- * D01 Overview (PF1). Figures from PB1/S12: overview (+prior for the delta), outcomes, sales activity (by day),
- * types (bags vs items), top sellers and needs attention. Not shown (no svforb field, asked of Basir): the
- * "Collected %" card, weekly sales and per-category sell-through.
+ * D01 Overview (PF1). Figures from PB1/S12: overview (+prior for the delta), outcomes, top sellers and needs
+ * attention; from SG1: the Collected card, sales by week and sell-through by category. A server from before SG1 has
+ * no weekly or per-category route (404), so those two panels then show sales activity (by day) and types (bags vs
+ * items), and the Collected card is left out.
  */
 import { useCallback } from "react";
 import Link from "next/link";
 import {
+  getInsightsCategories,
   getInsightsOutcomes,
   getInsightsOverview,
   getInsightsTypes,
+  getInsightsWeeks,
   getNeedsAttention,
   getSalesActivity,
 } from "@/lib/saversApi";
-import type { InsightsNeedsAttention, InsightsQuery } from "@/lib/saversTypes";
+import type {
+  InsightsCategories,
+  InsightsNeedsAttention,
+  InsightsQuery,
+  InsightsTypes,
+  InsightsWeeks,
+  SalesActivity,
+  SaversTaxonomy,
+} from "@/lib/saversTypes";
+import { chartMoney } from "@/lib/savers/dashboard";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
-import { formatMoneyShort, percent } from "@/lib/saversFormat";
+import { getSaversError } from "@/lib/savers/errors";
+import { categoryLabel } from "@/lib/savers/taxonomy";
+import { formatLocalDate, formatMoneyShort, percent } from "@/lib/saversFormat";
 import { SaversLoading } from "@/components/savers/ui";
 import { ColumnChart, DashIcon, DashSection, INK, LINE, MUTED, SectionLink, card } from "@/components/savers/dashboard/kit";
 import {
@@ -50,6 +64,34 @@ const WEEKDAY_LABEL: Record<string, string> = {
   SUN: "Sun",
 };
 
+/** Up to this many weeks the chart writes whole amounts ("$2,080"), as D01 does; more columns get "$2.1k". */
+const WHOLE_AMOUNT_WEEKS = 6;
+
+type SalesPanel = { by: "WEEK"; rows: InsightsWeeks["rows"] } | { by: "DAY"; activity: SalesActivity };
+type SellThroughPanel = { by: "CATEGORY"; rows: InsightsCategories["rows"] } | { by: "TYPE"; types: InsightsTypes };
+
+/** The SG1 route, or what the panel showed before it where the server doesn't have the route yet. */
+async function newerOr<T, F>(newer: () => Promise<T>, older: () => Promise<F>): Promise<T | F> {
+  try {
+    return await newer();
+  } catch (err) {
+    if (getSaversError(err).kind !== "unavailable") throw err;
+    return older();
+  }
+}
+
+const loadSales = (query: InsightsQuery) =>
+  newerOr<SalesPanel, SalesPanel>(
+    async () => ({ by: "WEEK", rows: (await getInsightsWeeks(query)).rows }),
+    async () => ({ by: "DAY", activity: await getSalesActivity({ ...query, view: "DAY" }) }),
+  );
+
+const loadSellThrough = (query: InsightsQuery) =>
+  newerOr<SellThroughPanel, SellThroughPanel>(
+    async () => ({ by: "CATEGORY", rows: (await getInsightsCategories(query)).rows }),
+    async () => ({ by: "TYPE", types: await getInsightsTypes(query) }),
+  );
+
 export type OverviewLinks = {
   /** Dashboard tab with optional query, e.g. ("payments", { status: "FAILED" }). */
   tab: (slug: string, extra?: Record<string, string>) => string;
@@ -63,12 +105,15 @@ export function OverviewTab({
   queryKey,
   currency,
   days,
+  taxonomy,
   links,
 }: {
   query: InsightsQuery;
   queryKey: string;
   currency: string;
   days: number;
+  /** Category names; until it has loaded, the API's keys are shown. */
+  taxonomy: SaversTaxonomy | null;
   links: OverviewLinks;
 }) {
   const copy = DASHBOARD_COPY.overview;
@@ -77,11 +122,8 @@ export function OverviewTab({
     useCallback(() => getInsightsOverview({ ...query, prior: true }), [query]),
   );
   const outcomes = useDashboardData(queryKey, useCallback(() => getInsightsOutcomes(query), [query]));
-  const activity = useDashboardData(
-    queryKey,
-    useCallback(() => getSalesActivity({ ...query, view: "DAY" }), [query]),
-  );
-  const types = useDashboardData(queryKey, useCallback(() => getInsightsTypes(query), [query]));
+  const sales = useDashboardData(queryKey, useCallback(() => loadSales(query), [query]));
+  const sellThrough = useDashboardData(queryKey, useCallback(() => loadSellThrough(query), [query]));
   // Needs attention is "as of now": the period is ignored by svforb, the other filters apply.
   const attention = useDashboardData(queryKey, useCallback(() => getNeedsAttention(query), [query]));
 
@@ -116,6 +158,16 @@ export function OverviewTab({
           value={count(o.soldUnits)}
           sub={copy.unitsSoldSub(percent(o.sellThroughPct), count(o.listedUnits))}
         />
+        {o.collectedPct == null ? null : (
+          <KpiCard
+            icon="check"
+            tone="green"
+            label={copy.collected}
+            // 0% with nobody missing = no order has been due yet, not a bad result.
+            value={o.collectedPct === 0 && !o.noShowOrders ? "—" : percent(o.collectedPct)}
+            sub={copy.collectedSub(o.noShowOrders ?? 0, count(o.noShowOrders ?? 0), count(o.cancelledOrders ?? 0))}
+          />
+        )}
         <KpiCard icon="users" label={copy.uniqueBuyers} value={count(o.uniqueBuyers)} sub={copy.repeatSub(percent(o.repeatPct))} />
         <KpiCard
           icon="heart"
@@ -130,12 +182,14 @@ export function OverviewTab({
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 xl:grid-cols-3">
         <DashSection
           className="lg:col-span-2 xl:col-span-1"
-          title={copy.soldByDay}
+          title={sales.data?.by === "DAY" ? copy.soldByDay : copy.salesByWeek}
           action={<SectionLink href={links.tab("listing-sales")}>{copy.insightsLink}</SectionLink>}
         >
-          <Panel state={activity}>
+          <Panel state={sales}>
             {(data) =>
-              data.listed === 0 ? (
+              data.by === "WEEK" ? (
+                <SalesByWeek rows={data.rows} currency={currency} />
+              ) : data.activity.listed === 0 ? (
                 <EmptyState>{saversCopy.insights.noBest}</EmptyState>
               ) : (
                 <ColumnChart
@@ -144,7 +198,7 @@ export function OverviewTab({
                   height={143}
                   barHeight={105}
                   highlight="last"
-                  columns={data.rows.map((row) => ({
+                  columns={data.activity.rows.map((row) => ({
                     key: row.key,
                     label: WEEKDAY_LABEL[row.key] ?? row.key,
                     text: count(row.sold),
@@ -183,14 +237,26 @@ export function OverviewTab({
           </Panel>
         </DashSection>
 
-        <DashSection title={copy.sellThroughByType}>
-          <Panel state={types}>
-            {(data) => (
-              <BarList>
-                <BarRow size="compact" label={copy.bags} value={percent(data.bags.soldPct)} share={data.bags.soldPct / 100} />
-                <BarRow size="compact" label={copy.items} value={percent(data.items.soldPct)} share={data.items.soldPct / 100} />
-              </BarList>
-            )}
+        <DashSection title={sellThrough.data?.by === "TYPE" ? copy.sellThroughByType : copy.sellThroughByCategory}>
+          <Panel state={sellThrough}>
+            {(data) => {
+              const bars =
+                data.by === "CATEGORY"
+                  ? data.rows.map((row) => ({ key: row.categoryKey, label: categoryLabel(row.categoryKey, taxonomy), pct: row.soldPct }))
+                  : [
+                      { key: "BAG", label: copy.bags, pct: data.types.bags.soldPct },
+                      { key: "ITEM", label: copy.items, pct: data.types.items.soldPct },
+                    ];
+              return bars.length === 0 ? (
+                <EmptyState>{saversCopy.insights.noBest}</EmptyState>
+              ) : (
+                <BarList>
+                  {bars.map((bar) => (
+                    <BarRow key={bar.key} size="compact" label={bar.label} value={percent(bar.pct)} share={bar.pct / 100} />
+                  ))}
+                </BarList>
+              );
+            }}
           </Panel>
         </DashSection>
       </div>
@@ -212,6 +278,32 @@ export function OverviewTab({
         </DashSection>
       </div>
     </div>
+  );
+}
+
+/** D01 "Sales by week": one column per week with its Monday, the latest one dark. */
+function SalesByWeek({ rows, currency }: { rows: InsightsWeeks["rows"]; currency: string }) {
+  const copy = DASHBOARD_COPY.overview;
+  if (rows.every((row) => row.listed === 0 && row.sold === 0)) return <EmptyState>{saversCopy.insights.noBest}</EmptyState>;
+  const largest = Math.max(...rows.map((row) => row.salesMinor), 0);
+  return (
+    <ColumnChart
+      testId="sales-by-week-chart"
+      label={copy.salesByWeek}
+      height={143}
+      barHeight={105}
+      highlight="last"
+      columns={rows.map((row) => {
+        const amount = formatMoneyShort(row.salesMinor, currency);
+        return {
+          key: row.week,
+          label: formatLocalDate(row.week, false),
+          text: rows.length > WHOLE_AMOUNT_WEEKS ? chartMoney(row.salesMinor, currency, largest) : amount,
+          value: row.salesMinor,
+          title: `${formatLocalDate(row.week)}: ${amount}`,
+        };
+      })}
+    />
   );
 }
 

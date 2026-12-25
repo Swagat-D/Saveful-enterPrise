@@ -1,15 +1,35 @@
 "use client";
 
-/** Top sellers (D01), on Overview and Listings: bags and items in one table, each marked with its type. */
+/**
+ * Top sellers (D01), on Overview and Listings: bags and items in one table, each marked with its type. "Bags & items"
+ * is one request (`kind=ALL`, SG1); a server from before SG1 is asked once per kind instead.
+ */
 import { useCallback } from "react";
+import { getSaversError } from "@/lib/savers/errors";
 import { getTopSellers } from "@/lib/saversApi";
 import type { InsightsQuery } from "@/lib/saversTypes";
-import { mergeTopSellers, topSellerKinds, topSellersQuery } from "@/lib/savers/dashboard";
+import { mergeTopSellers, rowsWithKind, topSellerKinds, topSellersQuery, type TopSellerRow } from "@/lib/savers/dashboard";
 import { DASHBOARD_COPY } from "@/lib/savers/dashboardCopy";
 import { saversCopy } from "@/lib/savers/copy";
 import { formatMoneyShort, percent } from "@/lib/saversFormat";
 import { DashCell, DashSection, DashTable, KindPill, SectionLink } from "@/components/savers/dashboard/kit";
 import { EmptyState, Panel, count, useDashboardData } from "@/components/savers/dashboard/shared";
+
+async function loadTopSellers(query: InsightsQuery): Promise<TopSellerRow[]> {
+  const kinds = topSellerKinds(query.kind);
+  if (kinds.length > 1) {
+    try {
+      const marked = rowsWithKind((await getTopSellers({ ...query, kind: "ALL" })).rows);
+      if (marked) return marked;
+    } catch (err) {
+      // 400 = a server that doesn't know `ALL`. Anything else is a real failure.
+      if (getSaversError(err).status !== 400) throw err;
+    }
+  }
+  return mergeTopSellers(
+    await Promise.all(kinds.map(async (kind) => ({ kind, rows: (await getTopSellers(topSellersQuery(query, kind))).rows }))),
+  );
+}
 
 export function TopSellersSection({
   query,
@@ -26,18 +46,7 @@ export function TopSellersSection({
   viewHref?: string;
 }) {
   const copy = DASHBOARD_COPY.overview;
-  const top = useDashboardData(
-    queryKey,
-    useCallback(
-      async () =>
-        mergeTopSellers(
-          await Promise.all(
-            topSellerKinds(query.kind).map(async (kind) => ({ kind, rows: (await getTopSellers(topSellersQuery(query, kind))).rows })),
-          ),
-        ),
-      [query],
-    ),
-  );
+  const top = useDashboardData(queryKey, useCallback(() => loadTopSellers(query), [query]));
   return (
     <DashSection title={copy.topSellers} action={viewHref ? <SectionLink href={viewHref}>{copy.view}</SectionLink> : undefined}>
       <Panel state={top}>

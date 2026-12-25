@@ -16,7 +16,7 @@ state, keyboard use, and no broken layout at tablet width.
 | PM3 | Seller reporting | D08 | SM11 | built, not tested |
 | PM4 | Saveful admin | D09, D11 | SM11 | built, not tested |
 | PM6 | QA and release | all | SM12 | ☐ |
-| SG3 | Finish the open Savers items | D01–D07 | SG1 | ☐ |
+| SG3 | Finish the open Savers items | D01–D07 | SG1 | built, not tested |
 
 ---
 

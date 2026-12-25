@@ -239,7 +239,10 @@ export const MARKET_STATES: Record<string, string[]> = {
   AU: ["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA"],
 };
 
-/** The API answers one kind per call and `kind=BAG` when none is sent, so "Bags & items" needs both calls. */
+/**
+ * An API from before SG1 answers one kind per call (`kind=BAG` when none is sent), so "Bags & items" needs both calls
+ * there. Since SG1 it answers `kind=ALL` with the kind on each row.
+ */
 export type TopSellerKind = "BAG" | "ITEM";
 export const topSellerKinds = (kind: InsightsKind | undefined): TopSellerKind[] =>
   kind === "BAG" || kind === "ITEM" ? [kind] : ["BAG", "ITEM"];
@@ -250,6 +253,12 @@ export function topSellersQuery(query: InsightsQuery, kind: TopSellerKind): Omit
 }
 
 export type TopSellerRow = TopSellers["rows"][number] & { kind: TopSellerKind };
+
+/** The rows of a `kind=ALL` answer, or null when they don't say their kind (an API from before SG1). */
+export function rowsWithKind(rows: TopSellers["rows"]): TopSellerRow[] | null {
+  const marked = rows.filter((row): row is TopSellerRow => row.kind === "BAG" || row.kind === "ITEM");
+  return marked.length > 0 && marked.length === rows.length ? marked : null;
+}
 
 /**
  * The answers as one list, each row marked with the kind it was asked for, in the API's own order (sold, then sales).

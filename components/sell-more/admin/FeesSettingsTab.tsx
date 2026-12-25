@@ -7,6 +7,7 @@
 import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Plus, Save, X } from "lucide-react";
+import { isKnownTimeZone } from "@/components/savers/admin/marketKit";
 import { deskBox, deskInput, deskLabel, deskSuffix } from "@/components/savers/deskKit";
 import { DashCell, DashTable, INK, LINE, MUTED, SectionLink } from "@/components/savers/dashboard/kit";
 import { AdminPage, useAdminQuery, WriteError } from "@/components/sell-more/admin/adminKit";
@@ -748,15 +749,6 @@ function HistoryRow({ market, row }: { market: SellMoreMarket; row: SettingsChan
 
 // ─── Add a market ──────────────────────────────────────────────────────────────────────────────────
 
-const knownZone = (zone: string) => {
-  try {
-    new Intl.DateTimeFormat("en-AU", { timeZone: zone });
-    return zone.includes("/");
-  } catch {
-    return false;
-  }
-};
-
 function AddMarket({ taken, onAdded, onClose }: { taken: string[]; onAdded: (market: SellMoreMarket) => void; onClose: () => void }) {
   const draft = useDraft("market-new", { code: "", name: "", currency: "", taxName: "", taxRate: "", timezone: "", reason: "" });
   const form = draft.value;
@@ -774,7 +766,7 @@ function AddMarket({ taken, onAdded, onClose }: { taken: string[]; onAdded: (mar
     currency: /^[A-Z]{3}$/.test(currency) ? null : T.currencyInvalid,
     taxName: taxName.length < 2 || taxName.length > 10 ? T.taxNameInvalid : null,
     taxRate: taxRateBps === null ? T.percent : null,
-    timezone: knownZone(timezone) ? null : T.timezoneInvalid,
+    timezone: isKnownTimeZone(timezone) ? null : T.timezoneInvalid,
     reason: isReason(form.reason) ? null : sellMoreCopy.admin.decide.reasonNeeded,
   };
   const need = (field: keyof typeof errors) => (tried ? errors[field] : null);

@@ -4,8 +4,10 @@
  * PF4 Commercial settings (D05): markets table, market editor (commission %, donation toggle, donated share,
  * recipient, applies from, reason), the $10 example line from the API `preview`, and change history linking to the
  * Platform Audit Log. Text is verbatim from D05; amounts are API values (no money maths here).
+ * SG1: "Add market" makes a draft market. It has no settings yet, so its first save sends every setting: the ones
+ * edited here, and the rest copied from a market that has them (listed, so the admin sees what is saved).
  */
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   DeskButton,
@@ -19,12 +21,15 @@ import {
   deskSuffix,
   deskTd,
 } from "@/components/savers/deskKit";
-import { SaversError, SaversLoading, SaversNotice, useFlash, useLoadEffect } from "@/components/savers/ui";
+import { Field, SaversError, SaversLoading, SaversNotice, inputClass, useFlash, useLoadEffect } from "@/components/savers/ui";
 import { ADMIN_COMMERCIAL as X, D05 } from "@/components/savers/admin/copy";
 import {
+  allSettings,
   changedSettings,
+  copiedSettings,
   describeChanges,
   isConfigured,
+  isKnownTimeZone,
   minEffectiveDate,
   settingsInEffectOn,
   statusLabel,
@@ -35,15 +40,17 @@ import {
 import {
   EmptyRow,
   REASON_MAX,
+  ReasonDialog,
   adminDate,
   adminErrorMessage,
   bpsToPercentText,
   isReasonValid,
   parsePercentToBps,
 } from "@/components/savers/admin/shared";
-import { getMarket, getMarketHistory, saveMarketSettings } from "@/lib/saversApi";
+import { getSaversError } from "@/lib/savers/errors";
+import { addSaversMarket, getMarket, getMarketHistory, saveMarketSettings } from "@/lib/saversApi";
 import { formatLocalDate, formatMoney, localDateInZone, percent } from "@/lib/saversFormat";
-import type { AdminMarket, MarketHistoryRow, MarketPreview, MarketSettings } from "@/lib/saversTypes";
+import type { AdminMarket, MarketHistoryRow, MarketPreview, MarketSettings, MarketSettingVersion } from "@/lib/saversTypes";
 import { cn } from "@/lib/utils";
 
 /** D05 "A $10.00 Saver Bag at these rates" + example line, from the API preview. */
@@ -67,21 +74,27 @@ export function ExampleLine({ preview, currency }: { preview: MarketPreview; cur
 }
 
 export function CommercialSettingsTab() {
-  const { entries, error, reload, replaceMarket } = useMarkets();
+  const { entries, error, reload, replaceMarket, insertMarket } = useMarkets();
   const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  /** Kept while the page is open, so closing the dialog loses nothing. */
+  const [newMarket, setNewMarket] = useState<NewMarket>(EMPTY_MARKET);
   const [saves, setSaves] = useState(0);
   const [flash, setFlash] = useFlash();
 
   if (error) return <SaversError message={adminErrorMessage(error)} onRetry={reload} />;
   if (!entries) return <SaversLoading rows={4} />;
 
+  const configured = entries.flatMap(({ market }) => (isConfigured(market) ? [market] : []));
+  // A market without settings can be edited once there is something to copy its first settings from.
+  const canEdit = (market: AdminMarket | null): market is AdminMarket =>
+    market !== null && (isConfigured(market) || market.scheduled.length > 0 || configured.length > 0);
   const selected =
-    entries.find((entry) => entry.row.code === picked && isConfigured(entry.market)) ??
+    entries.find((entry) => entry.row.code === picked && canEdit(entry.market)) ??
     entries.find((entry) => isConfigured(entry.market) && entry.row.status === "LIVE") ??
     entries.find((entry) => isConfigured(entry.market)) ??
     null;
-  // A market without a settings version yet (current: null) is listed but has nothing to edit.
-  const selectedMarket = selected && isConfigured(selected.market) ? selected.market : null;
+  const selectedMarket = selected && canEdit(selected.market) ? selected.market : null;
 
   return (
     <div className="space-y-3">
@@ -108,7 +121,7 @@ export function CommercialSettingsTab() {
                   return (
                     <tr key={row.code} className={cn(active && "bg-[#F7F5F0]")}>
                       <td className={cn(deskTd(), "break-words font-saveful-semibold text-saveful-green")}>
-                        {isConfigured(market) ? (
+                        {canEdit(market) ? (
                           <button
                             type="button"
                             onClick={() => setPicked(row.code)}
@@ -140,12 +153,16 @@ export function CommercialSettingsTab() {
                 })
               )}
             </DeskTable>
+            <DeskButton variant="secondary" icon="plus" className="mt-2.5" onClick={() => setAdding(true)}>
+              {D05.addMarket}
+            </DeskButton>
           </div>
         </DeskSection>
         {selectedMarket ? (
           <MarketEditor
-            key={`${selectedMarket.code}-${selectedMarket.current.versionId}`}
+            key={`${selectedMarket.code}-${selectedMarket.current?.versionId ?? "new"}`}
             market={selectedMarket}
+            sources={configured}
             onSaved={(market, message) => {
               replaceMarket(market);
               setSaves((n) => n + 1);
@@ -155,7 +172,122 @@ export function CommercialSettingsTab() {
         ) : null}
       </div>
       <ChangeHistory key={saves} entries={entries} />
+      {adding ? (
+        <AddMarketDialog
+          draft={newMarket}
+          onChange={(patch) => setNewMarket((current) => ({ ...current, ...patch }))}
+          taken={entries.map((entry) => entry.row.code)}
+          onRefused={reload}
+          onAdded={(market) => {
+            insertMarket(market);
+            setPicked(market.code);
+            setNewMarket(EMPTY_MARKET);
+            setAdding(false);
+            setFlash(X.added(market.name));
+          }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
     </div>
+  );
+}
+
+type NewMarket = { code: string; name: string; currency: string; timezone: string; taxName: string; taxRate: string; reason: string };
+const EMPTY_MARKET: NewMarket = { code: "", name: "", currency: "", timezone: "", taxName: "", taxRate: "", reason: "" };
+
+/** `POST /admin/savers/markets` (SG1). A field's own message shows once something is typed in it. */
+function AddMarketDialog({
+  draft,
+  onChange,
+  taken,
+  onRefused,
+  onAdded,
+  onClose,
+}: {
+  draft: NewMarket;
+  onChange: (patch: Partial<NewMarket>) => void;
+  taken: string[];
+  /** The server said no: the list may be out of date. */
+  onRefused: () => void;
+  onAdded: (market: AdminMarket) => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const code = draft.code.trim().toUpperCase();
+  const name = draft.name.trim();
+  const currency = draft.currency.trim().toUpperCase();
+  const timezone = draft.timezone.trim();
+  const taxName = draft.taxName.trim();
+  const taxRateBps = parsePercentToBps(draft.taxRate);
+  const errors = {
+    code: !/^[A-Z]{2}$/.test(code) ? X.codeInvalid : taken.includes(code) ? X.codeTaken : null,
+    name: name.length < 2 || name.length > 60 ? X.nameInvalid : null,
+    currency: /^[A-Z]{3}$/.test(currency) ? null : X.currencyInvalid,
+    timezone: isKnownTimeZone(timezone) ? null : X.timezoneInvalid,
+    taxName: taxName.length < 2 || taxName.length > 10 ? X.taxNameInvalid : null,
+    taxRate: taxRateBps === null ? X.invalidPercent : null,
+  };
+  const valid = Object.values(errors).every((message) => message === null);
+
+  const add = async () => {
+    if (!valid || taxRateBps === null || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onAdded(await addSaversMarket({ code, name, currency, taxName, taxRateBps, timezone, reason: draft.reason.trim() }));
+    } catch (err) {
+      const e = getSaversError(err);
+      if (e.kind === "unavailable" || e.status === 405) setError(X.addUnavailable);
+      else if (e.status === 400 && !e.code) {
+        setError(X.addRefused);
+        onRefused();
+      } else setError(adminErrorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  const field = (key: keyof typeof errors, label: string, hint: string | undefined, maxLength: number) => {
+    const message = draft[key].trim() ? errors[key] : null;
+    return (
+      <Field label={label} required htmlFor={`${id}-${key}`} hint={hint} error={message}>
+        <input
+          id={`${id}-${key}`}
+          className={inputClass}
+          autoComplete="off"
+          inputMode={key === "taxRate" ? "decimal" : undefined}
+          maxLength={maxLength}
+          value={draft[key]}
+          aria-invalid={message !== null}
+          onChange={(event) => onChange({ [key]: event.target.value } as Partial<NewMarket>)}
+        />
+      </Field>
+    );
+  };
+
+  return (
+    <ReasonDialog
+      title={X.addTitle}
+      body={X.addBody}
+      submitLabel={D05.addMarket}
+      reason={draft.reason}
+      onReason={(reason) => onChange({ reason })}
+      canSubmit={valid}
+      busy={busy}
+      error={error}
+      onSubmit={() => void add()}
+      onClose={onClose}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("code", X.code, X.codeHint, 2)}
+        {field("name", X.name, undefined, 60)}
+        {field("currency", X.currency, X.currencyHint, 3)}
+        {field("timezone", X.timezone, X.timezoneHint, 64)}
+        {field("taxName", X.taxName, X.taxNameHint, 10)}
+        {field("taxRate", X.taxRate, undefined, 6)}
+      </div>
+    </ReasonDialog>
   );
 }
 
@@ -176,20 +308,32 @@ type ExampleRates = Pick<MarketSettings, "commissionBps" | "donationEnabled" | "
 
 function MarketEditor({
   market,
+  sources,
   onSaved,
 }: {
-  market: ConfiguredMarket;
+  market: AdminMarket;
+  /** Markets whose settings a new market can start from. */
+  sources: ConfiguredMarket[];
   onSaved: (market: AdminMarket, message: string) => void;
 }) {
   const [edits, setEdits] = useState<Edits>({});
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [reason, setReason] = useState("");
+  const [sourceCode, setSourceCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The preview returned by the last save, with the rates it was worked out for. */
   const [saved, setSaved] = useState<{ preview: MarketPreview; rates: ExampleRates } | null>(null);
 
-  const base = settingsInEffectOn(market, effectiveFrom);
+  const inEffect = settingsInEffectOn(market, effectiveFrom);
+  const planned: MarketSettingVersion | undefined = market.scheduled[0];
+  const source =
+    sources.find((item) => item.code === sourceCode) ?? sources.find((item) => item.status === "LIVE") ?? sources[0];
+  // The first settings of a market start from its own planned ones, else from another market's.
+  const base = inEffect ?? planned ?? source?.current;
+  // The caller opens the editor only when there is something to start from.
+  if (!base) return null;
+  const first = inEffect === null;
   const donationEnabled = edits.donationEnabled ?? base.donationEnabled;
   const commission = edits.commission ?? bpsToPercentText(base.commissionBps);
   const share = edits.share ?? bpsToPercentText(base.donationShareBps);
@@ -202,19 +346,16 @@ function MarketEditor({
   const recipientName = recipient.trim() || null;
   const recipientMissing = donationEnabled && !recipientName;
   const valid = commissionBps !== null && shareBps !== null && !recipientMissing;
-  const patch = valid
-    ? changedSettings(base, {
-        commissionBps,
-        donationEnabled,
-        donationShareBps: shareBps,
-        donationRecipientName: recipientName,
-      })
-    : {};
+  const typed = valid
+    ? { commissionBps, donationEnabled, donationShareBps: shareBps, donationRecipientName: recipientName }
+    : null;
+  const patch: Partial<MarketSettings> = !typed ? {} : first ? { ...allSettings(base), ...typed } : changedSettings(base, typed);
   const dirty = Object.keys(patch).length > 0;
   const dateOk = Boolean(effectiveFrom) && effectiveFrom >= minDate;
   const ready = valid && dirty && dateOk && isReasonValid(reason) && !busy;
 
-  const exampleRates: ExampleRates = saved?.rates ?? market.current;
+  const example = saved?.preview ?? market.preview;
+  const exampleRates: ExampleRates = saved?.rates ?? market.current ?? base;
   const exampleDiffers =
     commissionBps !== exampleRates.commissionBps ||
     donationEnabled !== exampleRates.donationEnabled ||
@@ -309,9 +450,9 @@ function MarketEditor({
             label={D05.appliesFrom}
             error={effectiveFrom && !dateOk ? X.pickDate : null}
             note={
-              base === market.current
+              inEffect === null || inEffect === market.current
                 ? null
-                : X.includesScheduled(formatLocalDate(localDateInZone(new Date(base.effectiveFrom), market.timezone)))
+                : X.includesScheduled(formatLocalDate(localDateInZone(new Date(inEffect.effectiveFrom), market.timezone)))
             }
           >
             <input
@@ -331,9 +472,23 @@ function MarketEditor({
             onChange={(event) => setReason(event.target.value)}
           />
         </EditorField>
+        {first && (effectiveFrom || !planned) ? (
+          <FirstSettings
+            market={market}
+            from={planned ? X.plannedChange : source.name}
+            base={base}
+            sources={planned ? [] : sources}
+            sourceCode={planned ? "" : source.code}
+            onSource={setSourceCode}
+          />
+        ) : null}
         <div className="flex flex-col gap-1.5">
-          <ExampleLine preview={saved?.preview ?? market.preview} currency={market.currency} />
-          {exampleDiffers ? (
+          {example ? (
+            <ExampleLine preview={example} currency={market.currency} />
+          ) : (
+            <p className="font-saveful text-[11.5px] text-[#77727A]">{X.exampleAfterSave}</p>
+          )}
+          {example && exampleDiffers ? (
             <p className="font-saveful text-[11.5px] text-[#77727A]">{saved ? X.exampleIsSaved : X.exampleIsCurrent}</p>
           ) : null}
         </div>
@@ -353,6 +508,58 @@ function MarketEditor({
         </div>
       </form>
     </DeskSection>
+  );
+}
+
+/** What a market's first save sends besides the fields above: copied settings, listed in the market's own currency. */
+function FirstSettings({
+  market,
+  from,
+  base,
+  sources,
+  sourceCode,
+  onSource,
+}: {
+  market: AdminMarket;
+  from: string;
+  base: MarketSettingVersion;
+  sources: ConfiguredMarket[];
+  sourceCode: string;
+  onSource: (code: string) => void;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2 rounded-[9px] bg-[#F7F5F0] px-3 py-2.5" data-testid="d05-first-settings">
+      <h3 id={id} className="font-saveful-bold text-[12.5px] leading-[1.3] text-[#1D1B20]">
+        {X.firstTitle(market.name)}
+      </h3>
+      <p className="font-saveful text-[11.5px] leading-[1.4] text-[#5E5966]">{X.firstBody(from)}</p>
+      {sources.length > 1 ? (
+        <EditorField label={X.copyFrom}>
+          <select className={cn(deskInput, "cursor-pointer")} value={sourceCode} onChange={(event) => onSource(event.target.value)}>
+            {sources.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </EditorField>
+      ) : null}
+      <dl className="grid gap-x-4 gap-y-1 text-[11.5px] leading-[1.4] sm:grid-cols-2">
+        {copiedSettings(base, market.currency).map((setting) => (
+          <div
+            key={setting.key}
+            className={cn(
+              "flex min-w-0 justify-between gap-2",
+              (setting.key === "allergenLabels" || setting.key === "dateRules") && "sm:col-span-2",
+            )}
+          >
+            <dt className="shrink-0 font-saveful text-[#77727A] first-letter:uppercase">{setting.label}</dt>
+            <dd className="min-w-0 break-words text-right font-saveful-semibold text-[#1D1B20]">{setting.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

@@ -1,10 +1,10 @@
 /** PF4c: Commercial settings (D05) and Market settings (SPEC §3 groups), CONTRACT §E PB2 markets. */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CommercialSettingsTab } from "@/components/savers/admin/CommercialSettingsTab";
 import { MarketSettingsTab } from "@/components/savers/admin/MarketSettingsTab";
-import { ADMIN_COMMERCIAL, ADMIN_MARKET_SETTINGS as M, D05 } from "@/components/savers/admin/copy";
+import { ADMIN_COMMERCIAL, ADMIN_COMMON, ADMIN_MARKET_SETTINGS as M, D05 } from "@/components/savers/admin/copy";
 import { minEffectiveDate } from "@/components/savers/admin/marketKit";
 import type { AdminMarketRow, MarketHistory } from "@/lib/saversTypes";
 import { API, server } from "@/test/msw/server";
@@ -66,15 +66,41 @@ function notSetUpHandlers() {
 }
 
 describe("markets without settings (current: null)", () => {
-  it("D05 lists the market with no rates and no editor link, and still edits the live market", async () => {
+  it("D05 lists the market with no rates and opens on the live market", async () => {
     notSetUpHandlers();
     render(<CommercialSettingsTab />);
     const table = await screen.findByRole("table", { name: D05.markets });
     await within(table).findByRole("button", { name: ADMIN_COMMERCIAL.editMarket("Australia") });
     const india = within(table).getByText("India").closest("tr")!;
-    expect(within(india).queryByRole("button")).toBeNull();
     expect(within(india).getAllByText(D05.none).length).toBe(2);
     expect(await screen.findByTestId("d05-example")).toBeInTheDocument();
+  });
+
+  it("its first settings send every setting: those typed here, the rest copied from a market that has them", async () => {
+    notSetUpHandlers();
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.get(`${API}/admin/savers/markets/IN/history`, () => HttpResponse.json({ code: "IN", rows: [] })),
+      http.post(`${API}/admin/savers/markets/IN/settings`, async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(MARKET_SAVE, { status: 201 });
+      }),
+    );
+    render(<CommercialSettingsTab />);
+    fireEvent.click(await screen.findByRole("button", { name: ADMIN_COMMERCIAL.editMarket("India") }));
+    const copied = screen.getByTestId("d05-first-settings");
+    expect(copied).toHaveTextContent(ADMIN_COMMERCIAL.firstTitle("India"));
+    expect(copied).toHaveTextContent(ADMIN_COMMERCIAL.firstBody("Australia"));
+    expect(copied).toHaveTextContent(`${ADMIN_COMMERCIAL.setting.flagWindowDays}${MARKET.current.flagWindowDays}`);
+
+    fireEvent.change(screen.getByLabelText(new RegExp(D05.commission)), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText(new RegExp(D05.appliesFrom)), { target: { value: FUTURE } });
+    fireEvent.change(screen.getByLabelText(D05.reason), { target: { value: "Pilot launch" } });
+    fireEvent.click(screen.getByRole("button", { name: D05.save }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const { versionId, effectiveFrom, reason, createdAt, ...settings } = MARKET.current;
+    void [versionId, effectiveFrom, reason, createdAt];
+    expect(sent[0]).toEqual({ ...settings, commissionBps: 1500, effectiveFrom: FUTURE, reason: "Pilot launch" });
   });
 
   it("Market settings only offers markets that have settings", async () => {
@@ -82,6 +108,78 @@ describe("markets without settings (current: null)", () => {
     render(<MarketSettingsTab />);
     const select = (await screen.findByLabelText(M.market)) as HTMLSelectElement;
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Australia"]);
+  });
+});
+
+describe("D05 Add market", () => {
+  const NZ = { ...MARKET, code: "NZ", name: "New Zealand", currency: "NZD", timezone: "Pacific/Auckland", status: "DRAFT", current: null, scheduled: [], preview: null };
+  /** Every field but the reason is marked required with a star. */
+  const field = (d: HTMLElement, label: string) =>
+    within(d).getByLabelText(label === ADMIN_COMMON.reasonLabel ? label : `${label} *`);
+  const fill = (d: HTMLElement) => {
+    const put = (label: string, value: string) => fireEvent.change(field(d, label), { target: { value } });
+    put(ADMIN_COMMERCIAL.code, "nz");
+    put(ADMIN_COMMERCIAL.name, "New Zealand");
+    put(ADMIN_COMMERCIAL.currency, "nzd");
+    put(ADMIN_COMMERCIAL.timezone, "Pacific/Auckland");
+    put(ADMIN_COMMERCIAL.taxName, "GST");
+    put(ADMIN_COMMERCIAL.taxRate, "15");
+    put(ADMIN_COMMON.reasonLabel, "Pilot launch");
+  };
+  const open = async () => {
+    render(<CommercialSettingsTab />);
+    fireEvent.click(await screen.findByRole("button", { name: D05.addMarket }));
+    return screen.getByRole("dialog");
+  };
+
+  it("adds a draft market, then opens its first settings", async () => {
+    handlers();
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${API}/admin/savers/markets`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(NZ, { status: 201 });
+      }),
+    );
+    const d = await open();
+    const submit = within(d).getByRole("button", { name: D05.addMarket });
+    expect(submit).toBeDisabled();
+    fill(d);
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByText(ADMIN_COMMERCIAL.added("New Zealand"))).toBeInTheDocument();
+    expect(sent).toEqual([
+      { code: "NZ", name: "New Zealand", currency: "NZD", taxName: "GST", taxRateBps: 1500, timezone: "Pacific/Auckland", reason: "Pilot launch" },
+    ]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("d05-first-settings")).toHaveTextContent(ADMIN_COMMERCIAL.firstTitle("New Zealand"));
+    // No example before the first save: the API has none.
+    expect(screen.queryByTestId("d05-example")).toBeNull();
+    expect(screen.getByText(ADMIN_COMMERCIAL.exampleAfterSave)).toBeInTheDocument();
+  });
+
+  it("refuses a market already in the list and an unknown time zone, and keeps what was typed", async () => {
+    handlers();
+    let d = await open();
+    fill(d);
+    fireEvent.change(field(d, ADMIN_COMMERCIAL.code), { target: { value: "AU" } });
+    expect(within(d).getByText(ADMIN_COMMERCIAL.codeTaken)).toBeInTheDocument();
+    fireEvent.change(field(d, ADMIN_COMMERCIAL.timezone), { target: { value: "Pacific/Nowhere" } });
+    expect(within(d).getByText(ADMIN_COMMERCIAL.timezoneInvalid)).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: D05.addMarket })).toBeDisabled();
+    fireEvent.click(within(d).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: D05.addMarket }));
+    d = screen.getByRole("dialog");
+    expect(field(d, ADMIN_COMMERCIAL.name)).toHaveValue("New Zealand");
+  });
+
+  it("says so on a server that has no route for it yet", async () => {
+    handlers();
+    server.use(http.post(`${API}/admin/savers/markets`, () => HttpResponse.json({ statusCode: 404 }, { status: 404 })));
+    const d = await open();
+    fill(d);
+    fireEvent.click(within(d).getByRole("button", { name: D05.addMarket }));
+    expect(await within(d).findByText(ADMIN_COMMERCIAL.addUnavailable)).toBeInTheDocument();
   });
 });
 

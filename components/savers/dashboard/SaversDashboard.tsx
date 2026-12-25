@@ -135,7 +135,7 @@ export function SaversDashboard({ slug }: { slug?: string }) {
   else {
     switch (tab) {
       case "overview":
-        body = <OverviewTab query={query} queryKey={queryKey} currency={currency} days={days} links={links} />;
+        body = <OverviewTab query={query} queryKey={queryKey} currency={currency} days={days} taxonomy={taxonomy} links={links} />;
         break;
       case "payments":
         body = (

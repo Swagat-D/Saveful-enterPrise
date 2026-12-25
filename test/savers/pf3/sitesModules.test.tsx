@@ -49,6 +49,25 @@ describe("D07 Sites & modules", () => {
     expect(screen.getByText("6 on")).toBeInTheDocument();
   });
 
+  it("shows the agreed commission and the sites' own total (SG1)", async () => {
+    serve({ ...D07_MODULES, sitesTotalMinor: 88200, saversCommission: { rateBps: 1800, marketRateBps: 2000, agreed: true } });
+    render(<SitesModulesScreen />);
+    expect(await screen.findByTestId("d07-monthly-fee")).toHaveTextContent("$981");
+    expect(screen.getByText("$882 sites + $99 Sell More")).toBeInTheDocument();
+    expect(screen.getByText("18% commission agreed")).toBeInTheDocument();
+    const total = screen.getByText(MODULES_TABLE.allSites(8)).closest("tr")!;
+    expect(within(total).getByText("$882")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: D07.downloadExcel }));
+    expect(excel.download.mock.calls[0][1][0].rows.at(-1).at(-1)).toBe("$882");
+  });
+
+  it("doesn't call the market's rate an agreed one", async () => {
+    serve({ ...D07_MODULES, saversCommission: { rateBps: 2000, marketRateBps: 2000, agreed: false } });
+    render(<SitesModulesScreen />);
+    expect(await screen.findByText(D07_DRAFT.commissionMarket("20%"))).toBeInTheDocument();
+    expect(screen.queryByText(D07.commissionAgreed("20%"))).toBeNull();
+  });
+
   it("uses the design's breadcrumb and card icons, and a plain Download Excel link", async () => {
     serve();
     const { container } = render(<SitesModulesScreen />);

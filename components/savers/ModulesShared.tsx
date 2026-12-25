@@ -113,8 +113,12 @@ export function OrgSwitchRow({
   );
 }
 
-/** The total under "Monthly fee": the API's `monthlyFeeMinor`, noting when it includes Sell More. */
+/**
+ * The total under "Monthly fee": the API's sites-only `sitesTotalMinor` (SG1), as the design has it. An older server
+ * sends only `monthlyFeeMinor`, so that is shown with a note when it includes Sell More.
+ */
 export function totalText(data: SaversModules, inclSellMore: (fee: string) => string = D07_DRAFT.inclSellMore) {
+  if (data.sitesTotalMinor != null) return { total: feeText(data.sitesTotalMinor, data.currency), note: null };
   const total = feeText(data.monthlyFeeMinor, data.currency);
   const sellMore = data.sellMore.enabled && data.sellMore.monthlyFeeMinor ? data.sellMore.monthlyFeeMinor : null;
   return { total, note: sellMore != null ? inclSellMore(formatMoneyShort(sellMore, data.currency)) : null };

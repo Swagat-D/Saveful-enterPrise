@@ -51,6 +51,7 @@ import type {
   AdminReason,
   AdminRecallRequest,
   AdminUpdateModulesRequest,
+  AddSaversMarketRequest,
   AllowLateRequest,
   AllowLateResponse,
   BulkListingRequest,
@@ -77,11 +78,13 @@ import type {
   InsightsExportSection,
   InsightsNeedsAttention,
   InsightsOutcomes,
+  InsightsCategories,
   InsightsOverview,
   InsightsQuery,
   InsightsSites,
   InsightsSitesSort,
   InsightsTypes,
+  InsightsWeeks,
   IssueReplyRequest,
   IssuesQuery,
   ListingRemaining,
@@ -106,7 +109,6 @@ import type {
   PreparationSummary,
   ProductImportResponse,
   ProductImportStatus,
-  ProductKind,
   ProductPhotoRequest,
   ProductPhotoResponse,
   ProductsQuery,
@@ -302,8 +304,13 @@ export const getInsightsOverview = (query: InsightsQuery = {}) =>
 export const getSalesActivity = (query: InsightsQuery & { view: SalesActivityView }) =>
   get<SalesActivity>("/savers/insights/sales-activity", query);
 export const getInsightsTypes = (query: InsightsQuery = {}) => get<InsightsTypes>("/savers/insights/types", query);
-export const getTopSellers = (query: InsightsQuery & { kind?: ProductKind } = {}) =>
-  get<TopSellers>("/savers/insights/top-sellers", query);
+/** SG1; an older server answers 404. */
+export const getInsightsWeeks = (query: InsightsQuery = {}) => get<InsightsWeeks>("/savers/insights/weeks", query);
+/** SG1; an older server answers 404. */
+export const getInsightsCategories = (query: InsightsQuery = {}) =>
+  get<InsightsCategories>("/savers/insights/categories", query);
+/** Without a `kind` the API answers for bags. `ALL` came with SG1: its rows then carry their own `kind`. */
+export const getTopSellers = (query: InsightsQuery = {}) => get<TopSellers>("/savers/insights/top-sellers", query);
 export const getInsightsCustomers = (query: InsightsQuery = {}) =>
   get<InsightsCustomers>("/savers/insights/customers", query);
 export const getPayments = (query: PaymentsQuery = {}) => get<SaversPayments>("/savers/payments", query);
@@ -324,17 +331,8 @@ export const insightsExportPath = (section: InsightsExportSection, query: Insigh
 
 // ─── B.8 Modules (D07) and module billing (S16) ────────────────────────────────────────────────────
 
-/** The sites-only subtotal comes with svforb SG1. Its name isn't settled yet, so the likely ones are read here only. */
-function withSitesSubtotal(raw: SaversModules): SaversModules {
-  const more = raw as SaversModules & Record<string, unknown>;
-  const value = [more.sitesMonthlyFeeMinor, more.sitesFeeMinor, more.sitesSubtotalMinor, more.sitesTotalMinor].find(
-    (item): item is number => typeof item === "number",
-  );
-  return value === undefined ? raw : { ...raw, sitesMonthlyFeeMinor: value };
-}
-export const getModules = () => shared.get<SaversModules>("/savers/modules").then(withSitesSubtotal);
-export const updateModules = (body: UpdateModulesRequest) =>
-  shared.put<SaversModules>("/savers/modules", body).then(withSitesSubtotal);
+export const getModules = () => shared.get<SaversModules>("/savers/modules");
+export const updateModules = (body: UpdateModulesRequest) => shared.put<SaversModules>("/savers/modules", body);
 export const switchToModuleBilling = (body: ModuleBillingSwitchRequest) =>
   post<ModuleBillingSwitchResponse>("/billing/modules/switch", body);
 
@@ -402,6 +400,8 @@ export const createAdminRecall = (body: AdminRecallRequest, idempotencyKey?: str
 
 /** CONTRACT: `markets → rows[…]` (no pagination promised). */
 export const listMarkets = () => get<{ rows: AdminMarketRow[]; pagination?: Pagination }>("/admin/savers/markets");
+/** SG1: a new market, in `DRAFT`. It exists already or the time zone is unknown → 400; an older server → 404. */
+export const addSaversMarket = (body: AddSaversMarketRequest) => post<AdminMarket>("/admin/savers/markets", body);
 export const getMarket = (code: string) => get<AdminMarket>(`/admin/savers/markets/${enc(code)}`);
 export const saveMarketSettings = (code: string, body: MarketSettingsRequest) =>
   post<MarketSettingsResponse>(`/admin/savers/markets/${enc(code)}/settings`, body);

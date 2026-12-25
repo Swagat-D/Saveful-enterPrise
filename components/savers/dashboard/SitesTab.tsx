@@ -3,7 +3,7 @@
 /**
  * D03 Sites (PF1, multi-site and enterprise): summary from `summary`, Sales by site chart, By site table and
  * Download Excel. The "All sites" row is the overview totals (CONTRACT B.7: Σ rows = overview totals), never a sum
- * made here; Collected has no organisation-wide field, so that cell shows "—".
+ * made here; its Collected is `summary.collectedPct` (SG1), and "—" from a server that doesn't send it.
  */
 import { useCallback } from "react";
 import { SaversLoading } from "@/components/savers/ui";
@@ -45,13 +45,18 @@ export function siteCells(row: InsightsSiteRow, currency: string): string[] {
   ];
 }
 
-export function totalCells(overview: InsightsOverview, outcomes: InsightsOutcomes | null, currency: string): string[] {
+export function totalCells(
+  overview: InsightsOverview,
+  outcomes: InsightsOutcomes | null,
+  currency: string,
+  collectedPct?: number,
+): string[] {
   return [
     DASHBOARD_COPY.sites.allSites,
     formatMoneyShort(overview.salesMinor, currency),
     count(overview.soldUnits),
     percent(overview.sellThroughPct),
-    "—",
+    collectedPct == null ? "—" : percent(collectedPct),
     outcomes ? kg(outcomes.soldToCustomersKg) : "—",
     kg(overview.donatedKg),
     formatMoneyShort(overview.netEarningsMinor, currency),
@@ -86,7 +91,7 @@ export function SitesTab({
 
   const { rows, summary } = sites.data;
   const cells = rows.map((row) => siteCells(row, currency));
-  const total = overview.data ? totalCells(overview.data, outcomes.data, currency) : null;
+  const total = overview.data ? totalCells(overview.data, outcomes.data, currency, summary.collectedPct) : null;
   const tips = [
     summary.topSite ? copy.top(summary.topSite.name, formatMoneyShort(summary.topSite.salesMinor, currency)) : null,
     summary.lowestSellThroughSite

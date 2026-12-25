@@ -67,6 +67,10 @@ export const DASHBOARD_COPY = {
     netEarningsSub: "After fees & commission",
     unitsSold: "Units sold",
     unitsSoldSub: (pct: string, listed: string) => `${pct} of ${listed} listed`,
+    collected: "Collected",
+    /** [D01] "25 no-shows · 12 cancelled" */
+    collectedSub: (noShows: number, noShowText: string, cancelledText: string) =>
+      `${noShowText} ${noShows === 1 ? "no-show" : "no-shows"} · ${cancelledText} cancelled`,
     uniqueBuyers: "Unique buyers",
     repeatSub: (pct: string) => `${pct} repeat`,
     foodSaved: "Food saved",
@@ -98,9 +102,12 @@ export const DASHBOARD_COPY = {
       failedPayouts: "Failed payouts",
       issuesToReply: "Customer issues to reply to",
     },
+    /** [D01] */
+    salesByWeek: "Sales by week",
+    sellThroughByCategory: "Sell-through by category",
     /**
-     * [DRAFT] Replace D01 "Sales by week" and "Sell-through by category": svforb has no weekly-sales or
-     * per-category route (asked of Basir). These show B19 (sold by day) and B20 (bags vs items) instead.
+     * [DRAFT] Shown in their place by a server from before SG1, which has no weekly or per-category route:
+     * B19 (sold by day) and B20 (bags vs items).
      */
     soldByDay: "Sold by day",
     sellThroughByType: "Sell-through by type",

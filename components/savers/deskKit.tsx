@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 const ICONS = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   calendar: <path d="M4 6h16v15H4zM4 10.5h16M8 3v4M16 3v4" />,
   info: (
     <>

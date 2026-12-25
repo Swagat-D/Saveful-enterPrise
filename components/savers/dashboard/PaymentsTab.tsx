@@ -2,7 +2,9 @@
 
 /**
  * D02 Sales & payouts (PF1): totals strip, donation banner, payments table (TablePager, URL page/pageSize, row →
- * breakdown) and monthly statements (CONTRACT B.11, CSV per row). Every amount is an API value.
+ * breakdown) and monthly statements (CONTRACT B.11, CSV per row). Every amount is an API value. Times are the site's
+ * and the commission rate the order's own (SG1); a server from before SG1 sends neither, so those fall back to the
+ * browser's zone and to no rate.
  */
 import { useCallback, useState } from "react";
 import { Modal } from "@/components/consolidated/Modal";
@@ -49,6 +51,21 @@ const STATUS_TONE: Record<PaymentStatus, ChipTone> = {
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Australia/Melbourne";
 
+const zoneOf = (row: PaymentRow) => row.siteTimezone || browserZone();
+
+/**
+ * The rate for the totals strip ("Saveful commission 20%"), in basis points: the one every payment was charged at. Null
+ * when the payments don't share one, or when some are on another page and this page doesn't match the market's rate:
+ * no rate is better than a wrong one. Without rates on the rows it is the market's, as before.
+ */
+export function commissionRate(rows: PaymentRow[], total: number, marketBps: number | null): number | null {
+  const rates = new Set(rows.flatMap((row) => (row.commissionBps == null ? [] : [row.commissionBps])));
+  if (rates.size === 0) return marketBps;
+  const [rate] = rates;
+  if (rates.size > 1) return null;
+  return total <= rows.length || rate === marketBps ? rate : null;
+}
+
 /** "3 Dec 5:42pm", as D02 writes it (the shared formatter puts a space before am/pm). */
 export const paymentDate = (iso: string, zone: string) => formatInZone(iso, zone, "dateTime").replace(/ (am|pm)$/, "$1");
 
@@ -87,13 +104,12 @@ export function PaymentsTab({
 
   const p = payments.data;
   const t = p.totals;
-  const zone = browserZone();
-  const commissionPct = market ? percent(market.commissionBps / 100) : null;
+  const rate = commissionRate(p.rows, p.pagination.total, market?.commissionBps ?? null);
   const totals = [
     { label: copy.grossSales, value: formatMoneyShort(t.grossMinor, currency) },
     { label: copy.processingFees, value: minusMoney(t.feesMinor, currency, formatMoneyShort) },
     {
-      label: commissionPct ? copy.commission(commissionPct) : copy.columns.commission,
+      label: rate === null ? copy.columns.commission : copy.commission(percent(rate / 100)),
       value: minusMoney(t.commissionMinor, currency, formatMoneyShort),
     },
     { label: copy.refunds, value: minusMoney(t.refundsMinor, currency, formatMoneyShort) },
@@ -187,7 +203,7 @@ export function PaymentsTab({
                 }}
                 className="cursor-pointer hover:bg-[#FAF9F6] focus:bg-savers-blue-tint focus:outline-none"
               >
-                <DashCell lead>{paymentDate(row.date, zone)}</DashCell>
+                <DashCell lead>{paymentDate(row.date, zoneOf(row))}</DashCell>
                 <DashCell>{row.siteName}</DashCell>
                 <DashCell className="text-saveful-green">{row.reference}</DashCell>
                 <DashCell>{foodText(row)}</DashCell>
@@ -206,7 +222,7 @@ export function PaymentsTab({
 
       <StatementsSection />
 
-      {open ? <PaymentBreakdown row={open} currency={currency} zone={zone} onClose={() => setOpen(null)} /> : null}
+      {open ? <PaymentBreakdown row={open} currency={currency} onClose={() => setOpen(null)} /> : null}
     </div>
   );
 }
@@ -214,24 +230,25 @@ export function PaymentsTab({
 function PaymentBreakdown({
   row,
   currency,
-  zone,
   onClose,
 }: {
   row: PaymentRow;
   currency: string;
-  zone: string;
   onClose: () => void;
 }) {
   const copy = DASHBOARD_COPY.payments;
   const lines: { label: string; value: string; strong?: boolean }[] = [
     { label: copy.columns.gross, value: formatMoney(row.grossMinor, currency) },
     { label: copy.processingFees, value: minusMoney(row.feeMinor, currency) },
-    { label: copy.columns.commission, value: minusMoney(row.commissionMinor, currency) },
+    {
+      label: row.commissionBps == null ? copy.columns.commission : copy.commission(percent(row.commissionBps / 100)),
+      value: minusMoney(row.commissionMinor, currency),
+    },
     { label: copy.adjustments, value: minusMoney(row.adjustmentsMinor, currency) },
     { label: copy.columns.net, value: formatMoney(row.netMinor, currency), strong: true },
   ];
   return (
-    <Modal visible onClose={onClose} title={copy.breakdownTitle(row.reference)} subtitle={`${row.siteName} · ${paymentDate(row.date, zone)}`}>
+    <Modal visible onClose={onClose} title={copy.breakdownTitle(row.reference)} subtitle={`${row.siteName} · ${paymentDate(row.date, zoneOf(row))}`}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <span className="font-saveful text-sm text-[#4F4E4A]">{foodText(row)}</span>

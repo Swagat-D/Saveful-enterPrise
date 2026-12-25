@@ -2,7 +2,7 @@
  * D06/D07 module switches (CONTRACT B.8): unsaved switch changes on top of the API state, the PUT body that sends only
  * what changed, and counts for the summary cards. No money is computed here: every fee comes from the API.
  */
-import type { ModuleKey, ModulePriceKey, ModulesSite, SaversModules, SiteId, UpdateModulesRequest } from "@/lib/saversTypes";
+import type { ModuleFeeLine, ModuleKey, ModulePriceKey, ModulesSite, SaversModules, SiteId, UpdateModulesRequest } from "@/lib/saversTypes";
 
 export type SiteModule = "SAVERS" | "CONNECT" | "MFC";
 export const SITE_MODULES: SiteModule[] = ["SAVERS", "CONNECT", "MFC"];
@@ -82,6 +82,27 @@ export function groupByPrice(sites: ModulesSite[]): { priceKey: ModulePriceKey; 
     groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => order.indexOf(a.priceKey) - order.indexOf(b.priceKey));
+}
+
+/** One line under D06's monthly fee; `totalMinor` is null where the API didn't multiply it (before SG1, or no price). */
+export type FeeLine = { priceKey: ModulePriceKey; feeMinor: number | null; count: number; totalMinor: number | null };
+
+/**
+ * D06 "5 sites with both modules × $129 … $645": the API's `feeLines` (SG1), then the sites it leaves out because they
+ * have no price yet. An older server sends no lines; the sites are then grouped here, without totals.
+ */
+export function monthlyFeeLines(lines: { sites: ModulesSite[]; feeLines?: ModuleFeeLine[] }): FeeLine[] {
+  const groups = groupByPrice(lines.sites).map((group) => ({ ...group, totalMinor: null }));
+  if (!lines.feeLines) return groups;
+  return [
+    ...lines.feeLines.map((line) => ({
+      priceKey: line.priceKey,
+      feeMinor: line.amountMinor,
+      count: line.sites,
+      totalMinor: line.totalMinor,
+    })),
+    ...groups.filter((group) => group.feeMinor === null),
+  ];
 }
 
 /** "18" / "18.5" % → basis points (1800 / 1850): reading the admin's input, not a calculation. Null when invalid. */

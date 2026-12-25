@@ -36,8 +36,8 @@ import {
   buildModulesUpdate,
   EMPTY_DRAFT,
   futureFirstsOfMonth,
-  groupByPrice,
   minorToInput,
+  monthlyFeeLines,
   orgValue,
   parsePercentToBps,
   setOrgSwitch,
@@ -64,6 +64,7 @@ import type {
   OrgPrices,
   OrgPricesRequest,
   PastDueRow,
+  SaversCommission,
   SaversModules,
   SellMoreAgreement,
   SiteId,
@@ -587,7 +588,7 @@ export function AdminPlanModules({ orgId, frame = plainFrame }: { orgId: string;
 
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)]">
         <PricesSection currency={modules.currency} prices={prices} form={form} errors={priceChange.errors} dates={data.dates} onChange={setField} />
-        <MonthlyFeeSection preview={preview} prices={prices} />
+        <MonthlyFeeSection preview={preview} prices={prices} commission={modules.saversCommission ?? null} />
       </div>
 
       <SellMoreSection
@@ -756,6 +757,12 @@ function PricesSection({
   dates: string[];
   onChange: (patch: Partial<PriceForm>) => void;
 }) {
+  const market = prices.saversCommission;
+  const commissionSuffix = market
+    ? `${D06.percentSuffix} ${D06.marketRate(percent(market.marketRateBps / 100))}`
+    : form.commission
+      ? D06.percentSuffix
+      : `${D06.percentSuffix} (${D06_DRAFT.marketRate})`;
   const scheduled = [...new Set(prices.scheduled.items.map((item) => String(item.effectiveFrom).slice(0, 10)))];
   const priceFields: { key: ModulePriceKey; text: string }[] = [
     { key: "CONNECT", text: D06.connect },
@@ -791,7 +798,7 @@ function PricesSection({
               <AmountInput
                 id="price-commission"
                 value={form.commission}
-                suffix={form.commission ? D06.percentSuffix : `${D06.percentSuffix} (${D06_DRAFT.marketRate})`}
+                suffix={commissionSuffix}
                 error={errors.commission}
                 onChange={(value) => onChange({ commission: value })}
               />
@@ -832,11 +839,21 @@ function PricesSection({
   );
 }
 
-function MonthlyFeeSection({ preview, prices }: { preview: MonthlyFeePreview; prices: OrgPrices }) {
+function MonthlyFeeSection({
+  preview,
+  prices,
+  commission,
+}: {
+  preview: MonthlyFeePreview;
+  prices: OrgPrices;
+  /** From the 1st of next month, like the fees beside it (SG1); without it, the organisation's own rate now. */
+  commission: SaversCommission | null;
+}) {
   const next = preview.next;
-  const groups = groupByPrice(next.sites);
+  const lines = monthlyFeeLines(next);
+  const sellMoreFee = next.sellMore.enabled && next.sellMore.monthlyFeeMinor ? next.sellMore.monthlyFeeMinor : null;
   const saversSites = next.sites.filter((site) => site.modules.SAVERS).length;
-  const rate = prices.current.saversCommissionBps?.rateBps;
+  const rate = commission?.rateBps ?? prices.current.saversCommissionBps?.rateBps;
   const lineText = (key: ModulePriceKey, count: number, fee: string) =>
     key === "MFC_CONNECT" ? D06.lineBoth(count, fee) : key === "MFC" ? D06.lineMfc(count, fee) : D06.lineConnect(count, fee);
   return (
@@ -850,11 +867,21 @@ function MonthlyFeeSection({ preview, prices }: { preview: MonthlyFeePreview; pr
           {D06.now(feeText(preview.current.totalMinor, preview.currency, D06_DRAFT.priceNotSet))} {D06.noPartMonth}
         </p>
         <ul className="mt-[5px] space-y-1.5 text-xs leading-[1.3] text-[#1D1B20]">
-          {groups.map((group) => (
-            <li key={`${group.priceKey}-${group.feeMinor}`} className="font-saveful">
-              {lineText(group.priceKey, group.count, feeText(group.feeMinor, preview.currency, D06_DRAFT.priceNotSet))}
+          {lines.map((line) => (
+            <li key={`${line.priceKey}-${line.feeMinor}`} className="flex justify-between gap-3 font-saveful">
+              <span>{lineText(line.priceKey, line.count, feeText(line.feeMinor, preview.currency, D06_DRAFT.priceNotSet))}</span>
+              {line.totalMinor != null ? (
+                <span className="font-saveful-semibold">{formatMoneyShort(line.totalMinor, preview.currency)}</span>
+              ) : null}
             </li>
           ))}
+          {sellMoreFee != null && next.sitesTotalMinor != null ? (
+            // Without it the lines above don't add up to the fee shown.
+            <li className="flex justify-between gap-3 font-saveful">
+              <span>{D06.sellMoreTitle}</span>
+              <span className="font-saveful-semibold">{formatMoneyShort(sellMoreFee, preview.currency)}</span>
+            </li>
+          ) : null}
           {SHOW_SAVERS ? (
             <li className="flex justify-between gap-3 font-saveful">
               <span>{D06.lineSavers(saversSites)}</span>

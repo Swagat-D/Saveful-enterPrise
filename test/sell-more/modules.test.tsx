@@ -52,7 +52,7 @@ describe("D07: the Sell More switch", () => {
   const name = D07_DRAFT.orgSwitchLabel(D07.sellMoreTitle);
 
   it("shows the agreed terms and the split of the monthly fee when the API sends it", async () => {
-    server.use(http.get(`${API}/savers/modules`, () => HttpResponse.json({ ...withTerms(true), sitesMonthlyFeeMinor: 88200 })));
+    server.use(http.get(`${API}/savers/modules`, () => HttpResponse.json({ ...withTerms(true), sitesTotalMinor: 88200 })));
     render(<SitesModulesScreen />);
     expect(await screen.findByTestId("d07-monthly-fee")).toHaveTextContent("$981");
     expect(screen.getByText("$882 sites + $99 Sell More")).toBeInTheDocument();

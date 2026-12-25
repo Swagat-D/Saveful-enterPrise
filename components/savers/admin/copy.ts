@@ -55,6 +55,7 @@ export const D05 = {
   colWho: "Who",
   colChange: "Change",
   colReason: "Reason",
+  addMarket: "Add market",
   /** "New Zealand set up at 20%" */
   setUpAt: (market: string, commission: string) => `${market} set up at ${commission}`,
 } as const;
@@ -352,6 +353,34 @@ export const ADMIN_COMMERCIAL = {
   on: "on",
   off: "off",
   notSet: "not set",
+  // Add a market, and its first settings (SG1).
+  addTitle: "Add a market",
+  addBody: "It starts as a draft. Nobody can sell there until its settings apply and it is live.",
+  code: "Country code",
+  codeHint: "Two letters, like NZ",
+  codeInvalid: "Use two letters",
+  codeTaken: "This market is in the list already",
+  name: "Name",
+  nameInvalid: "Use 2 to 60 characters",
+  currency: "Currency",
+  currencyHint: "Three letters, like NZD",
+  currencyInvalid: "Use three letters",
+  timezone: "Time zone",
+  timezoneHint: "Like Pacific/Auckland",
+  timezoneInvalid: "This time zone isn’t known. Check the spelling",
+  taxName: "Name of the tax",
+  taxNameHint: "Like GST or VAT",
+  taxNameInvalid: "Use 2 to 10 characters",
+  taxRate: "Tax rate (%)",
+  added: (name: string) => `${name} is added. Fill in its first settings next.`,
+  addRefused: "Saveful didn’t accept this market. It may have been added already, or the time zone isn’t known.",
+  addUnavailable: "Markets can’t be added here yet. The Saveful server needs an update first.",
+  firstTitle: (market: string) => `First settings for ${market}`,
+  firstBody: (from: string) =>
+    `A new market needs every setting. The ones below are copied from ${from} and saved with your changes. You can change them in Market settings once they apply.`,
+  plannedChange: "its planned change",
+  copyFrom: "Copy the other settings from",
+  exampleAfterSave: "Save to see an example at these rates.",
 } as const;
 
 /** [DRAFT] Market settings tab (reuses the D05 editor layout). */

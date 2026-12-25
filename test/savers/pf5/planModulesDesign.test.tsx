@@ -72,6 +72,41 @@ describe("D06 page", () => {
   });
 });
 
+describe("D06 amounts and market rate (SG1)", () => {
+  it("shows each line's amount, the market rate and what isn't priced yet", async () => {
+    serve({ ...D06_MODULES, saversCommission: { rateBps: 1800, marketRateBps: 2000, agreed: true } });
+    const unpriced = { ...D06_MODULES.sites[7], siteId: 109, name: "Geelong", monthlyFeeMinor: null };
+    server.use(
+      http.get(`${API}/admin/organisations/${ORG}/prices`, () =>
+        HttpResponse.json({ ...D06_PRICES, saversCommission: { rateBps: 2000, marketRateBps: 2000, agreed: false } }),
+      ),
+      http.get(`${API}/admin/organisations/${ORG}/monthly-fee-preview`, () =>
+        HttpResponse.json({
+          ...D06_PREVIEW,
+          next: {
+            ...D06_PREVIEW.next,
+            sites: [...D06_MODULES.sites, unpriced],
+            sitesTotalMinor: 88200,
+            feeLines: [
+              { priceKey: "MFC_CONNECT", sites: 5, amountMinor: 12900, totalMinor: 64500 },
+              { priceKey: "MFC", sites: 2, amountMinor: 7900, totalMinor: 15800 },
+              { priceKey: "CONNECT", sites: 1, amountMinor: 7900, totalMinor: 7900 },
+            ],
+          },
+        }),
+      ),
+    );
+    render(<AdminPlanModules orgId={String(ORG)} />);
+    await screen.findByTestId("d06-next-total");
+    const line = (text: string) => screen.getByText(text).closest("li")!;
+    expect(line("5 sites with both modules × $129")).toHaveTextContent("$645");
+    expect(line("2 sites Make Food Count only × $79")).toHaveTextContent("$158");
+    expect(line(D06.lineConnect(1, D06_DRAFT.priceNotSet))).toBeInTheDocument();
+    expect(line("Savers at 7 sites")).toHaveTextContent("18% of sales");
+    expect(screen.getByLabelText(D06.commission).parentElement).toHaveTextContent("% (market rate 20%)");
+  });
+});
+
 describe("D06 currency", () => {
   it("shows the organisation's currency before each amount", async () => {
     serve({ ...D06_MODULES, currency: "GBP" });
