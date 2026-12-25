@@ -25,7 +25,7 @@ export type SellMoreWorkspaceValue = {
   enterprise: boolean;
   /** One site's own workspace (a location login, or the enterprise site workspace). */
   siteOnly: boolean;
-  /** Reports are for head office and site admins. */
+  /** This person may see the reports: head office, view-only roles and site admins of a business that sells. */
   reports: boolean;
   setup: SellMoreSetup | null;
   loading: boolean;
@@ -123,7 +123,7 @@ export function SellMoreWorkspaceProvider({
       viewOnly,
       enterprise,
       siteOnly,
-      reports,
+      reports: reports && Boolean(setup?.roles.seller),
       setup,
       loading,
       error,

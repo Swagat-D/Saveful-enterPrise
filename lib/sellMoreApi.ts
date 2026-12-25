@@ -138,7 +138,7 @@ export const getDocumentLink = (id: PublicId) => get<DocumentLink>(`/sell-more/d
 
 // ─── B.3 Listings ──────────────────────────────────────────────────────────────────────────────────
 
-export const listSellerListings = (query: { tab: ListingTab; siteId?: SiteId; page?: number }) =>
+export const listSellerListings = (query: { tab: ListingTab; siteId?: SiteId; page?: number; pageSize?: number }) =>
   get<ListingsResponse>("/sell-more/listings", query);
 export const createSellerListing = (body: CreateListingRequest, idempotencyKey: string) =>
   post<SellerListing>("/sell-more/listings", body, idempotencyKey);
@@ -273,8 +273,8 @@ export const addRecallUpdate = (id: PublicId, body: { text: string }, idempotenc
 // ─── B.9 Reports ───────────────────────────────────────────────────────────────────────────────────
 
 export const getReportOverview = (query: ReportQuery) => get<ReportOverview>("/sell-more/reports/overview", query);
-export const getReport = (section: ReportSection, query: ReportQuery & { page?: number }) =>
-  get<ReportResponse>(`/sell-more/reports/${section}`, query);
+export const getReport = <S extends ReportSection>(section: S, query: ReportQuery & { page?: number; pageSize?: number }) =>
+  get<ReportResponse<S>>(`/sell-more/reports/${section}`, query);
 /** Path (with query) for `downloadSellMoreCsv`. */
 export const reportExportPath = (section: ReportSection, query: ReportQuery) =>
   `/sell-more/reports/${section}.csv${toQueryString(query)}`;

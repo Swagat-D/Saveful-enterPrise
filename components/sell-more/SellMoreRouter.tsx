@@ -4,14 +4,17 @@
  * Which screen a Sell More address shows. One set of screens serves the business portal, the site workspace and the
  * enterprise portal; each screen's code is loaded only when it is opened. An unknown address is a normal 404.
  */
-import { useEffect, type ComponentType } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { notFound, useRouter } from "next/navigation";
+import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { SellMoreGate } from "@/components/sell-more/Gate";
-import { SmEmpty, SmLoading, SmPage } from "@/components/sell-more/kit";
+import { SmEmpty, SmError, SmLoading, SmPage } from "@/components/sell-more/kit";
 import { useSellMore, type SellMoreWorkspaceValue } from "@/components/sell-more/SellMoreWorkspace";
+import { useLoad } from "@/components/sell-more/useLoad";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
+import { REPORT_TABS, type ReportTab } from "@/lib/sell-more/reports";
+import { getOffer } from "@/lib/sellMoreApi";
 
 const loading = () => <SmLoading rows={5} />;
 const MarketScreen = dynamic(() => import("@/components/sell-more/buy/MarketScreen").then((m) => m.MarketScreen), { loading });
@@ -38,7 +41,10 @@ const EnquiriesScreen = dynamic(() => import("@/components/sell-more/sell/Enquir
 const SellerOrdersScreen = dynamic(() => import("@/components/sell-more/sell/SellerOrdersScreen").then((m) => m.SellerOrdersScreen), { loading });
 const NewRecallScreen = dynamic(() => import("@/components/sell-more/sell/NewRecallScreen").then((m) => m.NewRecallScreen), { loading });
 
+const ReportsScreen = dynamic(() => import("@/components/sell-more/reports/ReportsScreen").then((m) => m.ReportsScreen), { loading });
+
 const NewListing = () => <ListStockScreen id={null} />;
+const reportTab = (slug: string): ReportTab | undefined => REPORT_TABS.find((item) => item.slug === slug)?.key;
 
 const LISTS: Record<string, ComponentType> = {
   market: MarketScreen,
@@ -68,9 +74,16 @@ export function SellMoreRouter({ path }: { path: string[] | undefined }) {
   if (rest.length > 0) notFound();
   if (section === undefined) return <Landing />;
   if (id === undefined) {
+    const tab = reportTab(section);
+    if (tab === "overview") return <Overview />;
+    if (tab) return <ReportsScreen tab={tab} />;
     const List = LISTS[section];
     if (!List) notFound();
-    return <List />;
+    return (
+      <EmailLink section={section}>
+        <List />
+      </EmailLink>
+    );
   }
   if (step === undefined) {
     switch (section) {
@@ -110,8 +123,60 @@ export function landingPath(ws: SellMoreWorkspaceValue): string | null {
   const status = ws.setup?.status;
   if (!status) return null;
   if (status === "NONE" || status === "PENDING" || status === "REJECTED") return ws.headOffice || ws.viewOnly ? "/setup" : null;
+  // Reports first (D08); a site admin who may only buy starts where the buying is.
+  if (ws.reports && (ws.sells || !ws.buys)) return "/overview";
   if (ws.sells) return status === "SUSPENDED" ? "/orders" : "/listings";
   return ws.buys ? "/market" : ws.headOffice || ws.viewOnly ? "/setup" : null;
+}
+
+/** Emails about the setup lead here too, so a person without reports is sent on to their own first page. */
+function Overview() {
+  const ws = useSellMore();
+  return ws.setup && !ws.reports ? <Landing /> : <ReportsScreen tab="overview" />;
+}
+
+/**
+ * Emails link to a list with the record in the query (`/orders?order=…`, svforb `notice-copy.ts`): open that record. The
+ * address is replaced, so "back" doesn't return here.
+ */
+const EMAIL_LINKS: Record<string, readonly [param: string, path: string][]> = {
+  orders: [["order", "/orders"]],
+  purchases: [["order", "/purchases"]],
+  offers: [["thread", "/threads"]],
+  inventory: [["listing", "/listings"]],
+  recalls: [["recall", "/recalls"]],
+};
+
+function EmailLink({ section, children }: { section: string; children: ReactNode }) {
+  const ws = useSellMore();
+  const router = useRouter();
+  const params = useSearchParams();
+  const offer = section === "offers" ? params.get("offer") : null;
+  const found = (EMAIL_LINKS[section] ?? []).find(([param]) => params.get(param));
+  const target = found ? ws.href(`${found[1]}/${encodeURIComponent(params.get(found[0]) ?? "")}`) : null;
+  useEffect(() => {
+    if (target) router.replace(target);
+  }, [target, router]);
+  if (offer) return <OfferLink id={offer} />;
+  return target ? <SmLoading rows={5} /> : children;
+}
+
+/** An offer's page depends on the side this business is on, which only the offer itself says. */
+function OfferLink({ id }: { id: string }) {
+  const ws = useSellMore();
+  const router = useRouter();
+  const { data, error, reload } = useLoad(`offer|${id}`, () => getOffer(id));
+  // Without a side (an older server) the round's turn is the best sign: the mail asks for an answer.
+  const side = data ? (data.role ?? data.turn) : null;
+  const target = side ? ws.href(`/${side === "SELLER" ? "enquiries" : "offers"}/${encodeURIComponent(id)}`) : null;
+  useEffect(() => {
+    if (target) router.replace(target);
+  }, [target, router]);
+  return error ? (
+    <SmError error={error} onRetry={() => void reload()} back={{ href: ws.href(), label: sellMoreCopy.nav.label }} />
+  ) : (
+    <SmLoading rows={5} />
+  );
 }
 
 function Landing() {

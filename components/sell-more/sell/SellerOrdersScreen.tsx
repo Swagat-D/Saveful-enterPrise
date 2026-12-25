@@ -6,7 +6,7 @@ import { usePolling } from "@/components/savers/ui";
 import { TradeRow } from "@/components/sell-more/buy/PurchasesScreen";
 import { SellMoreGate } from "@/components/sell-more/Gate";
 import { Loaded, Pager, SmEmpty, SmLink, SmPage, SmPill, SubTabs, TimeLeft } from "@/components/sell-more/kit";
-import { SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
+import { pickRows, ShowingOnly, SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { orderTone } from "@/components/sell-more/trade/orderParts";
 import { useLoad } from "@/components/sell-more/useLoad";
@@ -14,19 +14,33 @@ import { can } from "@/lib/sell-more/actions";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { partyName, partyPlace } from "@/lib/sell-more/format";
 import { listOrders } from "@/lib/sellMoreApi";
-import type { OrderRow } from "@/lib/sellMoreTypes";
+import type { OrderRow, OrdersResponse } from "@/lib/sellMoreTypes";
 import { formatMoneyShort } from "@/lib/saversFormat";
 import { cn } from "@/lib/utils";
 
 const T = sellMoreCopy.sales;
 type Tab = "ACTIVE" | "COMPLETED";
+/** `?show=` of the "Needs attention" rows (D08). */
+const SHOW: Partial<Record<string, { status: string; label: string }>> = {
+  confirm: { status: "REQUESTED", label: sellMoreCopy.reports.showingConfirm },
+  awaiting: { status: "DELIVERED", label: sellMoreCopy.reports.showingAwaiting },
+};
 
 export function SellerOrdersScreen() {
   const ws = useSellMore();
   const query = useListQuery("/orders");
   const tab: Tab = query.get("tab") === "completed" ? "COMPLETED" : "ACTIVE";
   const { siteId, page } = query;
-  const state = useLoad(ws.setup ? `${tab}|${siteId ?? ""}|${page}` : null, () => listOrders({ role: "SELLER", tab, siteId, page }), { keepPrevious: true });
+  const showKey = tab === "ACTIVE" ? (query.get("show") ?? "") : "";
+  const show = SHOW[showKey];
+  const state = useLoad(
+    ws.setup ? `${tab}|${siteId ?? ""}|${page}|${show ? showKey : ""}` : null,
+    () =>
+      show
+        ? pickRows<OrderRow, OrdersResponse>((paging) => listOrders({ role: "SELLER", tab, siteId, ...paging }), (order) => order.status === show.status)
+        : listOrders({ role: "SELLER", tab, siteId, page }),
+    { keepPrevious: true },
+  );
   usePolling(() => void state.reload(), 30000, state.data !== null);
   const counts = state.data?.counts;
   const label = (text: string, key: string) => {
@@ -48,8 +62,9 @@ export function SellerOrdersScreen() {
             { key: "COMPLETED", label: label(T.completed, "completed") },
           ]}
           value={tab}
-          onChange={(next) => query.set({ tab: next === "COMPLETED" ? "completed" : null })}
+          onChange={(next) => query.set({ tab: next === "COMPLETED" ? "completed" : null, show: null })}
         />
+        {show ? <ShowingOnly label={show.label} onClear={() => query.set({ show: null })} /> : null}
         <Loaded state={state} rows={5}>
           {(data) => (
             <div className={cn("flex flex-col gap-3 transition-opacity motion-reduce:transition-none", state.loading && "opacity-60")}>
@@ -61,10 +76,10 @@ export function SellerOrdersScreen() {
                 </ul>
               ) : (
                 <SmEmpty
-                  title={tab === "ACTIVE" ? T.emptyActive : T.emptyCompleted}
+                  title={show ? sellMoreCopy.reports.nothingWaiting : tab === "ACTIVE" ? T.emptyActive : T.emptyCompleted}
                   action={tab === "ACTIVE" && ws.sells ? <SmLink href={ws.href("/listings")}>{T.seeListings}</SmLink> : null}
                 >
-                  {tab === "ACTIVE" ? T.emptyActiveBody : T.emptyCompletedBody}
+                  {show ? sellMoreCopy.reports.nothingWaitingBody : tab === "ACTIVE" ? T.emptyActiveBody : T.emptyCompletedBody}
                 </SmEmpty>
               )}
               <Pager pagination={data.pagination} onPage={(next) => query.set({ page: next > 1 ? next : null })} />

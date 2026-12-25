@@ -100,15 +100,17 @@ function SellMoreNav() {
   const groups: { label: string; items: NavItem[] }[] = [
     {
       label: T.selling,
-      items: ws.sells
-        ? [
-            ...(ws.reports ? [{ key: "overview", label: T.overview, path: "/overview", match: REPORT_PATHS }] : []),
-            { key: "inventory", label: T.inventory, path: "/inventory", match: ["inventory"] },
-            { key: "listings", label: T.listings, path: "/listings", match: ["listings", "list"] },
-            { key: "enquiries", label: T.offers, path: "/enquiries", match: ["enquiries"] },
-            { key: "orders", label: T.orders, path: "/orders", match: ["orders"] },
-          ]
-        : [],
+      items: [
+        ...(ws.reports ? [{ key: "overview", label: T.overview, path: "/overview", match: REPORT_PATHS }] : []),
+        ...(ws.sells
+          ? [
+              { key: "inventory", label: T.inventory, path: "/inventory", match: ["inventory"] },
+              { key: "listings", label: T.listings, path: "/listings", match: ["listings", "list"] },
+              { key: "enquiries", label: T.offers, path: "/enquiries", match: ["enquiries"] },
+              { key: "orders", label: T.orders, path: "/orders", match: ["orders"] },
+            ]
+          : []),
+      ],
     },
     {
       label: T.buying,

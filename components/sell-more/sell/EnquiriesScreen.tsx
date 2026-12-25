@@ -8,7 +8,7 @@ import { card, INK, MUTED } from "@/components/savers/dashboard/kit";
 import { usePolling } from "@/components/savers/ui";
 import { SellMoreGate } from "@/components/sell-more/Gate";
 import { focusRing, Loaded, Pager, SmEmpty, SmNotice, SmPage, SmPill, SubTabs, textLink, TimeLeft, useDone } from "@/components/sell-more/kit";
-import { SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
+import { pickRows, ShowingOnly, SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { OfferActions } from "@/components/sell-more/trade/OfferActions";
 import { latestTotal, offerTone } from "@/components/sell-more/trade/OffersScreen";
@@ -17,7 +17,7 @@ import { useLoad } from "@/components/sell-more/useLoad";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { FORMAT_LABEL, labelOf, partyName, partyPlace } from "@/lib/sell-more/format";
 import { listOffers, listThreads } from "@/lib/sellMoreApi";
-import type { Offer, SellMoreOrder } from "@/lib/sellMoreTypes";
+import type { Offer, Paginated, SellMoreOrder } from "@/lib/sellMoreTypes";
 import { formatMoneyShort } from "@/lib/saversFormat";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +42,16 @@ export function EnquiriesScreen() {
   const asked = query.get("tab");
   const tab: Tab = asked === "questions" || asked === "closed" ? asked : "offers";
   const { siteId, page } = query;
-  const open = useLoad(ws.setup && tab === "offers" ? `open|${siteId ?? ""}|${page}` : null, () => listOffers({ role: "SELLER", state: "OPEN", siteId, page }), { keepPrevious: true });
+  // "Offers to answer" on D08: without the ones that wait for the buyer.
+  const onlyMine = tab === "offers" && query.get("show") === "answer";
+  const open = useLoad(
+    ws.setup && tab === "offers" ? `open|${siteId ?? ""}|${page}|${onlyMine ? "answer" : ""}` : null,
+    () =>
+      onlyMine
+        ? pickRows<Offer, Paginated<Offer>>((paging) => listOffers({ role: "SELLER", state: "OPEN", siteId, ...paging }), (offer) => offer.turn === "SELLER")
+        : listOffers({ role: "SELLER", state: "OPEN", siteId, page }),
+    { keepPrevious: true },
+  );
   const closed = useLoad(ws.setup && tab === "closed" ? `closed|${siteId ?? ""}|${page}` : null, () => listOffers({ role: "SELLER", state: "CLOSED", siteId, page }), { keepPrevious: true });
   // The number on "Questions" (M09); a failure only leaves the number out.
   const questions = useLoad(ws.setup ? `questions|${siteId ?? ""}` : null, () => listThreads({ role: "SELLER", siteId, page: 1 }), { keepPrevious: true });
@@ -66,8 +75,9 @@ export function EnquiriesScreen() {
             { key: "closed", label: T.closed },
           ]}
           value={tab}
-          onChange={(next) => query.set({ tab: next === "offers" ? null : next })}
+          onChange={(next) => query.set({ tab: next === "offers" ? null : next, show: null })}
         />
+        {onlyMine ? <ShowingOnly label={sellMoreCopy.reports.showingAnswer} onClear={() => query.set({ show: null })} /> : null}
         {done ? <SmNotice tone="success" title={done} /> : null}
         {tab === "questions" ? <ThreadList side="SELLER" siteId={siteId} page={page} onPage={pageTo} /> : null}
         {tab === "offers" ? (

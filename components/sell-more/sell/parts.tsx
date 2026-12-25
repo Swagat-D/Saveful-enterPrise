@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
-import { SmSelect, smInput } from "@/components/sell-more/kit";
+import { SmButton, SmNotice, SmSelect, smInput } from "@/components/sell-more/kit";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
-import type { SiteId } from "@/lib/sellMoreTypes";
+import type { Paginated, SiteId } from "@/lib/sellMoreTypes";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,6 +39,36 @@ export function useListQuery(path: string) {
     get: (key: string) => params.get(key),
     set,
   };
+}
+
+/**
+ * The rows of a list that wait for one thing ("Orders to confirm" on D08). The API filters by tab only, so every page of
+ * the tab is read (100 rows each, up to 500) and shown as one page.
+ */
+export async function pickRows<Row, Answer extends Paginated<Row>>(
+  load: (paging: { page: number; pageSize: number }) => Promise<Answer>,
+  pick: (row: Row) => boolean,
+): Promise<Answer> {
+  const first = await load({ page: 1, pageSize: 100 });
+  const rows: Row[] = [...first.rows];
+  const pages = Math.min(first.pagination.totalPages, 5);
+  for (let page = 2; page <= pages; page += 1) rows.push(...(await load({ page, pageSize: 100 })).rows);
+  const picked = rows.filter(pick);
+  return { ...first, rows: picked, pagination: { ...first.pagination, page: 1, total: picked.length, totalPages: 1 } };
+}
+
+/** Says that a list is narrowed to what waits for the seller, with the way back to all of it. */
+export function ShowingOnly({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <SmNotice
+      title={label}
+      action={
+        <SmButton small variant="outline" onClick={onClear}>
+          {sellMoreCopy.reports.showAll}
+        </SmButton>
+      }
+    />
+  );
 }
 
 /** Head office with several sites: all of them, or one. */

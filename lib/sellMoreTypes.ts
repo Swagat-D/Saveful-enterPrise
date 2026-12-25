@@ -505,6 +505,8 @@ export type OfferStatus = "OPEN" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "WITHDR
 export type Offer = {
   id: PublicId;
   version: number;
+  /** Which side the caller is on. Not in the contract (svforb SM6 sends it). */
+  role?: TradeRole;
   listingId: PublicId;
   title: string;
   imageUrl: string | null;
@@ -530,7 +532,7 @@ export type Offer = {
   currency: string;
   actions: ActionKey[];
 };
-export type OffersQuery = { role: TradeRole; state?: "OPEN" | "CLOSED"; siteId?: SiteId; page?: number };
+export type OffersQuery = { role: TradeRole; state?: "OPEN" | "CLOSED"; siteId?: SiteId; page?: number; pageSize?: number };
 
 export type ThreadMessage = { id: PublicId; mine: boolean; senderLabel: string; text: string; at: IsoDateTime };
 export type Thread = {
@@ -641,10 +643,10 @@ export type OrderRow = Pick<
       | "actions"
     >
   >;
-export type OrdersQuery = { role: TradeRole; tab?: "ACTIVE" | "COMPLETED"; siteId?: SiteId; page?: number };
+export type OrdersQuery = { role: TradeRole; tab?: "ACTIVE" | "COMPLETED"; siteId?: SiteId; page?: number; pageSize?: number };
 export type OrdersResponse = Paginated<OrderRow> & {
   counts: Counts;
-  month?: { spentMinor: number; foodBoughtKg: number; savedMinor: number; currency?: string; label?: string };
+  month?: { spentMinor: number; foodBoughtKg: number; savedMinor: number; currency?: string; label?: string } | null;
 };
 export type ReceiveRequest = {
   version: number;
@@ -675,6 +677,14 @@ export type SellMoreFees = {
   overdueMinor: number;
   currency: string;
   actions: ActionKey[];
+  /** Not in the contract (svforb SM8, SM11). */
+  salesMinor?: number;
+  /** The month has ended and its monthly fee is settled. */
+  closed?: boolean;
+  /** Listings are paused until the overdue fees are paid. */
+  blocked?: boolean;
+  /** False until the monthly fee applies for the first time. */
+  started?: boolean;
 };
 export type FeeCharge = {
   id: PublicId;
@@ -687,8 +697,12 @@ export type FeeCharge = {
   status: "SCHEDULED" | "PAID" | "RETRYING" | "FAILED" | "WAIVED" | "INVOICED";
   nextTryAt: IsoDateTime | null;
   invoiceUrl: string | null;
-  /** Not in the contract. */
+  /** Not in the contract (svforb SM8). */
   currency?: string;
+  description?: string;
+  orderId?: PublicId | null;
+  createdAt?: IsoDateTime;
+  paidAt?: IsoDateTime | null;
 };
 
 // ─── B.8 Leftovers and recalls ─────────────────────────────────────────────────────────────────────
@@ -794,40 +808,112 @@ export type ReportQuery = {
   territoryId?: number;
 };
 export type OutcomeKey = "BUSINESSES" | "SAVERS" | "CONNECT" | "RECORDED";
+export type ReportPeriod = { from: LocalDate; to: LocalDate };
+export type ReportAttentionKey = "OFFERS" | "ORDERS_TO_CONFIRM" | "AWAITING_BUYER" | "PRICE_NEEDED" | "FEES_UNPAID";
+/** The fields beyond the contract's list are in svforb's handoff SM11. */
 export type ReportOverview = {
+  period: ReportPeriod;
+  timezone: string;
+  currency: string;
   salesMinor: number;
   salesChangeMinor: number | null;
+  commissionMinor: number;
   youKeepMinor: number;
+  /** "10%", or the brackets in words; "" while no terms are set. */
   commissionLabel: string;
   ordersCompleted: number;
   partDeliveries: number;
   foodSoldKg: number;
   unknownWeightUnits: number;
+  /** null: nothing went on sale in the period, or one buyer is chosen. */
   sellThroughPercent: number | null;
   buyers: number;
   repeatBuyers: number;
   weeks: { from: LocalDate; salesMinor: number }[];
-  outcomes: { key: OutcomeKey; kg: number }[];
+  outcomes: { key: OutcomeKey; label: string; kg: number; unknownWeightUnits: number }[];
+  /** Always this month of the whole business; null for a site admin. */
   fees: SellMoreFees | null;
   recentOrders: ReportOrderRow[];
-  attention: { key: string; count: number; target: unknown }[];
-  /** Not in the contract: used for a currency only when `fees` is null. */
-  currency?: string;
+  attention: { key: ReportAttentionKey | string; count: number; target: unknown }[];
 };
-export type ReportSection = "listings" | "orders" | "buyers" | "food";
-/** Report rows have no field list in the contract. Known names are read when sent; other fields are not shown. */
-export type ReportOrderRow = Partial<Omit<SellMoreOrder, "commission">> & {
-  orderId?: PublicId;
-  buyer?: string | Party;
-  product?: string | ProductSummary;
-  goodsMinor?: number;
-  commissionMinor?: number;
-  commission?: SellMoreOrder["commission"] | number;
-  completedAt?: IsoDateTime | null;
-  createdAt?: IsoDateTime | null;
+
+export type ReportOrderRow = {
+  id: PublicId;
+  reference: string;
+  buyer: string;
+  title: string;
+  batchNumber: string;
+  siteName: string;
+  /** Quantity and goods are the accepted part after a part delivery. */
+  quantity: Quantity;
+  weightKg: number | null;
+  goodsMinor: number;
+  /** null when the order is off: shown as "–". */
+  commissionMinor: number | null;
+  currency: string;
+  status: OrderStatus;
+  statusLabel: string;
+  createdAt: IsoDateTime;
+  completedAt: IsoDateTime | null;
 };
-export type ReportRow = Record<string, unknown>;
-export type ReportResponse = Paginated<ReportRow> & { totals?: Record<string, unknown> };
+export type ReportListingRow = {
+  id: PublicId;
+  title: string;
+  batchNumber: string;
+  siteName: string;
+  categoryKey: string;
+  status: SellMoreListingStatus;
+  statusLabel: string;
+  listed: Quantity;
+  sold: Quantity;
+  available: Quantity;
+  sellThroughPercent: number | null;
+  orders: number;
+  salesMinor: number;
+  currency: string;
+  publishedAt: IsoDateTime | null;
+  endsAt: IsoDateTime | null;
+};
+export type ReportBuyerRow = {
+  /** The value of the `buyer` filter. */
+  id: string;
+  name: string;
+  businessType: string | null;
+  businessTypeLabel: string;
+  orders: number;
+  salesMinor: number;
+  foodKg: number;
+  repeat: boolean;
+  lastOrderAt: IsoDateTime;
+  currency: string;
+};
+export type ReportFoodRow = {
+  key: OutcomeKey;
+  label: string;
+  at: IsoDateTime;
+  title: string;
+  batchNumber: string;
+  units: number;
+  weightKg: number | null;
+  /** The buyer, or the charity that collected it. */
+  organisation: string | null;
+};
+export type ReportSections = {
+  orders: {
+    row: ReportOrderRow;
+    totals: { ordersCompleted: number; salesMinor: number; commissionMinor: number; youKeepMinor: number; foodSoldKg: number };
+  };
+  listings: { row: ReportListingRow; totals: { listings: number; sellThroughPercent: number | null } };
+  buyers: { row: ReportBuyerRow; totals: { buyers: number; repeatBuyers: number } };
+  food: { row: ReportFoodRow; totals: { outcomes: { key: OutcomeKey; label: string; kg: number }[]; kg: number; unknownWeightUnits: number } };
+};
+export type ReportSection = keyof ReportSections;
+export type ReportResponse<S extends ReportSection> = Paginated<ReportSections[S]["row"]> & {
+  totals: ReportSections[S]["totals"];
+  period: ReportPeriod;
+  timezone: string;
+  currency: string;
+};
 
 // ─── C. Admin ──────────────────────────────────────────────────────────────────────────────────────
 

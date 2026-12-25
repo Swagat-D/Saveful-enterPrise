@@ -22,7 +22,7 @@ import {
   useDone,
   type SmTone,
 } from "@/components/sell-more/kit";
-import { SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
+import { pickRows, ShowingOnly, SiteFilter, useListQuery } from "@/components/sell-more/sell/parts";
 import { useSellMore } from "@/components/sell-more/SellMoreWorkspace";
 import { useAction } from "@/components/sell-more/useAction";
 import { useLoad } from "@/components/sell-more/useLoad";
@@ -30,7 +30,7 @@ import { can } from "@/lib/sell-more/actions";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { dayText } from "@/lib/sell-more/format";
 import { deleteSellerListing, listSellerListings } from "@/lib/sellMoreApi";
-import type { ListingRow, ListingTab } from "@/lib/sellMoreTypes";
+import type { ListingRow, ListingsResponse, ListingTab } from "@/lib/sellMoreTypes";
 import { cn } from "@/lib/utils";
 
 /** M08, verbatim. */
@@ -48,13 +48,25 @@ const T = sellMoreCopy.listings;
 export const listingTone = (status: string): SmTone =>
   status === "LIVE" ? "green" : status === "SCHEDULED" ? "purple" : status === "PAUSED" ? "orange" : status === "REMOVED" ? "red" : "grey";
 
+/** People who may only look get no action for it; svforb then says it in the label. */
+const needsPrice = (row: ListingRow) => can(row, "WHOLE_LOT_PRICE") || /price/i.test(`${row.statusLabel} ${row.progress?.label ?? ""}`);
+
 export function ListingsScreen() {
   const ws = useSellMore();
   const query = useListQuery("/listings");
   const asked = query.get("tab");
   const tab: ListingTab = asked === "drafts" ? "DRAFTS" : asked === "ended" ? "ENDED" : "LIVE";
   const { siteId, page } = query;
-  const state = useLoad(ws.setup ? `${tab}|${siteId ?? ""}|${page}` : null, () => listSellerListings({ tab, siteId, page }), { keepPrevious: true });
+  // "Listings needing a new price" on D08.
+  const onlyPrice = tab === "LIVE" && query.get("show") === "price";
+  const state = useLoad(
+    ws.setup ? `${tab}|${siteId ?? ""}|${page}|${onlyPrice ? "price" : ""}` : null,
+    () =>
+      onlyPrice
+        ? pickRows<ListingRow, ListingsResponse>((paging) => listSellerListings({ tab, siteId, ...paging }), needsPrice)
+        : listSellerListings({ tab, siteId, page }),
+    { keepPrevious: true },
+  );
   usePolling(() => void state.reload(), 60000, state.data !== null);
   const [removing, setRemoving] = useState<ListingRow | null>(null);
   const [done, setDone] = useDone();
@@ -96,8 +108,9 @@ export function ListingsScreen() {
             { key: "ENDED", label: label(M08.ended, counts?.ended) },
           ]}
           value={tab}
-          onChange={(next) => query.set({ tab: next === "LIVE" ? null : next.toLowerCase() })}
+          onChange={(next) => query.set({ tab: next === "LIVE" ? null : next.toLowerCase(), show: null })}
         />
+        {onlyPrice ? <ShowingOnly label={sellMoreCopy.reports.showingPrice} onClear={() => query.set({ show: null })} /> : null}
         {done ? <SmNotice tone="success" title={done} /> : null}
         <Loaded state={state} rows={5}>
           {(data) => (
@@ -117,8 +130,8 @@ export function ListingsScreen() {
                   ))}
                 </ul>
               ) : (
-                <SmEmpty title={T.empty[tab] ?? ""} action={listStock && tab !== "ENDED" ? <SmLink href={ws.href("/list")}>{M08.list}</SmLink> : null}>
-                  {T.emptyBody[tab]}
+                <SmEmpty title={onlyPrice ? sellMoreCopy.reports.nothingWaiting : (T.empty[tab] ?? "")} action={listStock && !onlyPrice && tab !== "ENDED" ? <SmLink href={ws.href("/list")}>{M08.list}</SmLink> : null}>
+                  {onlyPrice ? sellMoreCopy.reports.nothingWaitingBody : T.emptyBody[tab]}
                 </SmEmpty>
               )}
               <Pager pagination={data.pagination} onPage={(next) => query.set({ page: next > 1 ? next : null })} />
