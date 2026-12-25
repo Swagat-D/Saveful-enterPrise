@@ -34,6 +34,25 @@ export const BACKUP_CARD_WEB_COPY = {
   notConfigured: "Card details can't be added here yet. Please try again later.",
 };
 
+/**
+ * Whose card this is. Sell More charges the same saved card through its own routes, with its own words and colour; left
+ * out, everything is as it was for Savers.
+ */
+export type BackupCardSource = {
+  get: () => Promise<BusinessPaymentMethod>;
+  setup: () => Promise<{ clientSecret: string }>;
+  errorMessage: (error: unknown) => string;
+  isRefused: (error: unknown) => boolean;
+};
+export type BackupCardText = { title: string; body: string; none: string; add: string; change: string };
+const SAVERS_SOURCE: BackupCardSource = {
+  get: getBusinessPaymentMethod,
+  setup: setupBusinessPaymentMethod,
+  errorMessage: saversErrorMessage,
+  isRefused: isWriteRefused,
+};
+const TILE = { savers: "bg-savers-blue-tint text-savers-blue", sellMore: "bg-sell-more-tint text-sell-more" } as const;
+
 /** "Visa •••• 4242, expires 12/30" (api/S4); direct debit has no expiry. */
 export function describePaymentMethod(method: NonNullable<BusinessPaymentMethod>) {
   const brand =
@@ -47,7 +66,22 @@ export function describePaymentMethod(method: NonNullable<BusinessPaymentMethod>
   return saversCopy.backupCard.saved(brand, method.last4, expiry);
 }
 
-export function BackupCard({ canWrite, onRefused }: { canWrite: boolean; onRefused: () => void }) {
+export function BackupCard({
+  canWrite,
+  onRefused,
+  source = SAVERS_SOURCE,
+  text = saversCopy.backupCard,
+  tone = "savers",
+  onSaved,
+}: {
+  canWrite: boolean;
+  onRefused: () => void;
+  /** Must keep the same identity between renders. */
+  source?: BackupCardSource;
+  text?: BackupCardText;
+  tone?: keyof typeof TILE;
+  onSaved?: () => void;
+}) {
   const [method, setMethod] = useState<BusinessPaymentMethod | undefined>(undefined);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,15 +90,15 @@ export function BackupCard({ canWrite, onRefused }: { canWrite: boolean; onRefus
 
   const load = useCallback(async () => {
     try {
-      const next = await getBusinessPaymentMethod();
+      const next = await source.get();
       setMethod(next ?? null);
       return next ?? null;
     } catch (err) {
       setMethod(null);
-      setError(saversErrorMessage(err));
+      setError(source.errorMessage(err));
       return null;
     }
-  }, []);
+  }, [source]);
 
   useLoadEffect(load);
 
@@ -77,11 +111,11 @@ export function BackupCard({ canWrite, onRefused }: { canWrite: boolean; onRefus
     }
     setStarting(true);
     try {
-      const { clientSecret: secret } = await setupBusinessPaymentMethod();
+      const { clientSecret: secret } = await source.setup();
       setClientSecret(secret);
     } catch (err) {
-      if (isWriteRefused(err)) onRefused();
-      else setError(saversErrorMessage(err));
+      if (source.isRefused(err)) onRefused();
+      else setError(source.errorMessage(err));
     } finally {
       setStarting(false);
     }
@@ -97,9 +131,11 @@ export function BackupCard({ canWrite, onRefused }: { canWrite: boolean; onRefus
       const next = await load();
       if (next && `${next.brand}${next.last4}` !== before) {
         setInfo(null);
+        onSaved?.();
         return;
       }
     }
+    onSaved?.();
   };
 
   const stripe = useMemo(() => getStripe(), []);
@@ -108,20 +144,20 @@ export function BackupCard({ canWrite, onRefused }: { canWrite: boolean; onRefus
     <section id="backup-card" className="scroll-mt-24 rounded-xl border border-[#E7E4DC] p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-savers-blue-tint text-savers-blue">
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${TILE[tone]}`}>
             <CreditCard className="h-4 w-4" aria-hidden />
           </span>
           <div>
-            <p className="font-saveful-semibold text-sm text-[#1A1A1B]">{saversCopy.backupCard.title}</p>
-            <p className="font-saveful text-sm text-[#6B6A65]">{saversCopy.backupCard.body}</p>
+            <p className="font-saveful-semibold text-sm text-[#1A1A1B]">{text.title}</p>
+            <p className="font-saveful text-sm text-[#6B6A65]">{text.body}</p>
             <p className="mt-1 font-saveful text-sm text-[#1A1A1B]" data-testid="backup-card-status">
-              {method === undefined ? "…" : method ? describePaymentMethod(method) : saversCopy.backupCard.none}
+              {method === undefined ? "…" : method ? describePaymentMethod(method) : text.none}
             </p>
           </div>
         </div>
         {canWrite && !clientSecret ? (
           <Button type="button" variant="secondary" size="sm" disabled={starting || method === undefined} onClick={() => void start()}>
-            {method ? saversCopy.backupCard.change : saversCopy.backupCard.add}
+            {method ? text.change : text.add}
           </Button>
         ) : null}
       </div>

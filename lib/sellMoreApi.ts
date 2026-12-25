@@ -21,6 +21,7 @@ import type {
   AdminRecall,
   BuyRequest,
   CreateListingRequest,
+  DocKind,
   DocumentLink,
   DocumentPurpose,
   DocumentUpload,
@@ -129,7 +130,8 @@ export const createLot = (body: LotRequest, idempotencyKey: string) => post<Lot>
 export const updateLot = (id: PublicId, body: UpdateLotRequest) => patch<Lot>(`/sell-more/lots/${enc(id)}`, body);
 export const deleteLot = (id: PublicId) => del(`/sell-more/lots/${enc(id)}`);
 
-export const createDocument = (body: { purpose: DocumentPurpose; contentType: string; sizeBytes: number }) =>
+/** `kind` is svforb's (SM3), for lot documents. */
+export const createDocument = (body: { purpose: DocumentPurpose; contentType: string; sizeBytes: number; kind?: DocKind }) =>
   post<DocumentUpload>("/sell-more/documents", body);
 export const completeDocument = (id: PublicId) => post<SellMoreDoc>(`/sell-more/documents/${enc(id)}/complete`);
 export const getDocumentLink = (id: PublicId) => get<DocumentLink>(`/sell-more/documents/${enc(id)}/link`);

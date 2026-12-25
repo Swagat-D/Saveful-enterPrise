@@ -110,6 +110,7 @@ export type ListingFormat = {
 };
 
 export type ComparisonType = "NORMAL_WHOLESALE" | "LAST_INVOICE" | "LIST_PRICE";
+export type SaleComparison = ComparisonType | null;
 export type Saving = {
   shown: boolean;
   percent: number | null;
@@ -413,7 +414,8 @@ export type MarketCard = {
   title: string;
   imageUrl: string | null;
   seller: Party;
-  price: { amountMinor: number; label: string };
+  /** Null when nothing can be bought at this moment (svforb SM4). */
+  price: { amountMinor: number; label: string } | null;
   available: Quantity;
   foodDateLabel: string | null;
   conditionNote: string | null;
@@ -423,7 +425,7 @@ export type MarketCard = {
   deliveryLabel: string;
   canOffer: boolean;
   canBuyNow: boolean;
-  /** Not in the contract: `price` has no currency on a card. */
+  /** Not in the contract (svforb SM4 sends it). */
   currency?: string;
 };
 export type Facet = { key: string; label: string; count: number };
@@ -445,7 +447,7 @@ export type MarketListing = MarketCard & {
   sellerAnswersWithinHours: number;
   currency: string;
   actions: ActionKey[];
-  /** Not in the contract: offered as radio choices when sent, otherwise the server's `deliveryLabel` text is shown. */
+  /** Not in the contract (svforb SM4 sends it): the choices for the buyer. */
   deliveryMethods?: DeliveryMethod[];
 };
 export type QuoteRequest = { siteId: SiteId; format: FormatKey; quantity: number; offerPriceMinor?: number };

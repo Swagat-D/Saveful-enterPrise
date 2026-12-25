@@ -34,7 +34,13 @@ function isKnownCode(value: unknown): value is SellMoreErrorCode {
   return typeof value === "string" && KNOWN_CODES.has(value);
 }
 
+function isSellMoreError(value: unknown): value is SellMoreError {
+  return typeof value === "object" && value !== null && !(value instanceof Error) && "kind" in value && "details" in value;
+}
+
+/** Reads anything thrown by a Sell More call. An error that was already read is returned as it is. */
 export function getSellMoreError(error: unknown): SellMoreError {
+  if (isSellMoreError(error)) return error;
   if (error instanceof SellMoreDisabledError) {
     return { kind: "disabled", code: null, status: null, message: error.message, details: {} };
   }
