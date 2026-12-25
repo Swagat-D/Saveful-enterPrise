@@ -76,14 +76,15 @@ Each line starts when the backend handoff it needs exists (or earlier against CO
 
 | # | Milestone | Screens | Needs (API handoff) | Status |
 |---|---|---|---|---|
-| PF0 | Portal foundation: tests, tokens, Savers API layer, sidebar NEW badge, design refs | — | — | ☐ |
-| PF1 | Business/Enterprise Savers dashboard: six tabs + exports | D01, D02, D03 | S12, PB1, S13 (statements) | ☐ |
-| PF2 | Browser workflows: full retailer parity on desktop (brief §4.3) | B-flows on web | S4, S5, S8, S9, S11, S14, PB1 (import) | ☐ |
-| PF3 | Sites & modules (enterprise admin) | D07 | PB3 | ☐ |
-| PF4 | Platform admin: Saveful Savers menu (7 tabs) | D05 + admin tabs | PB2, S11, S6 | ☐ |
-| PF5 | Platform admin: org Plan & modules tab | D06 | PB3, S16 | ☐ |
-| PF6 | QA, accessibility, release | all | S15 | ☐ |
-| PF7 | Business billing: pay per site (opt-in), plan picker hidden under module billing | Plans page | S16 | ☐ (built 14 Dec 2026, needs a signed-in check) |
+| PF0 | Portal foundation: tests, tokens, Savers API layer, sidebar NEW badge, design refs | — | — | ✅ 2026-12-15 `f55ce49`: vitest + MSW, Savers tokens, `lib/saversApi.ts`, NEW badge only with the flag on (test) |
+| PF1 | Business/Enterprise Savers dashboard: six tabs + exports | D01, D02, D03 | S12, PB1, S13 (statements) | ✅ 2026-12-21 `edefd2e`: six tabs, URL filters, CSV/Excel, statements, MFC Savers line (`test/savers/pf1`) |
+| PF2 | Browser workflows: full retailer parity on desktop (brief §4.3) | B-flows on web | S4, S5, S8, S9, S11, S14, PB1 (import) | ✅ 2026-12-15 `f55ce49`: items 1–9 built (`test/savers/pf2`); manual: backup card with a Stripe test SetupIntent still to do |
+| PF3 | Sites & modules (enterprise admin) | D07 | PB3 | ✅ 2026-12-21 `714418e`: switches, off warning, changed-only save, view-only (`test/savers/pf3`) |
+| PF4 | Platform admin: Saveful Savers menu (7 tabs) | D05 + admin tabs | PB2, S11, S6 | ✅ 2026-12-21 `9c3e509`: 7 tabs, reasons enforced, outbox replay, recall, `consumerRef` only (`test/savers/pf4`) |
+| PF5 | Platform admin: org Plan & modules tab | D06 | PB3, S16 | ✅ 2026-12-21 `5e169db`: D06 fixture $882 / "now $1,032", billing codes, move to module billing (`test/savers/pf5`) |
+| PF6 | QA, accessibility, release | all | S15 | ✅ code 2026-12-21 `c81d469`: dialog focus, build clean, flag documented; manual: `QA.md` portal walk (Chrome + Safari, 1280/1440) still to do |
+| PF7 | Business billing: pay per site (opt-in), plan picker hidden under module billing | Plans page | S16 | ✅ 2026-12-14 `88b6a65`: reason messages, MODULES hides plans (tests); manual: signed-in Stripe test-mode switch still to do |
+| PF8 | Match the client's portal pages (client PDF), plus the admin-only preview flag | D01–D03, D05–D07 | — | ✅ 2026-12-24 `2cf3428`, `08d2c2a`: pages restyled to the PDF; `NEXT_PUBLIC_SAVERS_ENABLED=admin` |
 
 Tick ☐ → ✅ with a one-line note in the **master** file, then run `scripts/sync-docs.sh`.
 
