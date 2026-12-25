@@ -85,8 +85,8 @@ export function timeLeftText(seconds: number): string {
 
 export const numberText = (value: number) => numberFormat.format(value);
 export const weightText = (kg: number) => `${weightFormat.format(kg)} kg`;
-/** "61.4 t" from 10 tonnes up, "9,600 kg" below (D11). */
-export const bigWeightText = (kg: number) => (kg >= 10000 ? `${weightFormat.format(kg / 1000)} t` : weightText(kg));
+/** "61.4 t" and "0.4 t" (D11); small amounts stay in kilograms. */
+export const bigWeightText = (kg: number) => (kg >= 100 ? `${weightFormat.format(kg / 1000)} t` : weightText(kg));
 
 /** A price as the designs write it: "$12.00", "$9.60", but "$440" and "$6,400". */
 export const priceText = (minor: number, currency: string) =>

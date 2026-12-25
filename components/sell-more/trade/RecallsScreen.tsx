@@ -1,7 +1,7 @@
 "use client";
 
 /** Recall alerts a business received (M17B) or sent (M17A). An alert is never deleted, only updated. */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Mail, MessageSquare, Phone, User } from "lucide-react";
 import Link from "next/link";
@@ -173,7 +173,12 @@ export function RecallScreen({ id }: { id: string }) {
           {(recall) => (
             <>
               {message ? <SmNotice tone="success" title={message} /> : null}
-              <RecallView recall={recall} onDone={show} reload={state.reload} />
+              <RecallView
+                recall={recall}
+                onDone={show}
+                reload={state.reload}
+                orderHref={(orderId) => ws.href(`/${recall.role === "BUYER" ? "purchases" : "orders"}/${encodeURIComponent(orderId)}`)}
+              />
             </>
           )}
         </Loaded>
@@ -186,11 +191,14 @@ export type RecallViewProps = {
   recall: SellMoreRecall;
   onDone: (recall: SellMoreRecall, message: string) => void;
   reload: () => Promise<unknown>;
+  orderHref: (orderId: string) => string;
+  /** On Saveful's pages: how an update is sent there, and what goes under the recall contact. */
+  admin?: { sendUpdate: (id: string, body: { text: string }, key: string) => Promise<SellMoreRecall>; aside: ReactNode };
 };
 
-function RecallView(props: RecallViewProps) {
-  const { recall } = props;
-  const buyer = recall.role === "BUYER";
+export function RecallView(props: RecallViewProps) {
+  const { recall, admin } = props;
+  const buyer = recall.role === "BUYER" && !admin;
   const { contact } = recall;
   return (
     <>
@@ -221,7 +229,7 @@ function RecallView(props: RecallViewProps) {
             <SmSection title={buyer ? (recall.purchases.length === 1 ? M17B.purchase : T.purchases) : T.buyers} flush>
               <ul>
                 {recall.purchases.map((purchase) => (
-                  <PurchaseLine key={purchase.orderId} purchase={purchase} buyer={buyer} />
+                  <PurchaseLine key={purchase.orderId} purchase={purchase} buyer={buyer} href={props.orderHref(purchase.orderId)} />
                 ))}
               </ul>
             </SmSection>
@@ -249,13 +257,14 @@ function RecallView(props: RecallViewProps) {
             </ul>
           </SmSection>
           {buyer ? <BuyerActions {...props} /> : <SellerSide {...props} />}
+          {admin?.aside}
         </div>
       </div>
     </>
   );
 }
 
-function SellerSide({ recall, onDone }: RecallViewProps) {
+function SellerSide({ recall, onDone, admin }: RecallViewProps) {
   const { done, total } = recall.acknowledged;
   const [open, setOpen] = useState(false);
   // Kept here, so closing the dialog doesn't lose the text.
@@ -271,6 +280,7 @@ function SellerSide({ recall, onDone }: RecallViewProps) {
       {open ? (
         <UpdateDialog
           recall={recall}
+          send={admin?.sendUpdate ?? addRecallUpdate}
           text={text}
           setText={setText}
           onClose={() => setOpen(false)}
@@ -287,12 +297,14 @@ function SellerSide({ recall, onDone }: RecallViewProps) {
 
 function UpdateDialog({
   recall,
+  send,
   text,
   setText,
   onClose,
   onDone,
 }: {
   recall: SellMoreRecall;
+  send: (id: string, body: { text: string }, key: string) => Promise<SellMoreRecall>;
   text: string;
   setText: (text: string) => void;
   onClose: () => void;
@@ -317,7 +329,7 @@ function UpdateDialog({
             busy={busy !== null}
             onClick={() => {
               setTried(true);
-              if (!missing) void run("update", body, (key) => addRecallUpdate(recall.id, body, key), { onDone });
+              if (!missing) void run("update", body, (key) => send(recall.id, body, key), { onDone });
             }}
           >
             {N.updateSend}
@@ -365,13 +377,12 @@ function Updates({ recall }: { recall: SellMoreRecall }) {
   );
 }
 
-function PurchaseLine({ purchase, buyer }: { purchase: SellMoreRecall["purchases"][number]; buyer: boolean }) {
-  const ws = useSellMore();
+function PurchaseLine({ purchase, buyer, href }: { purchase: SellMoreRecall["purchases"][number]; buyer: boolean; href: string }) {
   const quantity = typeof purchase.quantity === "string" ? purchase.quantity : purchase.quantity.label;
   return (
     <li className={cn("border-t px-3.5 py-2.5 first:border-t-0", LINE)}>
       <Link
-        href={ws.href(`/${buyer ? "purchases" : "orders"}/${encodeURIComponent(purchase.orderId)}`)}
+        href={href}
         className={cn("rounded-[4px] font-saveful-semibold text-[13px] hover:underline", INK, focusRing)}
       >
         {[purchase.reference, quantity, buyer ? null : purchase.buyerName].filter(Boolean).join(" · ")}

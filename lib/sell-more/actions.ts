@@ -52,6 +52,16 @@ const WORDS = {
   ADD_UPDATE: ["ADD_UPDATE", "UPDATE", "UPDATES"],
   // Fees
   PAY_NOW: ["PAY_NOW", "PAY"],
+  // Saveful admin (svforb SM2, SM5, SM8, SM11)
+  APPROVE: ["APPROVE"],
+  SUSPEND: ["SUSPEND"],
+  UNSUSPEND: ["UNSUSPEND"],
+  REMOVE: ["REMOVE"],
+  HIDE: ["HIDE"],
+  KEEP: ["KEEP"],
+  RETRY: ["RETRY"],
+  WAIVE: ["WAIVE"],
+  CREDIT: ["CREDIT"],
 } as const;
 
 export type SellMoreAction = keyof typeof WORDS;

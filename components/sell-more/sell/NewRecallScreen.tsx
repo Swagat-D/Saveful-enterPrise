@@ -30,7 +30,7 @@ import { useLoad } from "@/components/sell-more/useLoad";
 import { sellMoreCopy } from "@/lib/sell-more/copy";
 import { numberText } from "@/lib/sell-more/format";
 import { createRecall, getSellerListing, listLots, previewRecall } from "@/lib/sellMoreApi";
-import type { RecallPreview, SiteId } from "@/lib/sellMoreTypes";
+import type { RecallPreview, RecallRequest, SellMoreRecall, SiteId } from "@/lib/sellMoreTypes";
 import { cn } from "@/lib/utils";
 
 /** M17A, verbatim. */
@@ -50,7 +50,7 @@ const T = sellMoreCopy.newRecall;
 const R = sellMoreCopy.recalls;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^[+()\d\s-]{6,20}$/;
-type Batch = { productId: string; name: string; batchNumber: string };
+export type RecallBatch = { productId: string; name: string; batchNumber: string };
 
 export function NewRecallScreen() {
   const ws = useSellMore();
@@ -63,7 +63,7 @@ export function NewRecallScreen() {
   const [picking, setPicking] = useState(false);
 
   // An order names the batch but not its product: its listing knows it, or the only stock lot with that number.
-  const found = useLoad(ws.setup && batchNumber && !productId ? `batch-${listingId ?? ""}-${batchNumber}` : null, async (): Promise<Batch | null> => {
+  const found = useLoad(ws.setup && batchNumber && !productId ? `batch-${listingId ?? ""}-${batchNumber}` : null, async (): Promise<RecallBatch | null> => {
     if (listingId) {
       const listing = await getSellerListing(listingId).catch(() => null);
       if (listing) return { productId: listing.product.id, name: listing.product.name, batchNumber: listing.lot.batchNumber };
@@ -75,7 +75,7 @@ export function NewRecallScreen() {
     const first = same[0];
     return first && products.size === 1 ? { productId: first.product.id, name: first.product.name, batchNumber: first.batchNumber } : null;
   });
-  const batch: Batch | null = productId && batchNumber ? { productId, name: "", batchNumber } : (found.data ?? null);
+  const batch: RecallBatch | null = productId && batchNumber ? { productId, name: "", batchNumber } : (found.data ?? null);
   const looking = found.loading;
   const preview = useLoad(batch ? `${batch.productId}|${batch.batchNumber}` : null, () =>
     previewRecall({ productId: batch?.productId ?? "", batchNumber: batch?.batchNumber ?? "" }),
@@ -112,6 +112,9 @@ export function NewRecallScreen() {
                 batch={{ ...batch, name: answer.productName ?? batch.name, batchNumber: answer.batchNumber ?? batch.batchNumber }}
                 preview={answer}
                 change={pick}
+                disabled={ws.viewOnly}
+                send={createRecall}
+                onSent={(recall) => router.replace(ws.href(`/recalls/${encodeURIComponent(recall.id)}?done=sent`))}
               />
             )}
           </Loaded>
@@ -134,9 +137,24 @@ export function NewRecallScreen() {
 
 type Form = { reason: string; instructions: string; name: string; phone: string; email: string };
 
-function RecallForm({ batch, preview, change }: { batch: Batch; preview: RecallPreview; change: ReactNode }) {
-  const ws = useSellMore();
-  const router = useRouter();
+/** The form itself. Saveful's own recall page (admin) uses it too, with its own request and two lines of its own. */
+export function RecallForm({
+  batch,
+  preview,
+  change,
+  disabled = false,
+  send: request,
+  onSent,
+  texts = M17A,
+}: {
+  batch: RecallBatch;
+  preview: RecallPreview;
+  change: ReactNode;
+  disabled?: boolean;
+  send: (body: RecallRequest, key: string) => Promise<SellMoreRecall>;
+  onSent: (recall: SellMoreRecall) => void;
+  texts?: { legal: string; foot: string };
+}) {
   const contact = preview.contact;
   const draft = useDraft<Form>(`recall-${batch.productId}-${batch.batchNumber}`, {
     reason: "",
@@ -171,10 +189,10 @@ function RecallForm({ batch, preview, change }: { batch: Batch; preview: RecallP
   };
   const send = () => {
     const body = { productId: batch.productId, batchNumber: batch.batchNumber, ...clean, legalConfirmed: true as const };
-    void run("recall", body, (key) => createRecall(body, key), {
+    void run("recall", body, (key) => request(body, key), {
       onDone: (recall) => {
         draft.clear();
-        router.replace(ws.href(`/recalls/${encodeURIComponent(recall.id)}?done=sent`));
+        onSent(recall);
       },
       onError: () => {
         setSure(false);
@@ -253,18 +271,18 @@ function RecallForm({ batch, preview, change }: { batch: Batch; preview: RecallP
         {saversAffected ? <SmNotice tone="warning" title={T.saversAffected} /> : null}
         <section className={cn(card, "flex flex-col gap-3 p-3.5")}>
           <SmCheckbox checked={legal} invalid={tried && !legal} onChange={setLegal}>
-            <span className="font-saveful-semibold text-[12.5px] leading-[1.45]">{M17A.legal}</span>
+            <span className="font-saveful-semibold text-[12.5px] leading-[1.45]">{texts.legal}</span>
           </SmCheckbox>
           {tried && !legal ? (
             <p role="alert" className="font-saveful text-[11.5px] text-[#B3261E]">
               {T.legalNeeded}
             </p>
           ) : null}
-          <SmButton type="submit" variant="danger" className="h-10 w-full" icon={<AlertTriangle className="h-4 w-4" aria-hidden />} disabled={ws.viewOnly}>
+          <SmButton type="submit" variant="danger" className="h-10 w-full" icon={<AlertTriangle className="h-4 w-4" aria-hidden />} disabled={disabled}>
             {label}
           </SmButton>
           <ActionError error={error} />
-          <p className={cn("text-center font-saveful text-[11.5px] leading-[1.45]", MUTED)}>{M17A.foot}</p>
+          <p className={cn("text-center font-saveful text-[11.5px] leading-[1.45]", MUTED)}>{texts.foot}</p>
         </section>
       </div>
       {sure ? (

@@ -613,6 +613,8 @@ export type SellMoreOrder = {
   actions: ActionKey[];
   /** Not in the contract (svforb SM7 sends them; people, places and papers only once the order is confirmed). */
   listingId?: PublicId | null;
+  /** The seller's product, to start a recall; null for the buyer (CONTRACT §G.2). */
+  productId?: PublicId | null;
   contact?: { name: string | null; phone: string | null; email: string | null } | null;
   documents?: SellMoreDoc[];
   pickup?: { siteName: string; address: string | null; times: string | null; loadingNotes: string | null } | null;
@@ -932,18 +934,19 @@ export type AdminCheckKey =
   | "FAILED_CHARGES"
   | "STUCK_ORDERS";
 export type AdminTopSeller = {
-  organisationId?: number;
-  name?: string;
-  sellerName?: string;
-  businessType?: string;
-  salesMinor?: number;
-  orders?: number;
-  foodSoldKg?: number;
-  commissionMinor?: number;
-  monthlyFeeLabel?: string;
-  monthlyFeeMinor?: number;
-  topUpMinor?: number;
-  covered?: boolean;
+  organisationId: number;
+  name: string;
+  businessType: BusinessType | null;
+  businessTypeLabel: string | null;
+  salesMinor: number;
+  orders: number;
+  foodSoldKg: number;
+  commissionMinor: number;
+  monthlyFeeMinor: number;
+  topUpMinor: number;
+  covered: boolean;
+  /** Ready to show: "$0 (agreed)", "Covered", "$35 top-up". */
+  monthlyFeeLabel: string;
 };
 export type SellMoreAdminOverview = {
   salesMinor: number;
@@ -959,107 +962,157 @@ export type SellMoreAdminOverview = {
   buyers: number;
   repeatBuyers: number;
   weeks: { from: LocalDate; salesMinor: number }[];
-  categories: { key: string; label: string; percent: number }[];
+  categories: { key: string; label: string; salesMinor: number; percent: number }[];
   checks: { key: AdminCheckKey | string; count: number }[];
   topSellers: AdminTopSeller[];
-  currency?: string;
+  /** Not in the contract (svforb SM11 sends them). */
+  period: ReportPeriod;
+  timezone: string;
+  market: string;
+  currency: string;
+  unknownWeightUnits: number;
 };
 
-/** Admin list rows and details have no field list in the contract: everything beyond the id is read when sent. */
-export type AdminBusiness = {
+/** Admin rows and details have no field list in the contract; these are svforb's (SM2, SM5, SM8, SM9, SM11). */
+export type AdminBusinessRow = {
   organisationId: number;
-  name?: string;
-  organisationName?: string;
-  legalName?: string | null;
-  abn?: string | null;
-  abnValid?: boolean | null;
-  status?: SetupStatus | string;
-  roles?: { seller?: boolean; buyer?: boolean };
-  businessType?: string | null;
-  contactName?: string | null;
-  contactPhone?: string | null;
-  contactEmail?: string | null;
-  foodRegistrations?: FoodRegistration[];
-  sites?: { siteId?: number; name: string; state?: string | null; address?: string | null }[];
-  moduleOn?: boolean;
-  card?: { last4: string } | null;
-  termsVersion?: string | null;
-  termsAcceptedAt?: IsoDateTime | null;
-  submittedAt?: IsoDateTime | null;
-  createdAt?: IsoDateTime | null;
-  reviewedAt?: IsoDateTime | null;
-  reviewedBy?: string | null;
-  reason?: string | null;
-  steps?: SetupStep[];
-  liveListings?: number;
-  openOrders?: number;
-  cancelledOrders?: number;
-  actions?: ActionKey[];
+  name: string;
+  abn: string | null;
+  abnValid: boolean;
+  /** Can be APPROVED in the waiting list: an approved buyer that also wants to sell. */
+  status: SetupStatus;
+  roles: { seller: boolean; buyer: boolean };
+  businessType: BusinessType | null;
+  submittedAt: IsoDateTime | null;
+  reviewedAt: IsoDateTime | null;
+  reason: string | null;
+  actions: ActionKey[];
+};
+export type AdminBusinessesResponse = Paginated<AdminBusinessRow> & { counts: Record<SetupStatus, number> };
+export type AdminBusiness = AdminBusinessRow & {
+  organisationType: string | null;
+  gstRegistered: boolean | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  foodRegistrations: FoodRegistration[];
+  sites: { siteId: SiteId; name: string; state: string | null; address: string | null; active: boolean }[];
+  moduleOn: boolean;
+  card: { last4: string } | null;
+  termsVersion: string | null;
+  termsAcceptedAt: IsoDateTime | null;
+  createdAt: IsoDateTime;
+  reviewedBy: string | null;
+  feesOverdue: boolean;
+  steps: SetupStep[];
+  liveListings: number;
+  openOrders: number;
+  /** Confirmed orders this business called off itself. */
+  cancelledOrders: number;
 };
 export type AdminListing = {
   id: PublicId;
-  title?: string;
-  sellerName?: string;
-  organisationName?: string;
-  organisationId?: number;
-  batchNumber?: string | null;
-  status?: string;
-  statusLabel?: string;
-  available?: Quantity;
-  savingPercent?: number | null;
-  saving?: Saving | null;
-  publishedAt?: IsoDateTime | null;
-  endsAt?: IsoDateTime | null;
-  flags?: number;
-  actions?: ActionKey[];
+  title: string;
+  organisationId: number;
+  organisationName: string;
+  sellerName: string;
+  /** Buyers don't see the seller's name before they buy. */
+  nameHidden: boolean;
+  batchNumber: string;
+  categoryKey: string | null;
+  foodUse: string;
+  status: string;
+  statusLabel: string;
+  total: Quantity;
+  available: Quantity;
+  savingPercent: number | null;
+  savingHidden: boolean;
+  /** Open "This saving looks wrong" flags. */
+  flags: number;
+  currency: string;
+  publishedAt: IsoDateTime | null;
+  endsAt: IsoDateTime | null;
+  actions: ActionKey[];
+  /** Not sent yet; asked for, so a recall can start from a listing without typing the product's id. */
+  productId?: PublicId | null;
 };
+export type FlagStatus = "OPEN" | "HIDDEN" | "KEPT";
 export type SavingFlag = {
-  id: PublicId | number;
-  listingId?: PublicId;
-  title?: string;
-  sellerName?: string;
-  flaggedBy?: string;
-  buyerName?: string;
-  note?: string | null;
-  savingPercent?: number | null;
-  priceMinor?: number | null;
-  comparisonMinor?: number | null;
-  comparisonType?: ComparisonType | null;
-  currency?: string;
-  createdAt?: IsoDateTime;
-  status?: string;
-  decision?: "HIDE" | "KEEP" | null;
+  id: PublicId;
+  status: FlagStatus;
+  listingId: PublicId;
+  title: string;
+  sellerOrganisationId: number;
+  sellerName: string | null;
+  buyerName: string | null;
+  flaggedBy: string | null;
+  note: string | null;
+  savingPercent: number | null;
+  format: FormatKey | null;
+  priceMinor: number | null;
+  comparisonMinor: number | null;
+  comparisonType: ComparisonType | null;
+  currency: string;
+  createdAt: IsoDateTime;
+  resolvedAt: IsoDateTime | null;
+  resolveReason: string | null;
+  actions: ActionKey[];
 };
+export type AdminOrderCheck = "DISPUTES" | "STUCK_ORDERS";
 export type AdminOrderRow = {
   id: PublicId;
   reference: string;
-  title?: string;
-  sellerName?: string;
-  buyerName?: string;
-  status?: string;
-  statusLabel?: string;
-  quantity?: Quantity;
-  goodsMinor?: number;
-  commissionMinor?: number;
-  money?: MoneyTotals;
-  currency?: string;
-  createdAt?: IsoDateTime;
+  title: string;
+  batchNumber: string | null;
+  sellerOrganisationId: number;
+  sellerName: string;
+  buyerOrganisationId: number;
+  buyerName: string;
+  quantity: Quantity;
+  goodsMinor: number;
+  /** Null when the order is off. */
+  commissionMinor: number | null;
+  currency: string;
+  status: OrderStatus;
+  statusLabel: string;
+  createdAt: IsoDateTime;
+  completedAt: IsoDateTime | null;
 };
-export type AdminOrder = Partial<SellMoreOrder> &
-  AdminOrderRow & {
-    timeline?: { at: IsoDateTime; title?: string; text?: string; type?: string; actor?: string | null; detail?: string | null }[];
-    charges?: AdminCharge[];
-  };
-export type AdminRecall = Partial<Omit<SellMoreRecall, "id">> & { id: PublicId; organisationId?: number; buyers?: number };
-export type AdminCharge = Partial<Omit<FeeCharge, "id">> & {
-  id: PublicId;
-  organisationId?: number;
-  organisationName?: string;
-  sellerName?: string;
-  attempts?: number;
-  failureReason?: string | null;
-  createdAt?: IsoDateTime;
-  actions?: ActionKey[];
+export type AdminContact = { name: string | null; phone: string | null; email: string | null };
+/** The order as its seller sees it, plus both businesses, its history and its charges. Read only. */
+export type AdminOrder = SellMoreOrder & {
+  sellerOrganisationId: number;
+  sellerName: string;
+  sellerContact: AdminContact | null;
+  buyerOrganisationId: number;
+  buyerName: string;
+  buyerContact: AdminContact | null;
+  timeline: { at: IsoDateTime; type: string; title: string; actor: string; detail: string | null }[];
+  charges: AdminCharge[];
+};
+export type AdminRecall = SellMoreRecall & {
+  organisationId: number;
+  result?: {
+    listingsRemoved: number;
+    requestsClosed: number;
+    ordersCancelled: number;
+    savers: { state: "RECALLED" | "NOT_LISTED" | "RETRYING" | "PENDING" | string; recallId?: unknown };
+  } | null;
+};
+export type AdminCharge = FeeCharge & {
+  description: string;
+  orderId: PublicId | null;
+  currency: string;
+  createdAt: IsoDateTime;
+  paidAt: IsoDateTime | null;
+  organisationId: number;
+  businessName: string;
+  attempts: number;
+  failureReason: string | null;
+  /** Without tax; part of `amountMinor` that was already given back. */
+  creditedMinor: number;
+  note: string | null;
+  actions: ActionKey[];
 };
 
 /** Values of one dated version. Field names of svforb SM1 (`admin-settings.service.ts`), a superset of the contract's. */
@@ -1075,7 +1128,13 @@ export type SellMoreMarketValues = {
   confirmBusinessDays: number;
   holidays: LocalDate[];
   notHumanEnabled: boolean;
-  effectiveFrom?: IsoDateTime;
+  effectiveFrom: IsoDateTime;
+  reason: string | null;
+  openRequestLimit: number;
+  notHumanStates: string[];
+  notHumanBusinessTypes: BusinessType[];
+  termsVersion: string;
+  termsUrl: string | null;
   /** Commission on one $8,000 order under this version, worked out by the server (D09). */
   exampleOrder?: { goodsMinor: number; commissionMinor: number } | null;
 };
@@ -1083,12 +1142,14 @@ export type SellMoreMarket = {
   code: string;
   name: string;
   currency: string;
-  timezone?: string;
+  taxName: string;
+  taxRateBps: number;
+  timezone: string;
   status: "DRAFT" | "LIVE" | "PAUSED" | "NOT_SET_UP" | string;
   /** False until the launch rate is switched on: nobody can publish yet. */
-  feesActive?: boolean;
+  feesActive: boolean;
   current: SellMoreMarketValues | null;
-  scheduled?: SellMoreMarketValues[];
+  scheduled: SellMoreMarketValues[];
 };
 /** Anything left out keeps its value, so only changed values are sent. */
 export type MarketSettingsRequest = Partial<{
@@ -1103,8 +1164,12 @@ export type MarketSettingsRequest = Partial<{
   confirmBusinessDays: number;
   holidays: LocalDate[];
   notHumanEnabled: boolean;
-  /** Needed by svforb for a market's first settings only. */
+  /** Beyond the contract (svforb SM1). `termsVersion` is needed for a market's first settings. */
+  openRequestLimit: number;
+  notHumanStates: string[];
+  notHumanBusinessTypes: BusinessType[];
   termsVersion: string;
+  termsUrl: string | null;
 }> & { effectiveFrom: LocalDate; reason: string };
 export type SettingsChange = {
   effectiveFrom: IsoDateTime;

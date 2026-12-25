@@ -63,6 +63,7 @@ const ICONS = {
   heart: <path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 9c0 6-8 11-8 11z" />,
   chart: <path d="M3 3v18h18M7 17v-5h2.5v5zM12 17V8h2.5v9zM17 17v-7h2.5v7z" />,
   box: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9" />,
+  store: <path d="M4 10v11h16V10M3 10l2-6h14l2 6zM10 21v-6h4v6" />,
 } satisfies Record<string, ReactNode>;
 
 export type DashIconName = keyof typeof ICONS;

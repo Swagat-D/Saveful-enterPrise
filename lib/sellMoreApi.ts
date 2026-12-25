@@ -13,9 +13,11 @@ import { sellMoreCallsAllowed } from "@/lib/sellMoreAccess";
 import type {
   AddMarketRequest,
   AdminBusiness,
+  AdminBusinessesResponse,
   AdminCharge,
   AdminListing,
   AdminOrder,
+  AdminOrderCheck,
   AdminOrderRow,
   AdminOverviewQuery,
   AdminRecall,
@@ -282,19 +284,21 @@ export const reportExportPath = (section: ReportSection, query: ReportQuery) =>
 // ─── §C Platform admin ─────────────────────────────────────────────────────────────────────────────
 
 const admin = "/admin/sell-more";
-type AdminListQuery = { q?: string; status?: string; page?: number; pageSize?: number; market?: string };
+type AdminListQuery = { q?: string; status?: string; page?: number; pageSize?: number };
 type Reason = { reason: string };
 
 export const getSellMoreAdminOverview = (query: AdminOverviewQuery) => get<SellMoreAdminOverview>(`${admin}/overview`, query);
 export const adminOverviewExportPath = (query: AdminOverviewQuery) => `${admin}/overview.csv${toQueryString(query)}`;
 export const adminTopSellersExportPath = (query: AdminOverviewQuery) => `${admin}/top-sellers.csv${toQueryString(query)}`;
-export const listSellMoreBusinesses = (query: AdminListQuery) => get<Paginated<AdminBusiness>>(`${admin}/businesses`, query);
+export const listSellMoreBusinesses = (query: AdminListQuery) => get<AdminBusinessesResponse>(`${admin}/businesses`, query);
 export const getSellMoreBusiness = (orgId: number) => get<AdminBusiness>(`${admin}/businesses/${orgId}`);
 export type BusinessDecision = "approve" | "reject" | "suspend" | "unsuspend";
 export const decideSellMoreBusiness = (orgId: number, decision: BusinessDecision, body: Reason) =>
   post<AdminBusiness>(`${admin}/businesses/${orgId}/${decision}`, body);
 
-export const listSellMoreAdminListings = (query: AdminListQuery) => get<Paginated<AdminListing>>(`${admin}/listings`, query);
+/** `savingHidden` is svforb's (SM11): the listings behind the health check "Savings claims hidden by flags". */
+export const listSellMoreAdminListings = (query: AdminListQuery & { savingHidden?: boolean }) =>
+  get<Paginated<AdminListing>>(`${admin}/listings`, query);
 export const removeSellMoreListing = (id: PublicId, body: Reason) =>
   post<AdminListing>(`${admin}/listings/${enc(id)}/remove`, body);
 /**
@@ -303,15 +307,23 @@ export const removeSellMoreListing = (id: PublicId, body: Reason) =>
  */
 export const listSavingFlags = async (query: AdminListQuery = {}) =>
   pageOf(await get<RowsResponse<SavingFlag>>(`${admin}/saving-flags`, query));
-export const resolveSavingFlag = (id: PublicId | number, body: Reason & { decision: "HIDE" | "KEEP" }) =>
-  post<unknown>(`${admin}/saving-flags/${enc(String(id))}/resolve`, body);
+export const resolveSavingFlag = (id: PublicId, body: Reason & { decision: "HIDE" | "KEEP" }) =>
+  post<unknown>(`${admin}/saving-flags/${enc(id)}/resolve`, body);
 
-export const listSellMoreAdminOrders = (query: AdminListQuery) => get<Paginated<AdminOrderRow>>(`${admin}/orders`, query);
+/** `check` is svforb's (SM11): the orders behind a health check. */
+export const listSellMoreAdminOrders = (query: AdminListQuery & { check?: AdminOrderCheck }) =>
+  get<Paginated<AdminOrderRow>>(`${admin}/orders`, query);
 export const getSellMoreAdminOrder = (id: PublicId) => get<AdminOrder>(`${admin}/orders/${enc(id)}`);
 export const listSellMoreAdminRecalls = async (query: AdminListQuery = {}) =>
   pageOf(await get<RowsResponse<AdminRecall>>(`${admin}/recalls`, query));
 export const createSellMoreAdminRecall = (body: RecallRequest & { organisationId: number }, idempotencyKey: string) =>
   post<AdminRecall>(`${admin}/recalls`, body, idempotencyKey);
+/** The three below are svforb's (SM9); the contract only has the list and the POST. */
+export const previewSellMoreAdminRecall = (body: { organisationId: number; productId: PublicId; batchNumber: string }) =>
+  post<RecallPreview>(`${admin}/recalls/preview`, body);
+export const getSellMoreAdminRecall = (id: PublicId) => get<AdminRecall>(`${admin}/recalls/${enc(id)}`);
+export const addSellMoreAdminRecallUpdate = (id: PublicId, body: { text: string }, idempotencyKey: string) =>
+  post<AdminRecall>(`${admin}/recalls/${enc(id)}/updates`, body, idempotencyKey);
 
 export const listSellMoreCharges = (query: AdminListQuery) => get<Paginated<AdminCharge>>(`${admin}/charges`, query);
 export type ChargeDecision = "retry" | "waive" | "credit";
