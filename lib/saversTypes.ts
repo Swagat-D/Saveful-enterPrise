@@ -950,8 +950,15 @@ export const SAVERS_NOTIFICATION_TYPES = [
 ] as const;
 export type SaversNotificationType = (typeof SAVERS_NOTIFICATION_TYPES)[number];
 export type NotificationChannel = "PUSH" | "EMAIL" | "BOTH" | "OFF";
-export type NotificationPreferences = { types: Record<SaversNotificationType, NotificationChannel> };
-export type NotificationPreferencesRequest = { types: Partial<Record<SaversNotificationType, NotificationChannel>> };
+/** Sell More types share the route (svforb api/SM10.md). The server names them; `locked` ones are always sent. */
+export type ExtraNotificationPreference = { type: string; label: string; locked: boolean; channel: NotificationChannel };
+/** `sellMore` is only there for people who sell or buy. */
+export type NotificationPreferences = {
+  types: Record<SaversNotificationType, NotificationChannel>;
+  sellMore?: ExtraNotificationPreference[];
+};
+/** Savers and Sell More types; the ones left out keep their setting. */
+export type NotificationPreferencesRequest = { types: Record<string, NotificationChannel> };
 
 // ─── B.10 Saved business payment method ────────────────────────────────────────────────────────────
 

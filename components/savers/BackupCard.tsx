@@ -6,7 +6,7 @@
  * `setup_intent.succeeded` webhook, so `GET` is polled for a few seconds. Needs NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
  * (same Stripe account and mode as svforb).
  */
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { CreditCard } from "lucide-react";
@@ -74,6 +74,7 @@ export function BackupCard({
   tone = "savers",
   buttonClassName,
   onSaved,
+  frame = (card) => card,
 }: {
   canWrite: boolean;
   onRefused: () => void;
@@ -84,12 +85,20 @@ export function BackupCard({
   /** The button size of the pages around it. */
   buttonClassName?: string;
   onSaved?: () => void;
+  /** Drawn around the card, and only when there is a card to show. */
+  frame?: (card: ReactNode) => ReactNode;
 }) {
   const [method, setMethod] = useState<BusinessPaymentMethod | undefined>(undefined);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  // Only head office may see the saved card: everybody else gets the page's own "ask your head office" state.
+  const [hidden, setHidden] = useState(false);
+  const refused = useRef(onRefused);
+  useEffect(() => {
+    refused.current = onRefused;
+  }, [onRefused]);
 
   const load = useCallback(async () => {
     try {
@@ -98,7 +107,10 @@ export function BackupCard({
       return next ?? null;
     } catch (err) {
       setMethod(null);
-      setError(source.errorMessage(err));
+      if (source.isRefused(err)) {
+        setHidden(true);
+        refused.current();
+      } else setError(source.errorMessage(err));
       return null;
     }
   }, [source]);
@@ -143,7 +155,9 @@ export function BackupCard({
 
   const stripe = useMemo(() => getStripe(), []);
 
-  return (
+  if (hidden) return null;
+
+  return frame(
     <section id="backup-card" className="scroll-mt-24 rounded-xl border border-[#E7E4DC] p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
@@ -183,7 +197,7 @@ export function BackupCard({
           </Elements>
         </div>
       ) : null}
-    </section>
+    </section>,
   );
 }
 

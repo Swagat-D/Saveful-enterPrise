@@ -434,28 +434,6 @@ export const saversCopy = {
     kindItem: 'Saver Items',
   },
 
-  /** Account → notification settings: Savers section (BA8 task 2, no design). */
-  notificationPrefs: {
-    /** [DRAFT] */
-    title: 'Saveful Savers',
-    intro: 'Choose how we tell you about Savers orders and listings.',
-    types: {
-      SAVERS_NEW_ORDER: 'New orders',
-      SAVERS_ORDER_CANCELLED: 'Orders cancelled',
-      SAVERS_WINDOW_STARTING: 'Collection window starting',
-      SAVERS_NO_SHOW: 'No-shows',
-      SAVERS_ISSUE_RAISED: 'Customer issues',
-      SAVERS_PAYOUT_FAILED: 'Payout problems',
-      /** [api/S5] push title "Listing about to end" */
-      SAVERS_LISTING_EXPIRING: 'Listing about to end',
-      /** [api/S4] push title "Verification status changed" */
-      SAVERS_VERIFICATION_CHANGED: 'Verification status changed',
-      SAVERS_RECURRING_CONFIRM: 'Repeat listings to confirm',
-    } as Record<string, string>,
-    channels: { PUSH: 'Push', EMAIL: 'Email', BOTH: 'Both', OFF: 'Off' } as Record<string, string>,
-    saveFailed: "We couldn't save that change. Please try again.",
-  },
-
   /** BA9: site defaults, recurring listings, bulk listing (no design: every string here needs sign-off). */
   defaults: {
     /** [DRAFT] */

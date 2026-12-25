@@ -62,6 +62,16 @@ describe("Activation (B00) in the browser", () => {
     fireEvent.click(await screen.findByRole("button", { name: saversCopy.activation.payoutStart }));
     expect(await screen.findByText(saversCopy.activation.readOnly)).toBeInTheDocument();
   });
+
+  it("a site admin is told at once to ask head office: no error, no card, nothing to press", async () => {
+    renderSavers(<ActivationScreen />);
+    server.use(http.get(`${API}/savers/activation`, () => HttpResponse.json(notStarted)));
+    server.use(http.get(`${API}/savers/business-payment-method`, () => HttpResponse.json({ statusCode: 403, message: "Only head office can see the saved payment method." }, { status: 403 })));
+    expect(await screen.findByText(saversCopy.activation.readOnly)).toBeInTheDocument();
+    expect(screen.queryByText(saversCopy.genericError)).toBeNull();
+    expect(screen.queryByText(saversCopy.backupCard.title)).toBeNull();
+    expect(screen.queryByRole("button", { name: saversCopy.activation.payoutStart })?.hasAttribute("disabled") ?? true).toBe(true);
+  });
 });
 
 describe("List Food: publish", () => {

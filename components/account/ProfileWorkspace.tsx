@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bell, Info, Lock, Shield, UserRound } from "lucide-react";
+import { NotificationChoices } from "@/components/account/NotificationChoices";
 import { PortalPageShell } from "@/components/ui/Portal";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { updateSession, useSession } from "@/lib/auth";
@@ -237,6 +238,18 @@ function ProfileBody() {
                 )}
               </div>
             </Card>
+
+            <NotificationChoices
+              frame={(choices) => (
+                <Card
+                  icon={<Bell className="h-4 w-4" />}
+                  title="Savers and Sell More notifications"
+                  className="lg:col-span-2"
+                >
+                  {choices}
+                </Card>
+              )}
+            />
           </div>
 
           <p className="flex items-center gap-2 border-t border-gray-100 px-4 py-3 font-saveful text-[11px] text-gray-400 sm:px-5">
@@ -252,9 +265,9 @@ function ProfileBody() {
   );
 }
 
-function Card({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function Card({ icon, title, className, children }: { icon: ReactNode; title: string; className?: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+    <section className={cn("overflow-hidden rounded-xl border border-gray-200 bg-white", className)}>
       <div className="flex items-center gap-2 border-b border-gray-100 bg-[#F7F6F2] px-3.5 py-2">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-saveful-green/10 text-saveful-green">
           {icon}

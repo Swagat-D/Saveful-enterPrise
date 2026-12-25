@@ -387,9 +387,11 @@ export function ActivationScreen() {
           ) : null}
         </SaversSection>
 
-        <SaversSection>
-          <BackupCard canWrite={canWrite} onRefused={() => setReadOnly(true)} />
-        </SaversSection>
+        <BackupCard
+          canWrite={canWrite}
+          onRefused={() => setReadOnly(true)}
+          frame={(card) => <SaversSection>{card}</SaversSection>}
+        />
 
         {!fullyActive ? (
           <SaversSection>

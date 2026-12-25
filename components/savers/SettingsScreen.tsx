@@ -2,18 +2,17 @@
 
 /**
  * Savers settings in the browser (PF2 tasks 7–8; CONTRACT B.3 site settings, B.9 notification preferences).
- * No design: copy is [DRAFT] in lib/savers/copy.ts `defaults` and `notificationPrefs`.
+ * No design: copy is [DRAFT] in lib/savers/copy.ts `defaults`.
  * - Site defaults (current site): default collection window and instructions. STAFF → 400, view-only → 403.
- * - Notification preferences (this user): PUSH / EMAIL / BOTH / OFF per type, saved at once with a partial PUT
- *   and rolled back if the save fails.
+ * - Notifications (this user): the same groups as on the Account page.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { NotificationChoices } from "@/components/account/NotificationChoices";
 import { Button } from "@/components/ui/button";
 import { useSiteSettings } from "@/components/savers/hooks";
 import { SAVERS_NAV_COPY, SaversNav } from "@/components/savers/SaversNav";
 import { useSaversWorkspace } from "@/components/savers/SaversWorkspace";
 import {
-  ChipGroup,
   Field,
   SaversError,
   SaversLoading,
@@ -24,24 +23,19 @@ import {
 } from "@/components/savers/ui";
 import { saversCopy } from "@/lib/savers/copy";
 import { getSaversError, saversErrorMessage } from "@/lib/savers/errors";
-import { getNotificationPreferences, saveNotificationPreferences, saveSiteSettings } from "@/lib/saversApi";
+import { notificationCopy } from "@/lib/notificationGroups";
+import { saveSiteSettings } from "@/lib/saversApi";
 import { formatLocalTimeRange } from "@/lib/saversFormat";
-import {
-  SAVERS_NOTIFICATION_TYPES,
-  type NotificationChannel,
-  type NotificationPreferences,
-  type SaversNotificationType,
-} from "@/lib/saversTypes";
 import { cn } from "@/lib/utils";
-
-const CHANNELS: NotificationChannel[] = ["PUSH", "EMAIL", "BOTH", "OFF"];
 
 export function SettingsScreen() {
   return (
     <SaversPage title={SAVERS_NAV_COPY.settings}>
       <SaversNav />
       <SiteDefaults />
-      <NotificationPrefs />
+      <NotificationChoices
+        frame={(choices) => <SaversSection title={notificationCopy.title}>{choices}</SaversSection>}
+      />
     </SaversPage>
   );
 }
@@ -138,63 +132,6 @@ function SiteDefaults() {
             {c.save}
           </Button>
         </form>
-      )}
-    </SaversSection>
-  );
-}
-
-function NotificationPrefs() {
-  const c = saversCopy.notificationPrefs;
-  const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    getNotificationPreferences()
-      .then(setPrefs)
-      .catch(() => setUnavailable(true));
-  }, []);
-
-  // Not available for this user (404) or still loading: the app shows nothing; so does the browser.
-  if (unavailable) return null;
-
-  const change = async (type: SaversNotificationType, channel: NotificationChannel) => {
-    if (!prefs) return;
-    const before = prefs;
-    setPrefs({ types: { ...prefs.types, [type]: channel } });
-    setFailed(false);
-    try {
-      setPrefs(await saveNotificationPreferences({ types: { [type]: channel } }));
-    } catch {
-      setPrefs(before);
-      setFailed(true);
-    }
-  };
-
-  return (
-    <SaversSection title={c.title}>
-      <p className="mb-4 font-saveful text-sm text-[#6B6A65]">{c.intro}</p>
-      {failed ? (
-        <div className="mb-4">
-          <SaversNotice tone="danger" title={c.saveFailed} />
-        </div>
-      ) : null}
-      {!prefs ? (
-        <SaversLoading rows={3} />
-      ) : (
-        <ul className="divide-y divide-[#EFEDE7]">
-          {SAVERS_NOTIFICATION_TYPES.map((type) => (
-            <li key={type} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-saveful-semibold text-[15px] text-[#1A1A1B]">{c.types[type] ?? type}</span>
-              <ChipGroup
-                label={c.types[type] ?? type}
-                options={CHANNELS.map((ch) => ({ key: ch, label: c.channels[ch] }))}
-                value={[prefs.types[type] ?? "PUSH"]}
-                onToggle={(ch) => void change(type, ch)}
-              />
-            </li>
-          ))}
-        </ul>
       )}
     </SaversSection>
   );

@@ -19,6 +19,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { NotificationChoices } from "@/components/account/NotificationChoices";
 import { BusinessGate } from "@/components/business/BusinessGate";
 import { PortalPageHeader, PortalPageShell } from "@/components/ui/Portal";
 import { businessRoleLabel } from "@/config/businessSidebar";
@@ -244,7 +245,7 @@ function AccountInner() {
 
             <Accordion
               title="Notifications"
-              hint="Collection and claim alerts"
+              hint="Choose how we tell you about orders, listings and collections"
               icon={<Bell className="h-4 w-4" />}
               open={open === "notifications"}
               onToggle={() => toggle("notifications")}
@@ -253,6 +254,7 @@ function AccountInner() {
                 Collection and claim alerts are sent in the Saveful app. Download the app for a better experience and to
                 manage notification permissions.
               </p>
+              <NotificationChoices savers={!isFarm} />
             </Accordion>
 
             <Accordion

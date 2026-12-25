@@ -2,7 +2,7 @@
  * PF2 tasks 3, 7–9: Manage listing writes (BA4), site defaults, notification preferences, repeating listings and
  * bulk list (BA9). CONTRACT B.3, B.9.
  */
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import listingFx from "@/docs/savers/contracts/fixtures/business/listing.json";
@@ -13,6 +13,7 @@ import { B10, ManageListingScreen } from "@/components/savers/ManageListingScree
 import { SettingsScreen } from "@/components/savers/SettingsScreen";
 import { RecurringRuleScreen } from "@/components/savers/RecurringScreens";
 import { BULK_WEB_COPY, BulkListScreen } from "@/components/savers/BulkListScreen";
+import { notificationCopy } from "@/lib/notificationGroups";
 import { saversCopy } from "@/lib/savers/copy";
 import { API, server } from "@/test/msw/server";
 import { ACTIVE, SETTINGS, apiError, renderSavers } from "@/test/savers/harness";
@@ -89,7 +90,6 @@ describe("B10 Manage listing writes", () => {
 
 describe("Settings: site defaults and notification preferences", () => {
   const d = saversCopy.defaults;
-  const n = saversCopy.notificationPrefs;
 
   it("fills from the site's settings and saves the defaults", async () => {
     const bodies: unknown[] = [];
@@ -121,28 +121,11 @@ describe("Settings: site defaults and notification preferences", () => {
     expect(await screen.findByText(d.notAllowed)).toBeInTheDocument();
   });
 
-  it("saves one notification type at once and rolls back if the save fails", async () => {
-    const bodies: unknown[] = [];
-    let fail = false;
-    server.use(
-      http.get(`${API}/savers/notification-preferences`, () => HttpResponse.json(prefsFx.response200)),
-      http.put(`${API}/savers/notification-preferences`, async ({ request }) => {
-        const body = (await request.json()) as { types: Record<string, string> };
-        bodies.push(body);
-        if (fail) return apiError(500, "INTERNAL");
-        return HttpResponse.json({ types: { ...prefsFx.response200.types, ...body.types } });
-      }),
-    );
+  it("shows the same notification groups as the Account page", async () => {
+    server.use(http.get(`${API}/savers/notification-preferences`, () => HttpResponse.json(prefsFx.response200)));
     renderSavers(<SettingsScreen />);
-    const group = await screen.findByRole("group", { name: n.types.SAVERS_NO_SHOW });
-    fireEvent.click(within(group).getByRole("button", { name: n.channels.OFF }));
-    await waitFor(() => expect(within(group).getByRole("button", { name: n.channels.OFF })).toHaveAttribute("aria-pressed", "true"));
-    expect(bodies).toEqual([{ types: { SAVERS_NO_SHOW: "OFF" } }]);
-
-    fail = true;
-    fireEvent.click(within(group).getByRole("button", { name: n.channels.BOTH }));
-    expect(await screen.findByText(n.saveFailed)).toBeInTheDocument();
-    expect(within(group).getByRole("button", { name: n.channels.OFF })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("heading", { name: notificationCopy.title })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Orders and collections/ })).toBeInTheDocument();
   });
 });
 

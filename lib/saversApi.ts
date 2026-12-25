@@ -338,10 +338,11 @@ export const switchToModuleBilling = (body: ModuleBillingSwitchRequest) =>
 
 // ─── B.9 Notification preferences ──────────────────────────────────────────────────────────────────
 
+/** One route for Savers and Sell More, so it works when either switch is on. */
 export const getNotificationPreferences = () =>
-  get<NotificationPreferences>("/savers/notification-preferences");
+  shared.get<NotificationPreferences>("/savers/notification-preferences");
 export const saveNotificationPreferences = (body: NotificationPreferencesRequest) =>
-  put<NotificationPreferences>("/savers/notification-preferences", body);
+  shared.put<NotificationPreferences>("/savers/notification-preferences", body);
 
 // ─── B.10 Saved business payment method (backup card) ──────────────────────────────────────────────
 
